@@ -1,0 +1,202 @@
+export type ThemeId =
+  | 'atlas'
+  | 'paper'
+  | 'ink'
+  | 'watercolor'
+  | 'wash'
+  | 'metro'
+  | 'blueprint'
+  | 'night';
+
+export type ThemeCategory =
+  | 'EDITORIAL & PRINT'
+  | 'ARTISTIC'
+  | 'TRANSIT & ARCHITECTURAL';
+
+export type LayerGroupId =
+  | 'all'
+  | 'terrain'
+  | 'water'
+  | 'green'
+  | 'zones'
+  | 'buildings'
+  | 'streets';
+
+export type DeconstructLayerId = Exclude<LayerGroupId, 'all'>;
+
+export type WeatherType = 'clear' | 'rain' | 'fog' | 'snow';
+
+export type DeconstructLayout = 'stack' | 'cascade' | 'unfold';
+
+export type PlateMaskShape = 'plate' | 'organic' | 'circle';
+
+export type Continent =
+  | 'Asia'
+  | 'Europe'
+  | 'North America'
+  | 'South America'
+  | 'Africa'
+  | 'Oceania';
+
+export interface City {
+  slug: string;
+  name: string;
+  nativeName: string;
+  country: string;
+  countryCode: string;
+  continent: Continent;
+  lat: number;
+  lng: number;
+  timezone: string;
+  defaultZoom: number;
+  defaultBearing: number;
+  defaultPitch: number;
+  weight: 1 | 2 | 3 | 4 | 5;
+  spotlight?: boolean;
+  tagline: string;
+  recommendedTheme: ThemeId;
+  characteristics?: {
+    primaryForm: [string, string];
+    streetRhythm: [string, string];
+    bestAnchor: [string, string];
+  };
+  editorialNote?: string;
+}
+
+export interface FeaturedHeroCity {
+  slug: string;
+  label: string;
+  tagline: string;
+  lat: number;
+  lng: number;
+  zoom: number;
+  bearing: number;
+  pitch: number;
+  timezone: string;
+  theme: ThemeId;
+}
+
+export interface CuratedView {
+  id: string;
+  title: string;
+  citySlug: string;
+  cityName: string;
+  country: string;
+  description: string;
+  collection: 'water' | 'grid' | 'perspectives';
+  theme: ThemeId;
+  mode: '2d' | '3d';
+  camera: CameraState;
+  accentColor: string;
+}
+
+export interface CameraState {
+  lng: number;
+  lat: number;
+  zoom: number;
+  bearing: number;
+  pitch: number;
+}
+
+export interface MapLayerVisibility {
+  hideAllLabels: boolean;
+  showPoi: boolean;
+  showPlaceLabels: boolean;
+  showRoadLabels: boolean;
+  showBuildings: boolean;
+}
+
+export interface AtmosphereState {
+  live: boolean;
+  /** Minutes from midnight in city local time [0..1439] */
+  minutes: number;
+  /** Month index 0..11 */
+  month: number;
+  weather: WeatherType;
+}
+
+export interface StudioState {
+  citySlug: string;
+  cityName: string;
+  country: string;
+  timezone: string;
+  theme: ThemeId;
+  mode: '2d' | '3d';
+  camera: CameraState;
+  layers: MapLayerVisibility;
+  isolatedLayer: LayerGroupId;
+  atmosphere: AtmosphereState;
+}
+
+export interface SavedMap {
+  id: string;
+  title: string;
+  citySlug: string;
+  cityName: string;
+  country: string;
+  theme: ThemeId;
+  mode: '2d' | '3d';
+  camera: CameraState;
+  layers: MapLayerVisibility;
+  atmosphere: AtmosphereState;
+  thumbnail?: string;
+  savedAt: string;
+}
+
+export interface GpxPoint {
+  lat: number;
+  lng: number;
+  ele?: number;
+}
+
+export interface GpxRoute {
+  id: string;
+  name: string;
+  citySlug?: string;
+  points: GpxPoint[];
+  distanceKm: number;
+  elevationGainM: number;
+  color: string;
+  width: number;
+}
+
+export type ExportCategory = 'social' | 'print' | 'wallpaper';
+
+export type PosterOverlayStyle = 'minimal' | 'editorial' | 'gallery' | 'swiss';
+
+export interface ExportPreset {
+  id: string;
+  category: ExportCategory;
+  name: string;
+  subtitle: string;
+  width: number;
+  height: number;
+  printLabel?: string;
+  dpi?: number;
+}
+
+export interface DeconstructPlate {
+  id: DeconstructLayerId;
+  index: string;
+  name: string;
+  shortName: string;
+  description: string;
+  dotColor: string;
+  opaque: boolean;
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface GeocoderResult {
+  id: string;
+  name: string;
+  nativeName?: string;
+  country: string;
+  state?: string;
+  lat: number;
+  lng: number;
+  slug?: string;
+  isCurated?: boolean;
+  timezone?: string;
+}

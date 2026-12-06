@@ -1,0 +1,250 @@
+import pako from 'pako';
+import type {
+  AtmosphereState,
+  CameraState,
+  GeocoderResult,
+  MapLayerVisibility,
+  SavedMap,
+  StudioState,
+  ThemeId,
+} from './types';
+import { CURATED_CITIES } from './cities';
+
+const SAVED_MAPS_KEY = 'everycitymap.savedMaps.v1';
+
+interface ArtworkzPayload {
+  v: 1;
+  citySlug: string;
+  cityName?: string;
+  country?: string;
+  tz?: string;
+  theme: ThemeId;
+  mode: '2d' | '3d';
+  c: [number, number, number, number, number]; // lng, lat, zoom, bearing, pitch
+  l?: [number, number, number, number, number]; // hideAll, poi, place, road, buildings
+  a?: [number, number, number, string]; // live, minutes, month, weather
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(b64url: string): Uint8Array {
+  const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const binary = atob(b64 + pad);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export function encodeArtworkz(state: StudioState): string {
+  const payload: ArtworkzPayload = {
+    v: 1,
+    citySlug: state.citySlug,
+    cityName: state.cityName,
+    country: state.country,
+    tz: state.timezone,
+    theme: state.theme,
+    mode: state.mode,
+    c: [
+      Number(state.camera.lng.toFixed(5)),
+      Number(state.camera.lat.toFixed(5)),
+      Number(state.camera.zoom.toFixed(2)),
+      Number(state.camera.bearing.toFixed(1)),
+      Number(state.camera.pitch.toFixed(1)),
+    ],
+    l: [
+      state.layers.hideAllLabels ? 1 : 0,
+      state.layers.showPoi ? 1 : 0,
+      state.layers.showPlaceLabels ? 1 : 0,
+      state.layers.showRoadLabels ? 1 : 0,
+      state.layers.showBuildings ? 1 : 0,
+    ],
+    a: [
+      state.atmosphere.live ? 1 : 0,
+      Math.round(state.atmosphere.minutes),
+      state.atmosphere.month,
+      state.atmosphere.weather,
+    ],
+  };
+
+  try {
+    const deflated = pako.deflateRaw(JSON.stringify(payload));
+    return bytesToBase64Url(deflated);
+  } catch {
+    return '';
+  }
+}
+
+export function decodeArtworkz(hash: string): Partial<StudioState> | null {
+  try {
+    const match = hash.match(/artworkz=([A-Za-z0-9_-]+)/);
+    if (!match) return null;
+    const bytes = base64UrlToBytes(match[1]);
+    let jsonStr = '';
+    try {
+      jsonStr = pako.inflateRaw(bytes, { to: 'string' });
+    } catch {
+      jsonStr = pako.inflate(bytes, { to: 'string' });
+    }
+    const data = JSON.parse(jsonStr) as ArtworkzPayload;
+    if (!data || !Array.isArray(data.c) || data.c.length < 5) return null;
+
+    const camera: CameraState = {
+      lng: data.c[0],
+      lat: data.c[1],
+      zoom: data.c[2],
+      bearing: data.c[3],
+      pitch: data.c[4],
+    };
+
+    const layers: MapLayerVisibility | undefined = data.l
+      ? {
+          hideAllLabels: Boolean(data.l[0]),
+          showPoi: Boolean(data.l[1]),
+          showPlaceLabels: Boolean(data.l[2]),
+          showRoadLabels: Boolean(data.l[3]),
+          showBuildings: Boolean(data.l[4]),
+        }
+      : undefined;
+
+    const atmosphere: AtmosphereState | undefined = data.a
+      ? {
+          live: Boolean(data.a[0]),
+          minutes: data.a[1],
+          month: data.a[2],
+          weather: (data.a[3] as AtmosphereState['weather']) || 'clear',
+        }
+      : undefined;
+
+    return {
+      citySlug: data.citySlug,
+      cityName: data.cityName,
+      country: data.country,
+      timezone: data.tz,
+      theme: data.theme,
+      mode: data.mode,
+      camera,
+      layers,
+      atmosphere,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function loadSavedMaps(): SavedMap[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(SAVED_MAPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function persistSavedMaps(maps: SavedMap[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SAVED_MAPS_KEY, JSON.stringify(maps.slice(0, 100)));
+  } catch {
+    // Storage quota exceeded — strip thumbnails and retry
+    try {
+      const compact = maps.slice(0, 60).map((m) => ({ ...m, thumbnail: undefined }));
+      window.localStorage.setItem(SAVED_MAPS_KEY, JSON.stringify(compact));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/** Search curated cities instantly + worldwide OSM places via Photon API */
+export async function searchPlacesWorldwide(query: string): Promise<GeocoderResult[]> {
+  const q = query.trim().toLowerCase();
+  if (!q) {
+    return CURATED_CITIES.slice(0, 24).map((c) => ({
+      id: `curated-${c.slug}`,
+      name: c.name,
+      nativeName: c.nativeName !== c.name ? c.nativeName : undefined,
+      country: c.country,
+      lat: c.lat,
+      lng: c.lng,
+      slug: c.slug,
+      isCurated: true,
+      timezone: c.timezone,
+    }));
+  }
+
+  // 1. Instant local match across curated catalog
+  const localMatches: GeocoderResult[] = CURATED_CITIES.filter(
+    (c) =>
+      c.name.toLowerCase().includes(q) ||
+      c.nativeName.toLowerCase().includes(q) ||
+      c.country.toLowerCase().includes(q) ||
+      c.slug.toLowerCase().includes(q)
+  ).map((c) => ({
+    id: `curated-${c.slug}`,
+    name: c.name,
+    nativeName: c.nativeName !== c.name ? c.nativeName : undefined,
+    country: c.country,
+    lat: c.lat,
+    lng: c.lng,
+    slug: c.slug,
+    isCurated: true,
+    timezone: c.timezone,
+  }));
+
+  // 2. Worldwide OSM geocoder (Photon by Komoot, free, CORS-friendly)
+  let remoteMatches: GeocoderResult[] = [];
+  try {
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query.trim())}&limit=10`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const json = (await res.json()) as {
+        features?: Array<{
+          geometry?: { coordinates?: [number, number] };
+          properties?: {
+            osm_id?: number;
+            name?: string;
+            city?: string;
+            state?: string;
+            country?: string;
+            type?: string;
+          };
+        }>;
+      };
+      const seen = new Set(localMatches.map((m) => `${m.name.toLowerCase()}|${m.country.toLowerCase()}`));
+      for (const f of json.features ?? []) {
+        const coords = f.geometry?.coordinates;
+        const p = f.properties;
+        if (!coords || !p?.name) continue;
+        const country = p.country || p.state || '';
+        const key = `${p.name.toLowerCase()}|${country.toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        remoteMatches.push({
+          id: `osm-${p.osm_id ?? Math.random()}`,
+          name: p.name,
+          state: p.state,
+          country,
+          lng: coords[0],
+          lat: coords[1],
+          isCurated: false,
+        });
+      }
+    }
+  } catch {
+    // Fallback gracefully to local matches if offline
+  }
+
+  return [...localMatches, ...remoteMatches].slice(0, 14);
+}
