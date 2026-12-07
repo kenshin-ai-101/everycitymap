@@ -1,4 +1,5 @@
 import { CURATED_CITIES } from './cities';
+import type { Locale } from './i18n/types';
 import type { City } from './types';
 
 export interface ResolvedLocationInfo {
@@ -97,8 +98,8 @@ export function buildCuratedCitySummary(city: City): string {
 
 const clientCache = new Map<string, ResolvedLocationInfo>();
 
-function cacheKey(lat: number, lng: number): string {
-  return `${lat.toFixed(3)},${lng.toFixed(3)}`;
+function cacheKey(lat: number, lng: number, lang: Locale): string {
+  return `${lang}:${lat.toFixed(3)},${lng.toFixed(3)}`;
 }
 
 /**
@@ -108,9 +109,14 @@ function cacheKey(lat: number, lng: number): string {
 export async function reverseGeocodeCoords(
   lat: number,
   lng: number,
-  signal?: AbortSignal
+  options?: { lang?: Locale; signal?: AbortSignal } | AbortSignal
 ): Promise<ResolvedLocationInfo> {
-  const key = cacheKey(lat, lng);
+  const signal =
+    options && 'aborted' in options ? options : options?.signal;
+  const lang: Locale =
+    options && !('aborted' in options) && options.lang ? options.lang : 'en';
+
+  const key = cacheKey(lat, lng, lang);
   const hit = clientCache.get(key);
   if (hit) {
     return { ...hit, lat, lng };
@@ -118,13 +124,13 @@ export async function reverseGeocodeCoords(
 
   try {
     const res = await fetch(
-      `/api/reverse-geocode?lat=${encodeURIComponent(lat.toFixed(5))}&lng=${encodeURIComponent(lng.toFixed(5))}`,
+      `/api/reverse-geocode?lat=${encodeURIComponent(lat.toFixed(5))}&lng=${encodeURIComponent(lng.toFixed(5))}&lang=${encodeURIComponent(lang)}`,
       { signal }
     );
     if (res.ok) {
       const data = (await res.json()) as ResolvedLocationInfo;
       if (data && data.cityName) {
-        if (clientCache.size > 200) {
+        if (clientCache.size > 240) {
           const firstKey = clientCache.keys().next().value;
           if (firstKey) clientCache.delete(firstKey);
         }

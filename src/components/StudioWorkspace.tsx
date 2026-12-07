@@ -247,7 +247,7 @@ export function StudioWorkspace({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const theme = useMemo(() => getTheme(themeId), [themeId]);
-  const { m, fmt, localeOption } = useI18n();
+  const { locale, m, fmt, localeOption } = useI18n();
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -435,11 +435,10 @@ export function StudioWorkspace({
       setPinnedInfo(null);
 
       try {
-        const info = await reverseGeocodeCoords(
-          coords.lat,
-          coords.lng,
-          controller.signal
-        );
+        const info = await reverseGeocodeCoords(coords.lat, coords.lng, {
+          lang: locale,
+          signal: controller.signal,
+        });
         if (controller.signal.aborted) return;
         setPinnedInfo(info);
         applyResolvedCity(info);
@@ -453,8 +452,34 @@ export function StudioWorkspace({
         }
       }
     },
-    [areaPickerOpen, exportOpen, deconstructPlates, applyResolvedCity]
+    [areaPickerOpen, exportOpen, deconstructPlates, applyResolvedCity, locale]
   );
+
+  // When UI language changes while a location pin is active, refresh the city card in the new language
+  const lastLocaleForPinRef = useRef(locale);
+  useEffect(() => {
+    if (lastLocaleForPinRef.current === locale) return;
+    lastLocaleForPinRef.current = locale;
+    if (!pinnedLocation) return;
+    const controller = new AbortController();
+    setPinLoading(true);
+    void reverseGeocodeCoords(pinnedLocation.lat, pinnedLocation.lng, {
+      lang: locale,
+      signal: controller.signal,
+    })
+      .then((info) => {
+        if (controller.signal.aborted) return;
+        setPinnedInfo(info);
+        applyResolvedCity(info);
+      })
+      .catch(() => {
+        // ignore abort
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setPinLoading(false);
+      });
+    return () => controller.abort();
+  }, [locale, pinnedLocation, applyResolvedCity]);
 
   // Automatically sync city name & metadata when user pans/drags map to a new city coordinate
   const handleCameraChange = useCallback(
@@ -477,7 +502,10 @@ export function StudioWorkspace({
         const controller = new AbortController();
         geocodeAbortRef.current = controller;
 
-        void reverseGeocodeCoords(nextCam.lat, nextCam.lng, controller.signal)
+        void reverseGeocodeCoords(nextCam.lat, nextCam.lng, {
+          lang: locale,
+          signal: controller.signal,
+        })
           .then((info) => {
             if (controller.signal.aborted) return;
             applyResolvedCity(info);
@@ -487,7 +515,7 @@ export function StudioWorkspace({
           });
       }, 480);
     },
-    [areaPickerOpen, applyResolvedCity]
+    [areaPickerOpen, applyResolvedCity, locale]
   );
 
   useEffect(() => {

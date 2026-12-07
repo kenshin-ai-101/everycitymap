@@ -10,7 +10,7 @@ city/[slug]/page.tsx: 城市指南 SSG（generateStaticParams 覆盖 65 座策�
 cities/page.tsx: 城市目录页（按大洲分组）
 random/page.tsx: 随机跳转到某座策展城市
 tools/print-size-calculator/page.tsx: 打印尺寸 / PPI 计算器
-api/reverse-geocode/route.ts: 零密钥反向地理编码，Nominatim + BigDataCloud + Wikipedia 摘要，带内存缓存；目前固定英文结果
+api/reverse-geocode/route.ts: 零密钥多语言反向地理编码，BigDataCloud + Nominatim + 多语言 Wikipedia 摘要，按 lang+坐标缓存，8 语言统一精确至城市级
 globals.css: Tailwind 4 全局样式
 
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
