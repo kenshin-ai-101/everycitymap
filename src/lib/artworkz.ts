@@ -1,4 +1,4 @@
-import pako from 'pako';
+import { deflateRaw, inflate, inflateRaw } from 'pako';
 import type {
   AtmosphereState,
   CameraState,
@@ -76,7 +76,7 @@ export function encodeArtworkz(state: StudioState): string {
   };
 
   try {
-    const deflated = pako.deflateRaw(JSON.stringify(payload));
+    const deflated = deflateRaw(JSON.stringify(payload));
     return bytesToBase64Url(deflated);
   } catch {
     return '';
@@ -89,10 +89,11 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
     if (!match) return null;
     const bytes = base64UrlToBytes(match[1]);
     let jsonStr = '';
+    const decoder = new TextDecoder();
     try {
-      jsonStr = pako.inflateRaw(bytes, { to: 'string' });
+      jsonStr = decoder.decode(inflateRaw(bytes));
     } catch {
-      jsonStr = pako.inflate(bytes, { to: 'string' });
+      jsonStr = decoder.decode(inflate(bytes));
     }
     const data = JSON.parse(jsonStr) as ArtworkzPayload;
     if (!data || !Array.isArray(data.c) || data.c.length < 5) return null;
@@ -178,6 +179,7 @@ export async function searchPlacesWorldwide(query: string): Promise<GeocoderResu
       country: c.country,
       lat: c.lat,
       lng: c.lng,
+      bbox: c.bbox,
       slug: c.slug,
       isCurated: true,
       timezone: c.timezone,
@@ -198,13 +200,14 @@ export async function searchPlacesWorldwide(query: string): Promise<GeocoderResu
     country: c.country,
     lat: c.lat,
     lng: c.lng,
+    bbox: c.bbox,
     slug: c.slug,
     isCurated: true,
     timezone: c.timezone,
   }));
 
-  // 2. Worldwide OSM geocoder (Photon by Komoot, free, CORS-friendly)
-  let remoteMatches: GeocoderResult[] = [];
+  // 2. Worldwide OSM geocoder (Photon by Komoot, free, CORS-friendly, returns city extent bbox!)
+  const remoteMatches: GeocoderResult[] = [];
   try {
     const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query.trim())}&limit=10`;
     const res = await fetch(url);
@@ -219,6 +222,7 @@ export async function searchPlacesWorldwide(query: string): Promise<GeocoderResu
             state?: string;
             country?: string;
             type?: string;
+            extent?: [number, number, number, number]; // [west, north, east, south] in Photon!
           };
         }>;
       };
@@ -231,6 +235,17 @@ export async function searchPlacesWorldwide(query: string): Promise<GeocoderResu
         const key = `${p.name.toLowerCase()}|${country.toLowerCase()}`;
         if (seen.has(key)) continue;
         seen.add(key);
+        // Photon extent order is [minLon, maxLat, maxLon, minLat] -> normalize to [west, south, east, north]
+        let bbox: [number, number, number, number] | undefined;
+        if (Array.isArray(p.extent) && p.extent.length === 4) {
+          const west = Math.min(p.extent[0], p.extent[2]);
+          const east = Math.max(p.extent[0], p.extent[2]);
+          const south = Math.min(p.extent[1], p.extent[3]);
+          const north = Math.max(p.extent[1], p.extent[3]);
+          if (east - west > 0.01 && north - south > 0.01) {
+            bbox = [west, south, east, north];
+          }
+        }
         remoteMatches.push({
           id: `osm-${p.osm_id ?? Math.random()}`,
           name: p.name,
@@ -238,6 +253,7 @@ export async function searchPlacesWorldwide(query: string): Promise<GeocoderResu
           country,
           lng: coords[0],
           lat: coords[1],
+          bbox,
           isCurated: false,
         });
       }

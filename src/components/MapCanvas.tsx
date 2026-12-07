@@ -1,0 +1,495 @@
+'use client';
+
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from 'react';
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { buildMapStyle, getTheme } from '@/lib/themes';
+import { ensureMapProtocols } from '@/lib/mapProtocols';
+import { computeSolarInfo, getAtmosphereVisuals } from '@/lib/atmosphere';
+import { getRouteBounds } from '@/lib/gpx';
+import { WeatherOverlay } from './WeatherOverlay';
+import type {
+  AtmosphereState,
+  BBox,
+  CameraState,
+  GpxRoute,
+  LayerGroupId,
+  MapLayerVisibility,
+  ThemeId,
+} from '@/lib/types';
+
+export interface MapCanvasHandle {
+  flyTo: (cam: Partial<CameraState>, duration?: number) => void;
+  jumpTo: (cam: Partial<CameraState>) => void;
+  fitBbox: (bbox: BBox, pitch?: number, duration?: number) => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  rotateBy: (deltaDeg: number) => void;
+  getCamera: () => CameraState;
+  getViewportSize: () => { width: number; height: number };
+  getCanvasElement: () => HTMLCanvasElement | null;
+  fitRoute: (route: GpxRoute) => void;
+  captureThumbnail: () => string | undefined;
+}
+
+interface MapCanvasProps {
+  initialCamera: CameraState;
+  initialBbox?: BBox;
+  themeId: ThemeId;
+  mode: '2d' | '3d';
+  layers: MapLayerVisibility;
+  isolatedLayer: LayerGroupId;
+  atmosphere: AtmosphereState;
+  timezone: string;
+  route?: GpxRoute | null;
+  routeProgress?: number; // 0..1 for animated GPX playback
+  interactive?: boolean;
+  onCameraChange?: (cam: CameraState) => void;
+  onMapReady?: () => void;
+  className?: string;
+}
+
+export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
+  function MapCanvas(
+    {
+      initialCamera,
+      initialBbox,
+      themeId,
+      mode,
+      layers,
+      isolatedLayer,
+      atmosphere,
+      timezone,
+      route,
+      routeProgress = 1,
+      interactive = true,
+      onCameraChange,
+      onMapReady,
+      className = '',
+    },
+    ref
+  ) {
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const mapRef = useRef<maplibregl.Map | null>(null);
+    const styleLoadedRef = useRef(false);
+    const onCameraChangeRef = useRef(onCameraChange);
+    const onMapReadyRef = useRef(onMapReady);
+    onCameraChangeRef.current = onCameraChange;
+    onMapReadyRef.current = onMapReady;
+
+    const theme = useMemo(() => getTheme(themeId), [themeId]);
+
+    const solar = useMemo(
+      () =>
+        computeSolarInfo(
+          initialCamera.lat,
+          initialCamera.lng,
+          atmosphere.month,
+          atmosphere.minutes,
+          timezone
+        ),
+      [initialCamera.lat, initialCamera.lng, atmosphere.month, atmosphere.minutes, timezone]
+    );
+
+    const visuals = useMemo(
+      () => getAtmosphereVisuals(atmosphere, solar, theme.isDarkUi),
+      [atmosphere, solar, theme.isDarkUi]
+    );
+
+    // Initialize MapLibre once
+    useEffect(() => {
+      if (!containerRef.current) return;
+
+      if (typeof window !== 'undefined') {
+        maplibregl.setWorkerUrl(`${window.location.origin}/maplibre-gl-worker.mjs`);
+        ensureMapProtocols();
+      }
+
+      const style = buildMapStyle(themeId, {
+        mode,
+        layers,
+        isolatedLayer,
+        includeTerrainDem: true,
+      });
+
+      const map = new maplibregl.Map({
+        container: containerRef.current,
+        style,
+        center: [initialCamera.lng, initialCamera.lat],
+        zoom: initialCamera.zoom,
+        bearing: initialCamera.bearing,
+        pitch: mode === '3d' ? initialCamera.pitch : 0,
+        interactive,
+        attributionControl: false,
+        maxPitch: 75,
+        canvasContextAttributes: {
+          antialias: true,
+          preserveDrawingBuffer: true,
+        },
+      });
+
+      // Only fitBounds on load if initialBbox was explicitly provided for a searched non-curated place
+      if (initialBbox) {
+        map.once('load', () => {
+          const cam = map.cameraForBounds(
+            [
+              [initialBbox[0], initialBbox[1]],
+              [initialBbox[2], initialBbox[3]],
+            ],
+            { padding: 32, maxZoom: 13.5 }
+          );
+          if (cam) {
+            map.jumpTo({
+              center: cam.center,
+              zoom: cam.zoom,
+              pitch: mode === '3d' ? initialCamera.pitch : 0,
+              bearing: initialCamera.bearing,
+            });
+          }
+        });
+      }
+
+      map.addControl(
+        new maplibregl.AttributionControl({ compact: true }),
+        'bottom-right'
+      );
+
+      map.on('style.load', () => {
+        styleLoadedRef.current = true;
+        try {
+          map.setLight({
+            anchor: 'map',
+            color: visuals.lightColor,
+            intensity: visuals.lightIntensity,
+            position: visuals.lightPosition,
+          });
+        } catch {
+          // ignore
+        }
+      });
+
+      map.on('load', () => {
+        onMapReadyRef.current?.();
+      });
+
+      const emitCamera = () => {
+        const c = map.getCenter();
+        onCameraChangeRef.current?.({
+          lng: c.lng,
+          lat: c.lat,
+          zoom: map.getZoom(),
+          bearing: map.getBearing(),
+          pitch: map.getPitch(),
+        });
+      };
+
+      map.on('moveend', emitCamera);
+
+      mapRef.current = map;
+
+      return () => {
+        styleLoadedRef.current = false;
+        map.remove();
+        mapRef.current = null;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // Update style when theme, mode, layers, or isolatedLayer changes
+    const firstRenderRef = useRef(true);
+    useEffect(() => {
+      if (firstRenderRef.current) {
+        firstRenderRef.current = false;
+        return;
+      }
+      const map = mapRef.current;
+      if (!map) return;
+
+      const nextStyle = buildMapStyle(themeId, {
+        mode,
+        layers,
+        isolatedLayer,
+        includeTerrainDem: true,
+      });
+
+      styleLoadedRef.current = false;
+      map.setStyle(nextStyle, { diff: true });
+    }, [themeId, mode, layers, isolatedLayer]);
+
+    // Update directional light smoothly when atmosphere changes
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const applyLight = () => {
+        try {
+          map.setLight({
+            anchor: 'map',
+            color: visuals.lightColor,
+            intensity: visuals.lightIntensity,
+            position: visuals.lightPosition,
+          });
+        } catch {
+          // ignore
+        }
+      };
+      if (map.isStyleLoaded()) applyLight();
+      else map.once('style.load', applyLight);
+    }, [visuals]);
+
+    // Sync GPX route overlay onto map
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+
+      const syncRoute = () => {
+        const sourceId = 'ecm-gpx-route';
+        const haloId = 'ecm-gpx-route-halo';
+        const lineId = 'ecm-gpx-route-line';
+        const headSrcId = 'ecm-gpx-head';
+        const headLayerId = 'ecm-gpx-head-circle';
+
+        if (!route || route.points.length < 2) {
+          if (map.getLayer(headLayerId)) map.removeLayer(headLayerId);
+          if (map.getSource(headSrcId)) map.removeSource(headSrcId);
+          if (map.getLayer(lineId)) map.removeLayer(lineId);
+          if (map.getLayer(haloId)) map.removeLayer(haloId);
+          if (map.getSource(sourceId)) map.removeSource(sourceId);
+          return;
+        }
+
+        const clamped = Math.max(0.02, Math.min(1, routeProgress));
+        const endIdx = Math.max(2, Math.ceil(route.points.length * clamped));
+        const visibleCoords = route.points
+          .slice(0, endIdx)
+          .map((pt) => [pt.lng, pt.lat]);
+        const headPt = visibleCoords[visibleCoords.length - 1];
+
+        const lineGeoJson = {
+          type: 'Feature' as const,
+          properties: {},
+          geometry: { type: 'LineString' as const, coordinates: visibleCoords },
+        };
+
+        const headGeoJson = {
+          type: 'Feature' as const,
+          properties: {},
+          geometry: { type: 'Point' as const, coordinates: headPt },
+        };
+
+        const existing = map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
+        if (existing) {
+          existing.setData(lineGeoJson);
+          if (map.getLayer(lineId)) {
+            map.setPaintProperty(lineId, 'line-color', route.color);
+            map.setPaintProperty(lineId, 'line-width', route.width);
+          }
+        } else {
+          map.addSource(sourceId, { type: 'geojson', data: lineGeoJson });
+          map.addLayer({
+            id: haloId,
+            type: 'line',
+            source: sourceId,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': theme.isDarkUi ? '#000000' : '#ffffff',
+              'line-width': route.width + 4,
+              'line-opacity': 0.72,
+            },
+          });
+          map.addLayer({
+            id: lineId,
+            type: 'line',
+            source: sourceId,
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': route.color,
+              'line-width': route.width,
+              'line-opacity': 0.96,
+            },
+          });
+        }
+
+        const existingHead = map.getSource(headSrcId) as maplibregl.GeoJSONSource | undefined;
+        if (existingHead) {
+          existingHead.setData(headGeoJson);
+        } else {
+          map.addSource(headSrcId, { type: 'geojson', data: headGeoJson });
+          map.addLayer({
+            id: headLayerId,
+            type: 'circle',
+            source: headSrcId,
+            paint: {
+              'circle-radius': 6.5,
+              'circle-color': route.color,
+              'circle-stroke-width': 2.5,
+              'circle-stroke-color': '#ffffff',
+            },
+          });
+        }
+      };
+
+      if (map.isStyleLoaded()) {
+        syncRoute();
+      } else {
+        map.once('style.load', syncRoute);
+      }
+    }, [route, routeProgress, theme.isDarkUi, themeId, mode, layers, isolatedLayer]);
+
+    useImperativeHandle(ref, () => ({
+      flyTo: (cam, duration = 1200) => {
+        const map = mapRef.current;
+        if (!map) return;
+        map.flyTo({
+          center:
+            cam.lng !== undefined && cam.lat !== undefined
+              ? [cam.lng, cam.lat]
+              : undefined,
+          zoom: cam.zoom,
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+          duration,
+          essential: true,
+        });
+      },
+      jumpTo: (cam) => {
+        const map = mapRef.current;
+        if (!map) return;
+        map.jumpTo({
+          center:
+            cam.lng !== undefined && cam.lat !== undefined
+              ? [cam.lng, cam.lat]
+              : undefined,
+          zoom: cam.zoom,
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+        });
+      },
+      fitBbox: (bbox, pitch = 35, duration = 1200) => {
+        const map = mapRef.current;
+        if (!map) return;
+        // Compute flat bounds camera first so 35° pitch doesn't over-zoom-out the metropolitan overview
+        const cam = map.cameraForBounds(
+          [
+            [bbox[0], bbox[1]],
+            [bbox[2], bbox[3]],
+          ],
+          { padding: 36, maxZoom: 13.5 }
+        );
+        if (cam) {
+          map.flyTo({
+            center: cam.center,
+            zoom: cam.zoom,
+            pitch,
+            bearing: 0,
+            duration,
+            essential: true,
+          });
+        }
+      },
+      zoomIn: () => mapRef.current?.zoomIn({ duration: 300 }),
+      zoomOut: () => mapRef.current?.zoomOut({ duration: 300 }),
+      rotateBy: (deltaDeg) => {
+        const map = mapRef.current;
+        if (!map) return;
+        map.rotateTo(map.getBearing() + deltaDeg, { duration: 400 });
+      },
+      getCamera: () => {
+        const map = mapRef.current;
+        if (!map) return initialCamera;
+        const c = map.getCenter();
+        return {
+          lng: c.lng,
+          lat: c.lat,
+          zoom: map.getZoom(),
+          bearing: map.getBearing(),
+          pitch: map.getPitch(),
+        };
+      },
+      getViewportSize: () => {
+        const el = containerRef.current;
+        return {
+          width: el?.clientWidth || 1440,
+          height: el?.clientHeight || 900,
+        };
+      },
+      getCanvasElement: () => mapRef.current?.getCanvas() ?? null,
+      fitRoute: (r) => {
+        const map = mapRef.current;
+        if (!map || r.points.length < 2) return;
+        map.fitBounds(getRouteBounds(r.points), {
+          padding: { top: 90, bottom: 110, left: 120, right: 120 },
+          duration: 1100,
+        });
+      },
+      captureThumbnail: () => {
+        const c = mapRef.current?.getCanvas();
+        if (!c) return undefined;
+        try {
+          const thumb = document.createElement('canvas');
+          thumb.width = 320;
+          thumb.height = 200;
+          const ctx = thumb.getContext('2d');
+          if (!ctx) return undefined;
+          ctx.drawImage(c, 0, 0, 320, 200);
+          return thumb.toDataURL('image/jpeg', 0.72);
+        } catch {
+          return undefined;
+        }
+      },
+    }));
+
+    return (
+      <div
+        className={`relative h-full w-full overflow-hidden ${className}`}
+        style={{ backgroundColor: theme.palette.background }}
+      >
+        <div ref={containerRef} className="h-full w-full" />
+
+        {/* Subtle tactile paper / watercolor / blueprint grid surface overlay */}
+        {theme.textureMode === 'blueprint' && (
+          <div
+            className="pointer-events-none absolute inset-0 z-[2] opacity-[0.14]"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, rgba(160,216,255,0.45) 1px, transparent 1px), linear-gradient(to bottom, rgba(160,216,255,0.45) 1px, transparent 1px)',
+              backgroundSize: '48px 48px',
+            }}
+          />
+        )}
+        {(theme.textureMode === 'paper' || theme.textureMode === 'watercolor') && (
+          <div
+            className="pointer-events-none absolute inset-0 z-[2] mix-blend-multiply opacity-[0.18]"
+            style={{
+              backgroundImage:
+                'radial-gradient(rgba(120,96,64,0.08) 1px, transparent 0), radial-gradient(rgba(80,68,52,0.05) 1px, transparent 0)',
+              backgroundSize: '20px 20px',
+              backgroundPosition: '0 0, 10px 10px',
+            }}
+          />
+        )}
+
+        {/* Solar atmosphere lighting wash (disabled when inspecting isolated architectural layers) */}
+        {isolatedLayer === 'all' &&
+          visuals.overlayOpacity > 0 &&
+          visuals.overlayGradient !== 'none' && (
+          <div
+            className="pointer-events-none absolute inset-0 z-[3] transition-all duration-700"
+            style={{
+              background: visuals.overlayGradient,
+              opacity: visuals.overlayOpacity,
+            }}
+          />
+        )}
+
+        {/* Animated weather particle overlay */}
+        <WeatherOverlay weather={atmosphere.weather} isDarkTheme={theme.isDarkUi} />
+      </div>
+    );
+  }
+);

@@ -38,6 +38,8 @@ export type Continent =
   | 'Africa'
   | 'Oceania';
 
+export type BBox = [number, number, number, number]; // [west, south, east, north]
+
 export interface City {
   slug: string;
   name: string;
@@ -47,6 +49,8 @@ export interface City {
   continent: Continent;
   lat: number;
   lng: number;
+  /** Metropolitan bounding box [west, south, east, north] for full-city Studio framing */
+  bbox: BBox;
   timezone: string;
   defaultZoom: number;
   defaultBearing: number;
@@ -196,6 +200,7 @@ export interface GeocoderResult {
   state?: string;
   lat: number;
   lng: number;
+  bbox?: BBox;
   slug?: string;
   isCurated?: boolean;
   timezone?: string;

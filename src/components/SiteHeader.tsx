@@ -1,0 +1,62 @@
+'use client';
+
+import Link from 'next/link';
+import { Compass, Dices, Layers, Ruler } from 'lucide-react';
+import { BrandLockup } from './BrandMark';
+
+interface SiteHeaderProps {
+  overlay?: boolean;
+  dark?: boolean;
+}
+
+export function SiteHeader({ overlay = false, dark = false }: SiteHeaderProps) {
+  const linkClass = dark
+    ? 'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors'
+    : 'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-neutral-800 hover:bg-black/6 hover:text-neutral-950 transition-colors';
+
+  return (
+    <header
+      className={
+        overlay
+          ? 'pointer-events-auto flex items-center justify-between px-6 py-5 sm:px-9'
+          : `sticky top-0 z-30 flex items-center justify-between border-b px-6 py-4 backdrop-blur-xl sm:px-9 ${
+              dark
+                ? 'border-white/10 bg-[#0d1015]/85 text-white'
+                : 'border-black/8 bg-white/85 text-neutral-950'
+            }`
+      }
+    >
+      <Link href="/" aria-label="EveryCityMap home" className="shrink-0">
+        <BrandLockup inverted={dark} />
+      </Link>
+
+      <nav
+        aria-label="Primary navigation"
+        className={`flex items-center gap-1 sm:gap-1.5 ${
+          overlay
+            ? dark
+              ? 'rounded-full border border-white/15 bg-black/45 px-2 py-1 backdrop-blur-xl shadow-sm'
+              : 'rounded-full border border-white/70 bg-white/72 px-2 py-1 backdrop-blur-xl shadow-sm'
+            : ''
+        }`}
+      >
+        <Link href="/random" className={linkClass}>
+          <Dices className="h-3.5 w-3.5" strokeWidth={1.7} />
+          <span>Surprise Me</span>
+        </Link>
+        <Link href="/cities" className={linkClass}>
+          <Compass className="h-3.5 w-3.5" strokeWidth={1.7} />
+          <span>Explore</span>
+        </Link>
+        <Link href="/studio/shanghai?deconstruct=1" className={linkClass}>
+          <Layers className="h-3.5 w-3.5" strokeWidth={1.7} />
+          <span className="hidden sm:inline">6 Layers</span>
+        </Link>
+        <Link href="/tools/print-size-calculator" className={linkClass}>
+          <Ruler className="h-3.5 w-3.5" strokeWidth={1.7} />
+          <span className="hidden md:inline">Print Calc</span>
+        </Link>
+      </nav>
+    </header>
+  );
+}

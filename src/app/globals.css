@@ -1,26 +1,42 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-ui), "Noto Sans SC", "PingFang SC", system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-display), "Noto Serif SC", "Songti SC", Georgia, serif;
+  --font-mono: var(--font-code), "SFMono-Regular", Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
 }
 
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  margin: 0;
+  padding: 0;
+}
+
+/* Refine MapLibre attribution pill so it sits unobtrusively */
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(12px);
+  font-size: 10px !important;
+  border-radius: 9999px !important;
+  margin: 0 12px 10px 0 !important;
+}
+
+[data-ui-theme="night"] .maplibregl-ctrl-attrib.maplibregl-compact {
+  background: rgba(16, 20, 28, 0.72) !important;
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+
+[data-ui-theme="night"] .maplibregl-ctrl-attrib a {
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+
+/* Clean range slider styling */
+input[type="range"] {
+  height: 4px;
+  border-radius: 9999px;
+  cursor: pointer;
 }
