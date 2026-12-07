@@ -1,0 +1,28 @@
+# EveryCityMap - 把任意真实城市渲染成可挂墙的艺术地图海报
+Next.js 16.5 (App Router) + React 19.3 + TypeScript + Tailwind 4 + MapLibre GL 6 + Three.js 0.187 + JSZip
+
+@AGENTS.md
+
+<directory>
+src/app/ - 路由层：首页、Studio、城市指南 SSG、打印尺寸计算器、反向地理编码 API (6子目录: studio, city, cities, tools, random, api)
+src/components/ - 客户端交互层：Studio 工作台、3D 六层拆解、导出/分享弹窗、i18n 上下文 (无子目录)
+src/lib/ - 领域与引擎层：主题/城市数据、离屏导出引擎、海报合成、GPX、地理编码、i18n 字典 (1子目录: i18n)
+public/ - 静态资源，含 postinstall 拷入的 maplibre-gl-worker.mjs
+</directory>
+
+<config>
+package.json - 依赖与脚本；postinstall 复制 MapLibre worker 到 public/
+next.config.ts - Next.js 构建配置
+tsconfig.json - TS 配置，`@/*` 映射到 src/*
+eslint.config.mjs - eslint-config-next 规则（含 react-hooks 严格规则）
+AGENTS.md - 由 `next dev` 写入的 Next.js 版本提醒，勿删
+</config>
+
+<architecture>
+数据流: lib/types(领域类型) → lib/themes + lib/cities(静态数据) → lib/exportEngine + lib/deconstructPoster(离屏渲染) → components(交互) → app(路由)
+i18n: 纯客户端方案。I18nProvider 用 useSyncExternalStore 订阅 localStorage['ecm-locale']，SSR 恒输出 en 以保证水合一致；
+      所有 UI 文案经 useI18n().m 读取，lib 层保持语言无关（引擎进度只承诺百分比语义，由 renderProgressText 映射为本地化文案）。
+      海报画布上的文字（城市名、图层名、节日祝词）属于作品内容，不随界面语言变化。
+</architecture>
+
+法则: 极简·稳定·导航·版本精确

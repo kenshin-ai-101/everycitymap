@@ -4,9 +4,11 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Image as ImageIcon, Ruler } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
+import { useI18n } from '@/components/I18nProvider';
 import { PRINT_PAPER_FORMATS } from '@/lib/exportPresets';
 
 export default function PrintSizeCalculatorPage() {
+  const { m, fmt } = useI18n();
   const [calcMode, setCalcMode] = useState<'image-to-print' | 'print-to-pixels'>(
     'image-to-print'
   );
@@ -35,25 +37,25 @@ export default function PrintSizeCalculatorPage() {
   const qualityBand = useMemo(() => {
     if (effectivePpi >= 240)
       return {
-        label: 'Excellent',
-        summary: 'Gallery & close-viewing print quality',
+        label: m.calculator.qualityExcellent,
+        summary: m.calculator.qualityExcellentDesc,
         color: 'text-emerald-600',
         pct: Math.min(100, Math.round((effectivePpi / 320) * 100)),
       };
     if (effectivePpi >= 150)
       return {
-        label: 'Good',
-        summary: 'Good for a framed wall poster',
+        label: m.calculator.qualityGood,
+        summary: m.calculator.qualityGoodDesc,
         color: 'text-amber-600',
         pct: Math.min(82, Math.round((effectivePpi / 320) * 100)),
       };
     return {
-      label: 'Low',
-      summary: 'Visible softness up close — export higher resolution',
+      label: m.calculator.qualityLow,
+      summary: m.calculator.qualityLowDesc,
       color: 'text-rose-600',
       pct: Math.max(8, Math.round((effectivePpi / 320) * 100)),
     };
-  }, [effectivePpi]);
+  }, [effectivePpi, m]);
 
   const requiredPixels = useMemo(
     () => ({
@@ -107,13 +109,13 @@ export default function PrintSizeCalculatorPage() {
       <main className="mx-auto max-w-4xl px-6 py-14 sm:px-10">
         <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-neutral-500 uppercase">
           <Ruler className="h-3.5 w-3.5" />
-          <span>Free print tool</span>
+          <span>{m.calculator.kicker}</span>
         </div>
         <h1 className="mt-2 font-serif text-4xl font-black tracking-tight sm:text-5xl">
-          Poster &amp; Image Print Size Calculator
+          {m.calculator.title}
         </h1>
         <p className="mt-3 max-w-2xl text-sm text-neutral-600">
-          Convert pixels to poster size, check effective PPI/DPI, or find the exact pixels needed for A4, A3, A2, 18 × 24, and 24 × 36 prints.
+          {m.calculator.subtitle}
         </p>
 
         {/* Calculator Card */}
@@ -129,7 +131,7 @@ export default function PrintSizeCalculatorPage() {
                   : 'text-neutral-500 hover:text-neutral-950'
               }`}
             >
-              Image → print
+              {m.calculator.modeImageToPrint}
             </button>
             <button
               type="button"
@@ -140,7 +142,7 @@ export default function PrintSizeCalculatorPage() {
                   : 'text-neutral-500 hover:text-neutral-950'
               }`}
             >
-              Print → pixels
+              {m.calculator.modePrintToPixels}
             </button>
           </div>
 
@@ -149,7 +151,7 @@ export default function PrintSizeCalculatorPage() {
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
-                    Image dimensions (px)
+                    {m.calculator.imageDimensions}
                   </label>
                   <div className="flex items-center gap-2">
                     <input
@@ -174,7 +176,7 @@ export default function PrintSizeCalculatorPage() {
                   <label className="mt-2.5 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-black/15 bg-neutral-50 px-3 py-2 text-xs text-neutral-600 hover:border-black/35">
                     <ImageIcon className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">
-                      {loadedFileName ?? 'Inspect a local image file (stays in your browser)'}
+                      {loadedFileName ?? m.calculator.inspectLocalFile}
                     </span>
                     <input
                       type="file"
@@ -190,7 +192,7 @@ export default function PrintSizeCalculatorPage() {
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
-                    Target print size
+                    {m.calculator.targetPrintSize}
                   </label>
                   <div className="flex items-center gap-2">
                     <input
@@ -252,9 +254,9 @@ export default function PrintSizeCalculatorPage() {
                     />
                   </div>
                   <div className="mt-1.5 flex justify-between text-[11px] text-neutral-500">
-                    <span>Low (&lt;150 PPI)</span>
-                    <span>Good (150–240 PPI)</span>
-                    <span>Excellent (240–300+ PPI)</span>
+                    <span>{m.calculator.gaugeLow}</span>
+                    <span>{m.calculator.gaugeGood}</span>
+                    <span>{m.calculator.gaugeExcellent}</span>
                   </div>
                 </div>
               </div>
@@ -264,7 +266,7 @@ export default function PrintSizeCalculatorPage() {
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
-                    Print dimensions
+                    {m.calculator.printDimensions}
                   </label>
                   <div className="flex items-center gap-2">
                     <input
@@ -303,7 +305,7 @@ export default function PrintSizeCalculatorPage() {
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-neutral-600">
-                    Target print PPI
+                    {m.calculator.targetPrintPpi}
                   </label>
                   <div className="flex items-center gap-2">
                     {[150, 240, 300].map((ppi) => (
@@ -326,15 +328,15 @@ export default function PrintSizeCalculatorPage() {
 
               <div className="rounded-2xl border border-black/8 bg-[#fafaf8] p-5">
                 <div className="text-xs font-semibold text-neutral-500">
-                  Required pixel dimensions at {targetPpi} PPI
+                  {fmt(m.calculator.requiredPixelsAt, { ppi: targetPpi })}
                 </div>
                 <div className="mt-1 font-mono text-3xl font-bold">
                   {requiredPixels.w.toLocaleString()} × {requiredPixels.h.toLocaleString()} px
                 </div>
                 <p className="mt-1.5 text-xs text-neutral-500">
                   {Math.max(requiredPixels.w, requiredPixels.h) <= 8000
-                    ? 'Fits directly inside EveryCityMap Studio’s 8000px native PNG export.'
-                    : 'Use 240 PPI or 8000px Studio export for large wall-distance viewing.'}
+                    ? m.calculator.fitsIn8000px
+                    : m.calculator.largeWallHint}
                 </p>
               </div>
             </div>
@@ -365,19 +367,19 @@ export default function PrintSizeCalculatorPage() {
         {/* 300 PPI Reference Table */}
         <section className="mt-12">
           <p className="text-xs font-semibold tracking-wider text-neutral-500 uppercase">
-            300 PPI quick reference
+            {m.calculator.quickRefKicker}
           </p>
           <h2 className="mt-1 font-serif text-2xl font-bold">
-            Common poster sizes in pixels at 300 PPI
+            {m.calculator.quickRefTitle}
           </h2>
 
           <div className="mt-5 overflow-hidden rounded-2xl border border-black/10 bg-white">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-black/8 bg-neutral-50 text-neutral-500">
                 <tr>
-                  <th className="px-5 py-3 font-semibold">Size</th>
-                  <th className="px-5 py-3 font-semibold">Print dimensions</th>
-                  <th className="px-5 py-3 font-semibold">Required pixels (300 PPI)</th>
+                  <th className="px-5 py-3 font-semibold">{m.calculator.colSize}</th>
+                  <th className="px-5 py-3 font-semibold">{m.calculator.colPrintDimensions}</th>
+                  <th className="px-5 py-3 font-semibold">{m.calculator.colRequiredPixels}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/6">
@@ -399,17 +401,17 @@ export default function PrintSizeCalculatorPage() {
           <div className="mt-8 flex items-center justify-between rounded-2xl border border-black/10 bg-white p-6">
             <div>
               <div className="font-serif text-lg font-bold">
-                Ready to design your city map poster?
+                {m.calculator.ctaTitle}
               </div>
               <p className="mt-0.5 text-xs text-neutral-600">
-                Frame any city in 2D or 3D and export watermark-free up to 8000px.
+                {m.calculator.ctaSubtitle}
               </p>
             </div>
             <Link
               href="/studio/shanghai"
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-neutral-950 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-neutral-800"
             >
-              <span>Open Studio</span>
+              <span>{m.nav.openStudio}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>

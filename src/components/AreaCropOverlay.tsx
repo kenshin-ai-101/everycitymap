@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Crop, Layers, Loader2, Move, RotateCcw } from 'lucide-react';
+import { useI18n } from './I18nProvider';
 
 export interface ScreenSelectionRect {
   left: number;
@@ -55,10 +56,11 @@ function computeDefaultBox(vw: number, vh: number): BoxState {
  */
 export function AreaCropOverlay({
   applying = false,
-  progressText = 'Applying…',
+  progressText,
   onCancel,
   onApply,
 }: AreaCropOverlayProps) {
+  const { m } = useI18n();
   const [box, setBox] = useState<BoxState>(() => {
     if (typeof window === 'undefined') {
       return { left: 220, top: 80, width: 1000, height: 700 };
@@ -232,9 +234,7 @@ export function AreaCropOverlay({
       >
         {/* Top-left subtle guide text right above frame (matching everycitymap.com) */}
         <div className="absolute -top-7 left-0 whitespace-nowrap text-xs font-medium text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
-          {drawMode
-            ? 'Click and drag anywhere on the map to draw your 3D area box'
-            : 'Drag & zoom the map, or drag corners to frame the area for 6 layers'}
+          {drawMode ? m.areaCrop.subtitle : m.areaCrop.hint}
         </div>
 
         {/* Subtle rule-of-thirds alignment grid visible while resizing or moving */}
@@ -250,12 +250,12 @@ export function AreaCropOverlay({
         {/* Top-center mini drag handle to reposition the selection box directly */}
         <button
           type="button"
-          title="Drag to move selection frame"
+          title={m.deconstruct.move}
           onPointerDown={(e) => startHandleDrag('move', e)}
           className="pointer-events-auto absolute -top-3 left-1/2 flex h-6 -translate-x-1/2 cursor-move items-center gap-1 rounded-full border border-black/15 bg-white/95 px-2.5 text-[10px] font-medium text-neutral-800 shadow-md backdrop-blur-md hover:bg-white"
         >
           <Move className="h-3 w-3 opacity-65" />
-          <span>Move box</span>
+          <span>{m.deconstruct.move}</span>
         </button>
 
         {/* 4 Interactive Corner Resize Handles */}
@@ -283,7 +283,7 @@ export function AreaCropOverlay({
       {/* Bottom Floating Action Pill (Exact alignment to reference Area mode) */}
       <div className="pointer-events-auto fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/96 py-1.5 pl-4 pr-1.5 text-xs text-neutral-900 shadow-[0_12px_36px_rgba(0,0,0,0.28)] backdrop-blur-xl">
         <span className="hidden font-medium text-neutral-600 sm:inline">
-          Choose map area for 6 layers
+          {m.areaCrop.title}
         </span>
 
         <span className="hidden h-4 w-px bg-black/10 sm:inline-block" />
@@ -291,7 +291,7 @@ export function AreaCropOverlay({
         <button
           type="button"
           onClick={() => setDrawMode((v) => !v)}
-          title="Drag a new box directly on the map"
+          title={m.areaCrop.subtitle}
           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-medium transition ${
             drawMode
               ? 'bg-blue-600 text-white shadow-xs'
@@ -299,14 +299,14 @@ export function AreaCropOverlay({
           }`}
         >
           <Crop className="h-3.5 w-3.5" />
-          <span>{drawMode ? 'Drawing…' : 'Draw Box'}</span>
+          <span>{m.deconstruct.area}</span>
         </button>
 
         {isCustomResized && (
           <button
             type="button"
             onClick={handleResetBox}
-            title="Reset frame size"
+            title={m.common.reset}
             className="rounded-full p-1.5 text-neutral-500 hover:bg-black/6 hover:text-neutral-900"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -319,7 +319,7 @@ export function AreaCropOverlay({
           onClick={onCancel}
           className="rounded-full px-3 py-1.5 font-medium text-neutral-600 transition hover:bg-black/6 hover:text-neutral-950 disabled:opacity-50"
         >
-          Cancel
+          {m.common.cancel}
         </button>
 
         <button
@@ -331,12 +331,12 @@ export function AreaCropOverlay({
           {applying ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>{progressText}</span>
+              <span>{progressText || m.areaCrop.rebuilding}</span>
             </>
           ) : (
             <>
               <Layers className="h-3.5 w-3.5" />
-              <span>Apply to 6 Layers</span>
+              <span>{m.areaCrop.apply}</span>
             </>
           )}
         </button>

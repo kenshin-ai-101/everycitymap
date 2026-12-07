@@ -18,6 +18,7 @@ import {
   renderEditorialShareCardCanvas,
   type ShareCardStyleId,
 } from '@/lib/holidayFrames';
+import { useI18n } from './I18nProvider';
 import type { ThemeId } from '@/lib/types';
 
 interface ShareModalProps {
@@ -67,6 +68,7 @@ export function ShareModal({
   artworkBg = '#f5f7fa',
   postDownloadBanner = null,
 }: ShareModalProps) {
+  const { m, fmt } = useI18n();
   const [showCoordinates, setShowCoordinates] = useState(false);
   const [identityOpen, setIdentityOpen] = useState(false);
   const [authorName, setAuthorName] = useState('');
@@ -180,7 +182,7 @@ export function ShareModal({
       blob,
       `everycitymap-${citySlug}-${themeId}${styleSuffix}-share-card.png`
     );
-    setShareFeedback('Share card saved!');
+    setShareFeedback(m.share.feedbackSaved);
     setTimeout(() => setShareFeedback(null), 2400);
   };
 
@@ -199,11 +201,11 @@ export function ShareModal({
       try {
         await navigator.share({
           title: `${cityName} · EveryCityMap`,
-          text: `Explore ${cityName} in 6-layer 3D cartography on EveryCityMap`,
+          text: fmt(m.share.shareTextTemplate, { city: cityName }),
           url: shareUrl,
           files: [file],
         });
-        setShareFeedback('Shared!');
+        setShareFeedback(m.share.feedbackShared);
         setTimeout(() => setShareFeedback(null), 2200);
         return;
       } catch {
@@ -222,7 +224,7 @@ export function ShareModal({
         await navigator.clipboard.write([
           new ClipboardItem({ 'image/png': blob }),
         ]);
-        setShareFeedback('Card image copied to clipboard!');
+        setShareFeedback(m.share.feedbackCopiedImg);
         setTimeout(() => setShareFeedback(null), 2600);
         return;
       }
@@ -231,7 +233,7 @@ export function ShareModal({
     }
 
     triggerBlobDownload(blob, filename);
-    setShareFeedback('Saved PNG ready to share!');
+    setShareFeedback(m.share.feedbackReadyPng);
     setTimeout(() => setShareFeedback(null), 2400);
   };
 
@@ -257,7 +259,7 @@ export function ShareModal({
     reader.readAsDataURL(file);
   };
 
-  const shareText = `Explore ${cityName} in 6-layer cartography on EveryCityMap`;
+  const shareText = fmt(m.share.shareTextTemplate, { city: cityName });
   const encodedUrl = encodeURIComponent(shareUrl);
   const encodedText = encodeURIComponent(shareText);
 
@@ -267,7 +269,7 @@ export function ShareModal({
     if (platform === 'instagram') {
       await handleSaveCard();
       await handleCopyLink();
-      setShareFeedback('Card PNG saved & link copied for Instagram!');
+      setShareFeedback(m.share.feedbackInstagram);
       setTimeout(() => setShareFeedback(null), 2800);
       return;
     }
@@ -298,18 +300,18 @@ export function ShareModal({
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Share this map"
+        aria-label={m.share.title}
         className="w-full max-w-[920px] overflow-hidden rounded-2xl border border-black/10 bg-white text-neutral-950 shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 pb-3 pt-5">
           <h2 className="text-base font-bold tracking-tight text-neutral-950">
-            Share this map
+            {m.share.title}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close share"
+            aria-label={m.common.close}
             className="rounded-lg p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-950"
           >
             <X className="h-4 w-4" />
@@ -350,7 +352,7 @@ export function ShareModal({
               ) : (
                 <div className="flex flex-col items-center gap-2 text-xs text-neutral-500">
                   <Loader2 className="h-5 w-5 animate-spin text-neutral-700" />
-                  <span>Rendering share card…</span>
+                  <span>{m.share.renderingCard}</span>
                 </div>
               )}
             </div>
@@ -367,7 +369,7 @@ export function ShareModal({
                   onChange={(e) => setShowCoordinates(e.target.checked)}
                   className="h-4 w-4 rounded border-black/20 accent-neutral-950"
                 />
-                <span>Show coordinates</span>
+                <span>{m.share.showCoordinates}</span>
               </label>
 
               {/* Divider + Add my avatar and name (works locally with zero sign-in!) */}
@@ -396,12 +398,12 @@ export function ShareModal({
                   </span>
                   <span className="text-xs font-semibold text-neutral-900">
                     {authorName.trim()
-                      ? `Signed as ${authorName.trim()}`
-                      : 'Add my avatar and name'}
+                      ? fmt(m.share.signedAs, { name: authorName.trim() })
+                      : m.share.addAvatarAndName}
                   </span>
                 </button>
                 <p className="mt-1.5 text-[11px] leading-snug text-neutral-500">
-                  Optional. Share without signing in anytime.
+                  {m.share.optionalNoSignIn}
                 </p>
 
                 {identityOpen && (
@@ -410,7 +412,7 @@ export function ShareModal({
                       type="text"
                       value={authorName}
                       onChange={(e) => setAuthorName(e.target.value)}
-                      placeholder="Your name or @handle…"
+                      placeholder={m.share.namePlaceholder}
                       maxLength={36}
                       className="w-full rounded-lg border border-black/12 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-neutral-950"
                     />
@@ -428,7 +430,9 @@ export function ShareModal({
                         className="inline-flex items-center gap-1.5 rounded-lg border border-black/12 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100"
                       >
                         <Upload className="h-3 w-3" />
-                        <span>{avatarDataUrl ? 'Change avatar' : 'Upload avatar'}</span>
+                        <span>
+                          {avatarDataUrl ? m.share.changeAvatar : m.share.uploadAvatar}
+                        </span>
                       </button>
                       {(authorName || avatarDataUrl) && (
                         <button
@@ -439,7 +443,7 @@ export function ShareModal({
                           }}
                           className="text-[11px] text-neutral-500 hover:text-neutral-900"
                         >
-                          Clear
+                          {m.common.clear}
                         </button>
                       )}
                     </div>
@@ -452,7 +456,7 @@ export function ShareModal({
                 <div className="mb-2.5 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-900">
                     <TreePine className="h-3.5 w-3.5 text-emerald-700" />
-                    <span>Holiday card style</span>
+                    <span>{m.share.holidayCardStyle}</span>
                   </span>
                   <button
                     type="button"
@@ -463,7 +467,7 @@ export function ShareModal({
                         : 'border-black/12 bg-white/70 text-neutral-500 hover:border-black/25 hover:text-neutral-900'
                     }`}
                   >
-                    Classic
+                    {m.share.classic}
                   </button>
                 </div>
 
@@ -487,7 +491,7 @@ export function ShareModal({
                             style={{ backgroundColor: ht.dotColor }}
                           />
                         </span>
-                        <span className="truncate">{ht.name}</span>
+                        <span className="truncate">{m.holidayThemes[ht.id]}</span>
                       </button>
                     );
                   })}
@@ -517,7 +521,7 @@ export function ShareModal({
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-black/14 bg-white py-2.5 text-xs font-semibold text-neutral-900 transition hover:bg-neutral-50 disabled:opacity-50"
               >
                 <Share2 className="h-3.5 w-3.5" />
-                <span>Share image</span>
+                <span>{m.share.shareImage}</span>
               </button>
 
               <button
@@ -527,7 +531,7 @@ export function ShareModal({
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-950 py-2.5 text-xs font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>Save share card</span>
+                <span>{m.share.saveShareCard}</span>
               </button>
 
               {shareFeedback && (
@@ -541,8 +545,8 @@ export function ShareModal({
                 {/* X */}
                 <button
                   type="button"
-                  title="Share on X"
-                  aria-label="Share on X"
+                  title={m.share.shareOnX}
+                  aria-label={m.share.shareOnX}
                   onClick={() => void openSocialIntent('x')}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-900 transition hover:bg-neutral-100"
                 >
@@ -554,8 +558,8 @@ export function ShareModal({
                 {/* Threads */}
                 <button
                   type="button"
-                  title="Share on Threads"
-                  aria-label="Share on Threads"
+                  title={m.share.shareOnThreads}
+                  aria-label={m.share.shareOnThreads}
                   onClick={() => void openSocialIntent('threads')}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-900 transition hover:bg-neutral-100"
                 >
@@ -568,8 +572,8 @@ export function ShareModal({
                 {/* Instagram */}
                 <button
                   type="button"
-                  title="Save & copy for Instagram"
-                  aria-label="Share on Instagram"
+                  title={m.share.shareOnInstagram}
+                  aria-label={m.share.shareOnInstagram}
                   onClick={() => void openSocialIntent('instagram')}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-[#e1306c] transition hover:bg-pink-50"
                 >
@@ -583,8 +587,8 @@ export function ShareModal({
                 {/* Reddit */}
                 <button
                   type="button"
-                  title="Share on Reddit"
-                  aria-label="Share on Reddit"
+                  title={m.share.shareOnReddit}
+                  aria-label={m.share.shareOnReddit}
                   onClick={() => void openSocialIntent('reddit')}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-[#ff4500] transition hover:bg-orange-50"
                 >
@@ -599,8 +603,8 @@ export function ShareModal({
                 {/* Pinterest */}
                 <button
                   type="button"
-                  title="Pin on Pinterest"
-                  aria-label="Share on Pinterest"
+                  title={m.share.shareOnPinterest}
+                  aria-label={m.share.shareOnPinterest}
                   onClick={() => void openSocialIntent('pinterest')}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-[#bd081c] transition hover:bg-red-50"
                 >
@@ -612,8 +616,8 @@ export function ShareModal({
                 {/* LinkedIn */}
                 <button
                   type="button"
-                  title="Share on LinkedIn"
-                  aria-label="Share on LinkedIn"
+                  title={m.share.shareOnLinkedIn}
+                  aria-label={m.share.shareOnLinkedIn}
                   onClick={() => void openSocialIntent('linkedin')}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-900 transition hover:bg-neutral-100"
                 >
@@ -625,8 +629,8 @@ export function ShareModal({
                 {/* Facebook */}
                 <button
                   type="button"
-                  title="Share on Facebook"
-                  aria-label="Share on Facebook"
+                  title={m.share.shareOnFacebook}
+                  aria-label={m.share.shareOnFacebook}
                   onClick={() => void openSocialIntent('facebook')}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-[#1877f2] transition hover:bg-blue-50"
                 >
@@ -648,8 +652,8 @@ export function ShareModal({
                 <button
                   type="button"
                   onClick={() => void handleCopyLink()}
-                  title={copied ? 'Copied!' : 'Copy link'}
-                  aria-label="Copy share link"
+                  title={copied ? m.share.copied : m.share.copyLink}
+                  aria-label={m.share.copyLink}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-black/14 bg-white text-neutral-700 transition hover:bg-neutral-100 hover:text-neutral-950"
                 >
                   {copied ? (

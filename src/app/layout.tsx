@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Fira_Mono, Merriweather, Open_Sans } from 'next/font/google';
+import { I18nProvider } from '@/components/I18nProvider';
 import './globals.css';
 
 const merriweather = Merriweather({
@@ -44,7 +45,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="font-sans antialiased bg-[#fcfcfc] text-neutral-950 selection:bg-neutral-900 selection:text-white"
       >
-        {children}
+        <I18nProvider>{children}</I18nProvider>
       </body>
     </html>
   );

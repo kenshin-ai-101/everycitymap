@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 @/lib/exportEngine 的 renderHighResPoster(Blob)，依赖 @/lib/exportPresets、@/lib/holidayFrames，依赖 ./I18nProvider 的 useI18n 与 @/lib/i18n 的 renderProgressText
+ * [OUTPUT]: 对外提供 ExportStudioOverlay 组件
+ * [POS]: components 的平面地图导出流程（Step1 框选构图 → Step2 三档下载），由 StudioWorkspace 打开；导出 UI 与 DeconstructView 内的导出流程同构
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -43,6 +49,8 @@ import { getTheme } from '@/lib/themes';
 import { HolidayCardOverlay } from './HolidayCardOverlay';
 import { ShareModal } from './ShareModal';
 import { FormatCompareModal } from './FormatCompareModal';
+import { useI18n } from './I18nProvider';
+import { renderProgressText } from '@/lib/i18n';
 import type {
   AtmosphereState,
   CameraState,
@@ -97,6 +105,7 @@ export function ExportStudioOverlay({
   onOpenDeconstruct,
 }: ExportStudioOverlayProps) {
   const theme = useMemo(() => getTheme(themeId), [themeId]);
+  const { m, fmt } = useI18n();
   const startsInHoliday = initialHolidayFrame !== 'none';
 
   const [step, setStep] = useState<1 | 2>(1);
@@ -118,7 +127,15 @@ export function ExportStudioOverlay({
   const [posterStyle, setPosterStyle] = useState<PosterOverlayStyle>('editorial');
   const [showCityName, setShowCityName] = useState(true);
   const [title, setTitle] = useState(cityName);
+  const userEditedTitleRef = useRef(false);
   const [subtitle, setSubtitle] = useState('');
+
+  // Automatically keep poster title synced whenever map coordinates resolve to a new city
+  useEffect(() => {
+    if (!userEditedTitleRef.current) {
+      setTitle(cityName);
+    }
+  }, [cityName]);
   const [showCoords, setShowCoords] = useState(true);
   const [giftMark, setGiftMark] = useState<GiftMarkId>('none');
   const [holidayFrame, setHolidayFrame] = useState<HolidayFrameId>(initialHolidayFrame);
@@ -233,7 +250,7 @@ export function ExportStudioOverlay({
         withSignature !== undefined ? withSignature : quality === '1080p';
       setRendering(true);
       setProgress(12);
-      setStatusText('Preparing preview…');
+      setStatusText(m.export.preparingPreview);
       try {
         const pMax = 1080;
         const s = Math.min(1, pMax / Math.max(baseW, baseH));
@@ -257,9 +274,9 @@ export function ExportStudioOverlay({
           holidayFrame,
           holidayGreeting,
           includeSignature: includeSig,
-          onProgress: (p, msg) => {
+          onProgress: (p) => {
             setProgress(p);
-            setStatusText(msg);
+            setStatusText(renderProgressText(m, p));
           },
         });
         setPreviewUrl(url);
@@ -287,6 +304,7 @@ export function ExportStudioOverlay({
       giftMark,
       holidayFrame,
       holidayGreeting,
+      m,
     ]
   );
 
@@ -311,7 +329,7 @@ export function ExportStudioOverlay({
   const handleExportDownload = async () => {
     setRendering(true);
     setProgress(8);
-    setStatusText(`Rendering ${targetDims.width} × ${targetDims.height}px PNG…`);
+    setStatusText(fmt(m.export.renderingPng, { w: targetDims.width, h: targetDims.height }));
     try {
       const blob = await renderHighResPosterBlob({
         width: targetDims.width,
@@ -333,9 +351,9 @@ export function ExportStudioOverlay({
         holidayFrame,
         holidayGreeting,
         includeSignature: quality === '1080p',
-        onProgress: (p, msg) => {
+        onProgress: (p) => {
           setProgress(p);
-          setStatusText(msg);
+          setStatusText(renderProgressText(m, p));
         },
       });
       const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
@@ -347,16 +365,20 @@ export function ExportStudioOverlay({
       // Auto-pop Share this map + confirmation toast matching everycitymap.com!
       const tierLabel =
         quality === '1080p'
-          ? '1080p'
+          ? m.export.tierLabel1080p
           : quality === 'print'
-            ? 'HD Print'
-            : '8K Ultra HD';
+            ? m.export.tierLabelPrint
+            : m.export.tierLabel8k;
       showDownloadToast(
-        `Downloaded ${preset.name} (${targetDims.width}×${targetDims.height})`
+        fmt(m.export.downloadedToast, {
+          preset: preset.name,
+          w: targetDims.width,
+          h: targetDims.height,
+        })
       );
       setPostDownloadBanner({
-        message: `${tierLabel} PNG saved for ${cityName}! Share your card with QR & avatar below.`,
-        actionLabel: quality === '8k' ? 'Export another size' : 'Download free 8K HD',
+        message: fmt(m.export.postDownloadMsg, { tier: tierLabel, city: cityName }),
+        actionLabel: quality === '8k' ? m.export.exportAnotherSize : m.export.downloadFree8k,
         onAction: () => {
           setShareModalOpen(false);
           setPostDownloadBanner(null);
@@ -477,7 +499,7 @@ export function ExportStudioOverlay({
                 <div className="mb-2.5 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                     <SlidersHorizontal className="h-3.5 w-3.5 opacity-70" />
-                    Format, size &amp; title
+                    {m.export.formatSizeTitle}
                   </span>
                   <button
                     type="button"
@@ -487,7 +509,7 @@ export function ExportStudioOverlay({
                     }}
                     className="rounded-full bg-neutral-950 px-3 py-1 text-[11px] font-semibold text-white hover:bg-neutral-800"
                   >
-                    Done
+                    {m.common.done}
                   </button>
                 </div>
 
@@ -495,9 +517,9 @@ export function ExportStudioOverlay({
                 <div className="grid grid-cols-3 gap-1 rounded-xl bg-neutral-100 p-1 text-xs">
                   {(
                     [
-                      ['social', 'Social', Share2],
-                      ['print', 'Print', Frame],
-                      ['wallpaper', 'Wallpaper', Monitor],
+                      ['social', m.export.social, Share2],
+                      ['print', m.export.print, Frame],
+                      ['wallpaper', m.export.wallpaper, Monitor],
                     ] as const
                   ).map(([catId, catLabel, Icon]) => (
                     <button
@@ -527,7 +549,7 @@ export function ExportStudioOverlay({
                     type="button"
                     role="combobox"
                     aria-expanded={sizeDropdownOpen}
-                    aria-label="Output size preset"
+                    aria-label={m.export.outputSizeAria}
                     onClick={() => setSizeDropdownOpen((v) => !v)}
                     className="flex flex-1 items-center justify-between gap-2 truncate rounded-xl border border-black/14 bg-white px-3 py-2 text-left text-xs font-medium text-neutral-900 transition hover:border-black/28"
                   >
@@ -545,7 +567,7 @@ export function ExportStudioOverlay({
                     <button
                       type="button"
                       onClick={() => setSwappedOrientation((s) => !s)}
-                      title="Swap Portrait / Landscape"
+                      title={m.export.swapOrientation}
                       className={`rounded-xl border p-2 transition ${
                         swappedOrientation
                           ? 'border-neutral-950 bg-neutral-950 text-white'
@@ -600,11 +622,11 @@ export function ExportStudioOverlay({
                 <div className="mt-3 border-t border-black/8 pt-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium text-neutral-600">
-                      Title &amp; layout
+                      {m.export.titleAndLayout}
                     </span>
                     <button
                       type="button"
-                      aria-label="Title & layout options"
+                      aria-label={m.export.titleAndLayout}
                       aria-expanded={titleEditorOpen}
                       onClick={() => setTitleEditorOpen((v) => !v)}
                       className={`flex h-8 w-8 items-center justify-center rounded-lg border transition ${
@@ -620,7 +642,7 @@ export function ExportStudioOverlay({
                   {titleEditorOpen && (
                     <div className="mt-2.5 space-y-2.5 rounded-xl border border-black/10 bg-neutral-50/90 p-3 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-neutral-800">City name</span>
+                        <span className="font-medium text-neutral-800">{m.export.cityName}</span>
                         <button
                           type="button"
                           role="switch"
@@ -642,15 +664,19 @@ export function ExportStudioOverlay({
                         <input
                           type="text"
                           value={title}
-                          onChange={(e) => setTitle(e.target.value)}
-                          placeholder="City name"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            userEditedTitleRef.current = val.trim().length > 0 && val !== cityName;
+                            setTitle(val);
+                          }}
+                          placeholder={m.export.cityName}
                           maxLength={40}
                           className="w-full rounded-lg border border-black/12 bg-white px-2.5 py-1.5 text-xs font-medium outline-none focus:border-neutral-950"
                         />
                       )}
 
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-neutral-800">Coordinates</span>
+                        <span className="font-medium text-neutral-800">{m.export.coordinates}</span>
                         <button
                           type="button"
                           role="switch"
@@ -672,13 +698,13 @@ export function ExportStudioOverlay({
                       <div className="space-y-1.5 border-t border-black/8 pt-2.5">
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-900">
                           <Gift className="h-3 w-3 text-rose-600" />
-                          <span>Gift note / subtitle</span>
+                          <span>{m.export.giftNoteSubtitle}</span>
                         </span>
                         <input
                           type="text"
                           value={subtitle}
                           onChange={(e) => setSubtitle(e.target.value)}
-                          placeholder="Where we met · Dec 25, 2026"
+                          placeholder={m.export.giftNotePlaceholder}
                           maxLength={60}
                           className="w-full rounded-lg border border-black/12 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-neutral-950"
                         />
@@ -703,7 +729,7 @@ export function ExportStudioOverlay({
                       {/* Holiday / gift mark */}
                       <div className="space-y-1 pt-0.5">
                         <span className="text-[11px] font-medium text-neutral-500">
-                          Holiday / gift mark
+                          {m.export.holidayGiftMark}
                         </span>
                         <div className="grid grid-cols-4 gap-1" role="group">
                           {GIFT_MARK_OPTIONS.map((opt) => {
@@ -721,7 +747,7 @@ export function ExportStudioOverlay({
                                 }`}
                               >
                                 <span aria-hidden="true">{opt.symbol}</span>
-                                <span>{opt.label}</span>
+                                <span>{m.giftMarks[opt.id]}</span>
                               </button>
                             );
                           })}
@@ -732,7 +758,7 @@ export function ExportStudioOverlay({
                 </div>
 
                 <div className="mt-2.5 text-[11px] text-neutral-500">
-                  {preset.subtitle} · Free 1080p &amp; HD up to 8000px
+                  {fmt(m.export.formatFooterNote, { subtitle: preset.subtitle })}
                 </div>
               </div>
             )}
@@ -744,11 +770,11 @@ export function ExportStudioOverlay({
                   <div className="flex items-center gap-1.5">
                     <TreePine className="h-4 w-4 text-emerald-700" />
                     <span className="text-xs font-bold text-neutral-950">
-                      Holiday Card Frame
+                      {m.export.holidayCardFrame}
                     </span>
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100/90 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
                       <Sparkles className="h-2.5 w-2.5" />
-                      Winter
+                      {m.export.winterBadge}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -760,14 +786,14 @@ export function ExportStudioOverlay({
                       }}
                       className="text-[11px] font-medium text-neutral-500 hover:text-neutral-950"
                     >
-                      Turn off
+                      {m.common.turnOff}
                     </button>
                     <button
                       type="button"
                       onClick={() => setHolidayMenuOpen(false)}
                       className="rounded-full bg-neutral-950 px-3 py-1 text-[11px] font-semibold text-white hover:bg-neutral-800"
                     >
-                      Done
+                      {m.common.done}
                     </button>
                   </div>
                 </div>
@@ -792,7 +818,7 @@ export function ExportStudioOverlay({
                             style={{ backgroundColor: ht.dotColor }}
                           />
                         </span>
-                        <span className="truncate">{ht.name}</span>
+                        <span className="truncate">{m.holidayThemes[ht.id]}</span>
                       </button>
                     );
                   })}
@@ -803,7 +829,7 @@ export function ExportStudioOverlay({
                     type="text"
                     value={holidayGreeting}
                     onChange={(e) => setHolidayGreeting(e.target.value)}
-                    aria-label="Holiday card greeting"
+                    aria-label={m.export.holidayGreetingAria}
                     placeholder="Merry Christmas 2026"
                     maxLength={48}
                     className="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs font-medium text-neutral-900 outline-none focus:border-emerald-600"
@@ -877,7 +903,7 @@ export function ExportStudioOverlay({
                   />
                 )}
                 <span>
-                  {holidayFrame !== 'none' ? HOLIDAY_THEMES[holidayFrame].name : 'Holiday'}
+                  {holidayFrame !== 'none' ? m.holidayThemes[holidayFrame] : m.export.holidayBtn}
                 </span>
               </button>
 
@@ -890,7 +916,7 @@ export function ExportStudioOverlay({
                 className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1.5 font-medium text-neutral-800 hover:bg-neutral-200"
               >
                 <Layers className="h-3.5 w-3.5" />
-                <span>6 Layers</span>
+                <span>{m.common.layers6}</span>
               </button>
 
               <button
@@ -898,14 +924,14 @@ export function ExportStudioOverlay({
                 onClick={handleContinue}
                 className="inline-flex items-center gap-1 rounded-full bg-neutral-950 px-4 py-1.5 font-semibold text-white transition hover:bg-neutral-800"
               >
-                <span>Continue</span>
+                <span>{m.common.continue}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
 
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close export frame"
+                aria-label={m.export.exitFraming}
                 className="rounded-full p-1.5 text-neutral-500 hover:bg-black/6 hover:text-neutral-950"
               >
                 <X className="h-4 w-4" />
@@ -925,7 +951,7 @@ export function ExportStudioOverlay({
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            aria-label={`${cityName} Flat Map Download`}
+            aria-label={fmt(m.export.downloadDialogAria, { city: cityName })}
             className="flex max-h-[92vh] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white text-neutral-950 shadow-2xl"
           >
             {/* Borderless Breadcrumb Header */}
@@ -938,18 +964,18 @@ export function ExportStudioOverlay({
                   className="inline-flex items-center gap-1.5 rounded-full border border-black/12 bg-white px-3 py-1 font-medium text-neutral-600 transition hover:border-black/25 hover:bg-neutral-50 hover:text-neutral-950"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>1. Frame ({preset.name})</span>
+                  <span>{fmt(m.export.step1Frame, { preset: preset.name })}</span>
                 </button>
                 <span className="text-neutral-400">→</span>
                 <span className="rounded-full bg-neutral-950 px-3.5 py-1 font-semibold text-white">
-                  2. Download
+                  {m.export.step2Download}
                 </span>
               </div>
               <button
                 type="button"
                 disabled={rendering}
                 onClick={onClose}
-                aria-label="Close download modal"
+                aria-label={m.common.close}
                 className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
               >
                 <X className="h-4 w-4" />
@@ -959,10 +985,10 @@ export function ExportStudioOverlay({
             {/* Title row */}
             <div className="flex items-baseline justify-between px-7 pt-2 pb-1">
               <h2 className="text-[22px] font-bold tracking-tight text-neutral-950">
-                {cityName} · {holidayFrame !== 'none' ? HOLIDAY_THEMES[holidayFrame].name : theme.name}
+                {cityName} · {holidayFrame !== 'none' ? m.holidayThemes[holidayFrame] : m.themes[themeId].name}
               </h2>
               <span className="text-xl font-bold tracking-tight text-neutral-950">
-                Free
+                {m.common.free}
               </span>
             </div>
 
@@ -974,13 +1000,13 @@ export function ExportStudioOverlay({
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={previewUrl}
-                      alt={`${title} map poster preview`}
+                      alt={fmt(m.export.previewAlt, { title })}
                       className="max-h-[54vh] max-w-full rounded-[3px] object-contain shadow-[0_12px_36px_rgba(15,23,42,0.14)] ring-1 ring-black/6"
                     />
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-xs text-neutral-500">
                       <Loader2 className="h-5 w-5 animate-spin text-neutral-800" />
-                      <span>{statusText || 'Generating framed preview…'}</span>
+                      <span>{statusText || m.export.generatingPreview}</span>
                     </div>
                   )}
                   {rendering && previewUrl && (
@@ -1005,10 +1031,10 @@ export function ExportStudioOverlay({
                     <div className="flex items-center gap-1">
                       {(
                         [
-                          ['editorial', 'Editorial'],
-                          ['gallery', 'Gallery'],
-                          ['swiss', 'Swiss'],
-                          ['minimal', 'Clean'],
+                          ['editorial', m.export.posterStyleEditorial],
+                          ['gallery', m.export.posterStyleGallery],
+                          ['swiss', m.export.posterStyleSwiss],
+                          ['minimal', m.export.posterStyleClean],
                         ] as const
                       ).map(([id, lbl]) => (
                         <button
@@ -1039,7 +1065,7 @@ export function ExportStudioOverlay({
                     }}
                     className="inline-flex items-center gap-1 text-xs font-medium text-neutral-600 transition hover:text-neutral-950"
                   >
-                    <span>Switch to 6-layer 3D export →</span>
+                    <span>{m.export.switchTo6LayerExport}</span>
                   </button>
                 </div>
               </div>
@@ -1051,12 +1077,12 @@ export function ExportStudioOverlay({
                     <span className="inline-flex items-center gap-1.5 font-medium text-emerald-950">
                       <TreePine className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
                       <span className="truncate">
-                        Holiday &amp; New Year Edition · All 8K Unlocked
+                        {m.export.holidayBannerText}
                       </span>
                     </span>
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100/95 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
                       <Sparkles className="h-3 w-3" />
-                      <span>100% Free</span>
+                      <span>{m.export.free100Badge}</span>
                     </span>
                   </div>
 
@@ -1073,14 +1099,14 @@ export function ExportStudioOverlay({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[15px] font-bold tracking-tight text-neutral-950">
-                          Social Preview · 1080p
+                          {m.export.tier1Title}
                         </span>
                         <span className="rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-800">
-                          Free
+                          {m.common.free}
                         </span>
                       </div>
                       <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                        {preset.name} ({tierDims['1080p'].width} × {tierDims['1080p'].height}px) · Ready to share · Subtle everycitymap.com signature.
+                        {fmt(m.export.tier1Desc, { preset: preset.name, w: tierDims['1080p'].width, h: tierDims['1080p'].height })}
                       </p>
                     </button>
 
@@ -1096,19 +1122,19 @@ export function ExportStudioOverlay({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[15px] font-bold tracking-tight text-neutral-950">
-                          Single City · 300 DPI HD
+                          {m.export.tier2Title}
                         </span>
                         <div className="flex shrink-0 items-center gap-2">
                           <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
-                            No account needed
+                            {m.export.noAccountNeeded}
                           </span>
                           <span className="text-sm font-bold text-neutral-950">
-                            Free
+                            {m.common.free}
                           </span>
                         </div>
                       </div>
                       <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                        Unlimited {cityName} exports · {preset.name} ({tierDims.print.width} × {tierDims.print.height}px) + flat 8K maps · Watermark-free.
+                        {fmt(m.export.tier2DescFlat, { city: cityName, preset: preset.name, w: tierDims.print.width, h: tierDims.print.height })}
                       </p>
                     </button>
 
@@ -1125,19 +1151,19 @@ export function ExportStudioOverlay({
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-neutral-950">
                           <Sparkles className="h-4 w-4 shrink-0 text-neutral-800" />
-                          <span>City Pass · 8K Master</span>
+                          <span>{m.export.tier3Title}</span>
                         </span>
                         <div className="flex shrink-0 items-center gap-2">
                           <span className="rounded-full bg-neutral-950 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                            Best for 8K prints
+                            {m.export.bestFor8k}
                           </span>
                           <span className="text-sm font-bold text-neutral-950">
-                            Free
+                            {m.common.free}
                           </span>
                         </div>
                       </div>
                       <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                        All cities &amp; 8K formats ({tierDims['8k'].width} × {tierDims['8k'].height}px) · Unlimited exports · 8K prints &amp; Holiday frames.
+                        {fmt(m.export.tier3DescFlat, { w: tierDims['8k'].width, h: tierDims['8k'].height })}
                       </p>
                     </button>
                   </div>
@@ -1163,21 +1189,21 @@ export function ExportStudioOverlay({
                       {rendering
                         ? statusText
                         : quality === '1080p'
-                          ? 'Download Free 1080p PNG'
+                          ? m.export.btnDownload1080p
                           : quality === 'print'
-                            ? 'Download 300 DPI PNG · Free'
-                            : 'Download 8K Master PNG · Free'}
+                            ? m.export.btnDownload300dpi
+                            : m.export.btnDownload8k}
                     </span>
                   </button>
                   <div className="flex items-center justify-between px-1 text-xs text-neutral-500">
-                    <span>No payment · No subscription</span>
+                    <span>{m.export.noPaymentSub}</span>
                     <button
                       type="button"
                       disabled={rendering}
                       onClick={() => setCompareModalOpen(true)}
                       className="inline-flex items-center gap-1 font-medium text-neutral-600 transition hover:text-neutral-950 disabled:opacity-50"
                     >
-                      <span>Compare all plans</span>
+                      <span>{m.export.compareAllPlans}</span>
                       <ArrowUpRight className="h-3.5 w-3.5" />
                     </button>
                   </div>

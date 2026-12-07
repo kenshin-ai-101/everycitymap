@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Globe, Loader2, MapPin, Search, Sparkles, X } from 'lucide-react';
 import { CURATED_CITIES } from '@/lib/cities';
 import { searchPlacesWorldwide } from '@/lib/artworkz';
+import { useI18n } from './I18nProvider';
 import type { GeocoderResult } from '@/lib/types';
 
 interface CitySearchModalProps {
@@ -19,6 +20,7 @@ export function CitySearchModal({
   onSelect,
   isDark = false,
 }: CitySearchModalProps) {
+  const { m, fmt } = useI18n();
   const [tab, setTab] = useState<'search' | 'recommended'>('search');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GeocoderResult[]>([]);
@@ -74,16 +76,16 @@ export function CitySearchModal({
         <div className="flex items-start justify-between px-5 pt-5 pb-3">
           <div>
             <h2 className="font-serif text-lg font-bold tracking-tight">
-              Find your city
+              {m.search.title}
             </h2>
             <p className="mt-0.5 text-xs opacity-60">
-              Search worldwide or start with a featured city.
+              {m.search.footerHint}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close search"
+            aria-label={m.common.close}
             className="rounded-lg p-1.5 opacity-60 transition hover:bg-current/10 hover:opacity-100"
           >
             <X className="h-4 w-4" />
@@ -108,7 +110,7 @@ export function CitySearchModal({
                   : 'opacity-65 hover:opacity-100'
               }`}
             >
-              Search
+              {m.common.searchWorldwide}
             </button>
             <button
               type="button"
@@ -121,7 +123,7 @@ export function CitySearchModal({
                   : 'opacity-65 hover:opacity-100'
               }`}
             >
-              Recommended
+              {m.search.curatedCities}
             </button>
           </div>
         </div>
@@ -141,7 +143,7 @@ export function CitySearchModal({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search any city, district, or island…"
+                placeholder={m.search.placeholder}
                 className="w-full bg-transparent text-sm outline-none placeholder:opacity-50"
               />
               {loading && <Loader2 className="h-3.5 w-3.5 animate-spin opacity-60" />}
@@ -154,8 +156,8 @@ export function CitySearchModal({
             <div className="space-y-0.5">
               <div className="px-2.5 pb-1.5 pt-1 text-[11px] font-medium opacity-50">
                 {query.trim()
-                  ? `Worldwide matches (${results.length})`
-                  : 'Curated and global starting points'}
+                  ? `${m.search.worldwideResults} (${results.length})`
+                  : m.search.curatedCities}
               </div>
               {results.map((item) => (
                 <button
@@ -188,20 +190,20 @@ export function CitySearchModal({
                     </div>
                   </div>
                   <span className="ml-2 shrink-0 text-[11px] font-medium opacity-50">
-                    Open in 3D
+                    {m.common.studio}
                   </span>
                 </button>
               ))}
               {!loading && results.length === 0 && (
                 <div className="px-4 py-8 text-center text-xs opacity-60">
-                  No places found for “{query}”. Try an English or native city name.
+                  {fmt(m.search.noMatches, { query })}
                 </div>
               )}
             </div>
           ) : (
             <div className="space-y-0.5">
               <div className="px-2.5 pb-1.5 pt-1 text-[11px] font-medium opacity-50">
-                Curated perspectives
+                {m.search.curatedCities}
               </div>
               {recommended.map((city) => (
                 <button
@@ -241,7 +243,7 @@ export function CitySearchModal({
                     </div>
                   </div>
                   <span className="ml-2 shrink-0 text-[11px] font-medium opacity-50">
-                    Open in 3D
+                    {m.common.studio}
                   </span>
                 </button>
               ))}

@@ -1,6 +1,7 @@
 'use client';
 
 import { Check, FileArchive, Grid2x2, Sparkles, X } from 'lucide-react';
+import { useI18n } from './I18nProvider';
 
 export interface FormatCompareModalProps {
   open: boolean;
@@ -34,44 +35,37 @@ export function FormatCompareModal({
   onDownloadZip,
   onDownloadUnfolded,
 }: FormatCompareModalProps) {
+  const { m, fmt } = useI18n();
   if (!open) return null;
 
   const tiers = [
     {
       id: '1080p' as const,
-      title: 'Social Preview · 1080p',
-      badge: 'Free',
+      title: m.export.tier1Title,
+      badge: m.common.free,
       dims: dims1080,
-      watermark: 'Subtle signature',
-      features: [
-        'Instant 1080p preview render',
-        'Ready for X, RedNote, Threads & decks',
-        'Includes Holiday Card Frames & Title options',
-      ],
+      watermark: m.compare.subtleSignature,
+      features: [m.compare.t1f1, m.compare.t1f2, m.compare.t1f3],
     },
     {
       id: 'print' as const,
-      title: 'Single City · 300 DPI HD',
-      badge: 'No account needed',
+      title: m.export.tier2Title,
+      badge: m.export.noAccountNeeded,
       dims: dimsPrint,
-      watermark: 'Watermark-free',
+      watermark: m.compare.watermarkFree,
       features: [
-        `Exact native ${presetName} print resolution`,
-        'Crisp vector typography & layer callouts',
-        'Zero watermark · Unlimited local exports',
+        fmt(m.compare.t2f1, { preset: presetName }),
+        m.compare.t2f2,
+        m.compare.t2f3,
       ],
     },
     {
       id: '8k' as const,
-      title: 'City Pass · 8K Master',
-      badge: 'Best detail',
+      title: m.export.tier3Title,
+      badge: m.compare.bestDetail,
       dims: dims8k,
-      watermark: 'Watermark-free',
-      features: [
-        'True tiled 8000px archival WebGL render',
-        'All cities, 3D Stack, Cascade & Unfold 6',
-        '8K wall prints, Holiday frames & flat 8K maps',
-      ],
+      watermark: m.compare.watermarkFree,
+      features: [m.compare.t3f1, m.compare.t3f2, m.compare.t3f3],
     },
   ];
 
@@ -84,22 +78,22 @@ export function FormatCompareModal({
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Compare export formats"
+        aria-label={fmt(m.compare.title, { city: cityName })}
         className="w-full max-w-3xl overflow-hidden rounded-2xl border border-black/10 bg-white text-neutral-950 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-black/8 px-6 py-4">
           <div>
             <h3 className="text-base font-bold tracking-tight">
-              Compare All Export Formats · {cityName}
+              {fmt(m.compare.title, { city: cityName })}
             </h3>
             <p className="mt-0.5 text-xs text-neutral-500">
-              Every format &amp; resolution up to 8000px is 100% free and rendered locally in your browser.
+              {m.compare.subtitle}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close comparison"
+            aria-label={m.common.close}
             className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
           >
             <X className="h-4 w-4" />
@@ -126,7 +120,9 @@ export function FormatCompareModal({
                     </span>
                   </div>
                   <div className="mt-2 flex items-baseline justify-between">
-                    <span className="text-lg font-bold text-neutral-950">Free</span>
+                    <span className="text-lg font-bold text-neutral-950">
+                      {m.common.free}
+                    </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         t.id === '8k'
@@ -166,7 +162,7 @@ export function FormatCompareModal({
                       : 'border border-black/15 bg-white text-neutral-900 hover:bg-neutral-100'
                   }`}
                 >
-                  {active ? 'Selected' : 'Use this format'}
+                  {active ? m.common.selected : m.compare.useThisFormat}
                 </button>
               </div>
             );
@@ -176,7 +172,7 @@ export function FormatCompareModal({
         {(onDownloadZip || onDownloadUnfolded) && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/8 bg-neutral-50/70 px-6 py-3.5">
             <span className="text-xs font-medium text-neutral-600">
-              Designer &amp; Figma Packs (Included Free):
+              {m.compare.designerPacksLabel}
             </span>
             <div className="flex items-center gap-2">
               {onDownloadZip && (
@@ -189,7 +185,7 @@ export function FormatCompareModal({
                   className="inline-flex items-center gap-1.5 rounded-full border border-black/14 bg-white px-3.5 py-1.5 text-xs font-semibold text-neutral-900 hover:bg-neutral-100"
                 >
                   <FileArchive className="h-3.5 w-3.5" />
-                  <span>6 Transparent PNG Layers (.ZIP)</span>
+                  <span>{m.export.zipPackLabel}</span>
                 </button>
               )}
               {onDownloadUnfolded && (
@@ -202,7 +198,7 @@ export function FormatCompareModal({
                   className="inline-flex items-center gap-1.5 rounded-full border border-black/14 bg-white px-3.5 py-1.5 text-xs font-semibold text-neutral-900 hover:bg-neutral-100"
                 >
                   <Grid2x2 className="h-3.5 w-3.5" />
-                  <span>Unfolded 2×3 PNG</span>
+                  <span>{m.compare.unfoldedPng}</span>
                 </button>
               )}
             </div>

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 three 的 WebGL 渲染，依赖 @/lib/deconstructPoster 的分块合成/ZIP 打包，依赖 @/lib/themes、@/lib/holidayFrames，依赖 ./I18nProvider 的 useI18n
+ * [OUTPUT]: 对外提供 DeconstructView 组件
+ * [POS]: components 的六层 3D 拆解视图（Stack/Cascade/Unfold）与其两步导出，由 StudioWorkspace 在拆解完成后挂载
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,7 +44,6 @@ import {
   getTheme,
   THEME_COLOR_SLOTS,
   THEME_COLOR_SWATCH_PRESETS,
-  THEME_SHORT_NAMES,
 } from '@/lib/themes';
 import { EXPORT_PRESETS } from '@/lib/exportPresets';
 import {
@@ -64,6 +69,9 @@ import {
   type GiftMarkId,
   type HolidayFrameId,
 } from '@/lib/holidayFrames';
+import { useI18n } from './I18nProvider';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { renderProgressText } from '@/lib/i18n';
 import { HolidayCardOverlay } from './HolidayCardOverlay';
 import { ShareModal } from './ShareModal';
 import { FormatCompareModal } from './FormatCompareModal';
@@ -352,6 +360,7 @@ export function DeconstructView({
   onSwitchToFlatExport,
   onClose,
 }: DeconstructViewProps) {
+  const { m, fmt } = useI18n();
   const theme = useMemo(() => getTheme(themeId), [themeId]);
   const activeColors = useMemo(
     () => getEffectiveThemeColors(themeId, themeColorOverrides[themeId]),
@@ -1073,8 +1082,8 @@ export function DeconstructView({
       bMat.map?.dispose();
       bMat.dispose();
       focusBackingRef.current = null;
-      meshMap.forEach((m) => {
-        const mat = m.material as THREE.ShaderMaterial;
+      meshMap.forEach((mesh) => {
+        const mat = mesh.material as THREE.ShaderMaterial;
         const sTex = mat.uniforms.uSharpMap.value as THREE.Texture | null;
         const blTex = mat.uniforms.uBlurMap.value as THREE.Texture | null;
         if (sTex && sTex !== blankTex) sTex.dispose();
@@ -1363,7 +1372,7 @@ export function DeconstructView({
     setExportingHd(true);
     setExportProgress(5);
     setExportStatus(
-      `Preparing ${exportTargetDims.width} × ${exportTargetDims.height}px master PNG…`
+      fmt(m.export.preparingMasterPng, { w: exportTargetDims.width, h: exportTargetDims.height })
     );
     exportingLockRef.current = true;
     try {
@@ -1389,9 +1398,9 @@ export function DeconstructView({
           holidayFrame,
           holidayGreeting,
           includeSignature: exportQuality === '1080p',
-          onProgress: (pct, msg) => {
+          onProgress: (pct) => {
             setExportProgress(pct);
-            setExportStatus(msg);
+            setExportStatus(renderProgressText(m, pct));
           },
         });
       } else {
@@ -1425,9 +1434,9 @@ export function DeconstructView({
           holidayFrame,
           holidayGreeting,
           includeSignature: exportQuality === '1080p',
-          onProgress: (pct, msg) => {
+          onProgress: (pct) => {
             setExportProgress(pct);
-            setExportStatus(msg);
+            setExportStatus(renderProgressText(m, pct));
           },
         });
       }
@@ -1442,18 +1451,18 @@ export function DeconstructView({
       // Align with everycitymap.com: show confirmation toast & automatically pop open Share this map!
       const tierLabel =
         exportQuality === '1080p'
-          ? '1080p'
+          ? m.export.tierLabel1080p
           : exportQuality === 'print'
-            ? '300 DPI Print'
-            : '8K Ultra HD';
+            ? m.export.tierLabelPrint
+            : m.export.tierLabel8k;
       showDownloadToast(
-        `Downloaded ${activePreset.name} (${exportTargetDims.width}×${exportTargetDims.height})`
+        fmt(m.export.downloadedToast, { preset: activePreset.name, w: exportTargetDims.width, h: exportTargetDims.height })
       );
       setSharePosterDataUrl(holidayFrame === 'none' ? exportPreviewUrl : null);
       setPostDownloadBanner({
-        message: `${tierLabel} PNG saved for ${cityName}! Share your card with QR & avatar below.`,
+        message: fmt(m.export.postDownloadMsg, { tier: tierLabel, city: cityName }),
         actionLabel:
-          exportQuality === '8k' ? 'Export another size' : 'Download free 8K HD',
+          exportQuality === '8k' ? m.export.exportAnotherSize : m.export.downloadFree8k,
         onAction: () => {
           setShareModalOpen(false);
           setPostDownloadBanner(null);
@@ -1577,12 +1586,12 @@ export function DeconstructView({
         lng,
         stackSnapshotDataUrl: snap,
       });
-      showDownloadToast(`Downloaded ${cityName} 6 Transparent PNG Layers (.ZIP)`);
+      showDownloadToast(fmt(m.deconstruct.downloadedZipToast, { city: cityName }));
       if (exportStep === 2) {
         setSharePosterDataUrl(exportPreviewUrl);
         setPostDownloadBanner({
-          message: `6 Transparent PNG Layers (.ZIP) saved for ${cityName}! Share your card with QR & avatar below.`,
-          actionLabel: 'Back to downloads',
+          message: fmt(m.deconstruct.zipBannerMsg, { city: cityName }),
+          actionLabel: m.deconstruct.backToDownloads,
           onAction: () => {
             setShareModalOpen(false);
             setPostDownloadBanner(null);
@@ -1604,7 +1613,7 @@ export function DeconstructView({
       url,
       `everycitymap-${citySlug}-${themeId}-unfolded-6.png`
     );
-    showDownloadToast(`Downloaded ${cityName} Unfolded 2×3 PNG`);
+    showDownloadToast(fmt(m.deconstruct.downloadedUnfoldedToast, { city: cityName }));
   };
 
   const handleExportCategoryChange = (cat: ExportCategory) => {
@@ -1647,7 +1656,7 @@ export function DeconstructView({
             </span>
             <span className="font-semibold">{cityName}</span>
             <span className="opacity-40">·</span>
-            <span className="opacity-75">{THEME_SHORT_NAMES[themeId]}</span>
+            <span className="opacity-75">{m.themes[themeId].shortName}</span>
             {reloading ? (
               <Loader2 className="h-3 w-3 animate-spin opacity-70" />
             ) : (
@@ -1687,7 +1696,7 @@ export function DeconstructView({
                             : 'hover:bg-current/6'
                         }`}
                       >
-                        <span className="truncate">{THEME_SHORT_NAMES[tId]}</span>
+                        <span className="truncate">{m.themes[tId].shortName}</span>
                         <span className="flex items-center gap-1" aria-hidden="true">
                           {dots.map((hex, dotIdx) => (
                             <span
@@ -1710,7 +1719,7 @@ export function DeconstructView({
                         >
                           <div className="mb-1.5 flex items-center justify-between">
                             <span className="text-[10px] font-semibold tracking-wider uppercase opacity-55">
-                              3 Color Settings
+                              {m.studio.threeColorSettings}
                             </span>
                             {hasOverride && (
                               <button
@@ -1719,7 +1728,7 @@ export function DeconstructView({
                                 className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium opacity-70 hover:bg-current/10 hover:opacity-100"
                               >
                                 <RotateCcw className="h-2.5 w-2.5" />
-                                Reset
+                                {m.common.reset}
                               </button>
                             )}
                           </div>
@@ -1746,7 +1755,7 @@ export function DeconstructView({
                                     className="h-3.5 w-3.5 rounded-full ring-1 ring-black/20"
                                     style={{ backgroundColor: curHex }}
                                   />
-                                  <span>{slot.label}</span>
+                                  <span>{m.colorSlots[slot.key]}</span>
                                 </button>
                               );
                             })}
@@ -1764,7 +1773,7 @@ export function DeconstructView({
                                     <button
                                       key={presetHex}
                                       type="button"
-                                      title={`${THEME_COLOR_SLOTS[activeColorSlot].label}: ${presetHex}`}
+                                      title={`${m.colorSlots[THEME_COLOR_SLOTS[activeColorSlot].key]}: ${presetHex}`}
                                       onClick={() => {
                                         const next: ThemeColorTriplet = [
                                           dots[0],
@@ -1787,7 +1796,7 @@ export function DeconstructView({
                             </div>
 
                             <label
-                              title="Pick custom color"
+                              title={m.studio.pickCustomColor}
                               className={`relative flex h-5 cursor-pointer items-center gap-1 rounded-full border px-1.5 text-[9px] font-mono ${
                                 theme.isDarkUi
                                   ? 'border-white/20 bg-white/10'
@@ -1834,7 +1843,7 @@ export function DeconstructView({
               if (!activePlate) {
                 return (
                   <span>
-                    Hover any layer to inspect HD · Drag to orbit · Scroll to zoom
+                    {m.deconstruct.hoverHint}
                   </span>
                 );
               }
@@ -1847,23 +1856,26 @@ export function DeconstructView({
                   <span className="font-mono text-[10px] opacity-55">
                     {activePlate.index}
                   </span>
-                  <span className="font-semibold">{activePlate.name}</span>
+                  <span className="font-semibold">{m.layers6[activePlate.id].name}</span>
                   <span className="opacity-45">·</span>
-                  <span className="opacity-75">{activePlate.description}</span>
+                  <span className="opacity-75">{m.layers6[activePlate.id].description}</span>
                 </>
               );
             })()}
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={onClose}
-          className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition hover:scale-[1.02] ${glassPill}`}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Map View</span>
-        </button>
+        <div className="pointer-events-auto flex items-center gap-2">
+          <LanguageSwitcher variant="pill" dark={theme.isDarkUi} align="right" />
+          <button
+            type="button"
+            onClick={onClose}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition hover:scale-[1.02] ${glassPill}`}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>{m.deconstruct.mapView}</span>
+          </button>
+        </div>
       </div>
 
       {/* Main Stage: 3D WebGL Stack/Cascade OR Gallery Unfold 6 */}
@@ -1917,7 +1929,7 @@ export function DeconstructView({
                   <span className="font-mono text-[9px] opacity-55">
                     {lbl.index}
                   </span>
-                  <span>{layout === 'cascade' ? lbl.name : lbl.shortName}</span>
+                  <span>{layout === 'cascade' ? m.layers6[lbl.id].name : m.layers6[lbl.id].shortName}</span>
                 </button>
               );
             })}
@@ -1998,7 +2010,7 @@ export function DeconstructView({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={plate.dataUrl}
-                    alt={`${cityName} ${plate.name}`}
+                    alt={`${cityName} ${m.layers6[plate.id].name}`}
                     draggable={false}
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                   />
@@ -2020,7 +2032,7 @@ export function DeconstructView({
                     <span className="font-mono text-[9px] opacity-55">
                       {plate.index}
                     </span>
-                    <span>{plate.name}</span>
+                    <span>{m.layers6[plate.id].name}</span>
                   </div>
 
                   {/* Hover Quick Actions (only outside Framing mode) */}
@@ -2032,7 +2044,7 @@ export function DeconstructView({
                           e.stopPropagation();
                           setLightboxPlate(plate);
                         }}
-                        title="Inspect layer full screen"
+                        title={m.deconstruct.inspectFullScreen}
                         className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-950/78 text-white backdrop-blur-md hover:bg-neutral-950"
                       >
                         <Maximize2 className="h-3.5 w-3.5" />
@@ -2074,8 +2086,8 @@ export function DeconstructView({
             {/* Top-left subtle guide text right above cutout */}
             <div className="absolute -top-7 left-0 z-10 whitespace-nowrap text-xs font-medium text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
               {layout === 'unfold'
-                ? 'Drag to move · Scroll or use - / + to zoom'
-                : 'Drag to rotate · Switch to Move (or Shift+drag) to reposition · Scroll to zoom'}
+                ? m.deconstruct.unfoldFrameHint
+                : m.deconstruct.stackFrameHint}
             </div>
 
             {/* Top-center Rotate/Move/Zoom/Reset floating camera pill */}
@@ -2092,7 +2104,7 @@ export function DeconstructView({
                     }`}
                   >
                     <Rotate3d className="h-3.5 w-3.5" />
-                    <span>Rotate</span>
+                    <span>{m.deconstruct.rotate}</span>
                   </button>
                   <button
                     type="button"
@@ -2104,20 +2116,20 @@ export function DeconstructView({
                     }`}
                   >
                     <Move className="h-3.5 w-3.5" />
-                    <span>Move</span>
+                    <span>{m.deconstruct.move}</span>
                   </button>
                 </>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-neutral-900">
                   <Move className="h-3.5 w-3.5" />
-                  <span>Move</span>
+                  <span>{m.deconstruct.move}</span>
                 </span>
               )}
               <span className="mx-0.5 h-3.5 w-px bg-black/12" />
               <button
                 type="button"
                 onClick={() => zoomStack(0.8)}
-                title="Zoom out"
+                title={m.studio.zoomOut}
                 className="rounded-full p-1 text-neutral-600 hover:bg-black/6 hover:text-neutral-950"
               >
                 <ZoomOut className="h-3.5 w-3.5" />
@@ -2128,7 +2140,7 @@ export function DeconstructView({
               <button
                 type="button"
                 onClick={() => zoomStack(-0.8)}
-                title="Zoom in"
+                title={m.studio.zoomIn}
                 className="rounded-full p-1 text-neutral-600 hover:bg-black/6 hover:text-neutral-950"
               >
                 <ZoomIn className="h-3.5 w-3.5" />
@@ -2136,7 +2148,7 @@ export function DeconstructView({
               <button
                 type="button"
                 onClick={resetOrbit}
-                title="Reset angle & position"
+                title={m.deconstruct.resetAnglePos}
                 className="rounded-full p-1 text-neutral-600 hover:bg-black/6 hover:text-neutral-950"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -2209,7 +2221,7 @@ export function DeconstructView({
                     <div className="mb-2.5 flex items-center justify-between">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                         <SlidersHorizontal className="h-3.5 w-3.5 opacity-70" />
-                        Format, size &amp; title
+                        {m.export.formatSizeTitle}
                       </span>
                       <button
                         type="button"
@@ -2219,7 +2231,7 @@ export function DeconstructView({
                         }}
                         className="rounded-full bg-neutral-950 px-3 py-1 text-[11px] font-semibold text-white hover:bg-neutral-800"
                       >
-                        Done
+                        {m.common.done}
                       </button>
                     </div>
 
@@ -2227,9 +2239,9 @@ export function DeconstructView({
                     <div className="grid grid-cols-3 gap-1 rounded-xl bg-neutral-100 p-1 text-xs">
                       {(
                         [
-                          ['social', 'Social', Share2],
-                          ['print', 'Print', Frame],
-                          ['wallpaper', 'Wallpaper', Monitor],
+                          ['social', m.export.social, Share2],
+                          ['print', m.export.print, Frame],
+                          ['wallpaper', m.export.wallpaper, Monitor],
                         ] as const
                       ).map(([catId, catLabel, Icon]) => (
                         <button
@@ -2259,7 +2271,7 @@ export function DeconstructView({
                         type="button"
                         role="combobox"
                         aria-expanded={sizeDropdownOpen}
-                        aria-label="Output size preset"
+                        aria-label={m.export.outputSizeAria}
                         onClick={() => setSizeDropdownOpen((v) => !v)}
                         className="flex flex-1 items-center justify-between gap-2 truncate rounded-xl border border-black/14 bg-white px-3 py-2 text-left text-xs font-medium text-neutral-900 transition hover:border-black/28"
                       >
@@ -2277,8 +2289,8 @@ export function DeconstructView({
                         <button
                           type="button"
                           onClick={() => setSwapOrient((s) => !s)}
-                          title="Swap Portrait / Landscape"
-                          aria-label="Swap Portrait / Landscape"
+                          title={m.export.swapOrientation}
+                          aria-label={m.export.swapOrientation}
                           className={`rounded-xl border p-2 transition ${
                             swapOrient
                               ? 'border-neutral-950 bg-neutral-950 text-white'
@@ -2333,11 +2345,11 @@ export function DeconstructView({
                     <div className="mt-3 border-t border-black/8 pt-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-neutral-600">
-                          Title &amp; layout
+                          {m.export.titleAndLayout}
                         </span>
                         <button
                           type="button"
-                          aria-label="Title & layout options"
+                          aria-label={m.export.titleAndLayout}
                           aria-expanded={titleEditorOpen}
                           onClick={() => setTitleEditorOpen((v) => !v)}
                           className={`flex h-8 w-8 items-center justify-center rounded-lg border transition ${
@@ -2354,7 +2366,7 @@ export function DeconstructView({
                         <div className="mt-2.5 space-y-2.5 rounded-xl border border-black/10 bg-neutral-50/90 p-3 text-xs">
                           {/* City name switch */}
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-neutral-800">City name</span>
+                            <span className="font-medium text-neutral-800">{m.export.cityName}</span>
                             <button
                               type="button"
                               role="switch"
@@ -2377,7 +2389,7 @@ export function DeconstructView({
                               type="text"
                               value={posterTitle}
                               onChange={(e) => setPosterTitle(e.target.value)}
-                              placeholder="City name"
+                              placeholder={m.export.cityName}
                               maxLength={40}
                               className="w-full rounded-lg border border-black/12 bg-white px-2.5 py-1.5 text-xs font-medium outline-none focus:border-neutral-950"
                             />
@@ -2385,7 +2397,7 @@ export function DeconstructView({
 
                           {/* Coordinates switch */}
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-neutral-800">Coordinates</span>
+                            <span className="font-medium text-neutral-800">{m.export.coordinates}</span>
                             <button
                               type="button"
                               role="switch"
@@ -2405,7 +2417,7 @@ export function DeconstructView({
 
                           {/* Layer callouts + Gallery border compact switches */}
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-neutral-800">Layer callouts</span>
+                            <span className="font-medium text-neutral-800">{m.export.layerCallouts}</span>
                             <button
                               type="button"
                               role="switch"
@@ -2427,14 +2439,14 @@ export function DeconstructView({
                           <div className="space-y-1.5 border-t border-black/8 pt-2.5">
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-900">
                               <Gift className="h-3 w-3 text-rose-600" />
-                              <span>Gift note / subtitle</span>
+                              <span>{m.export.giftNoteSubtitle}</span>
                             </span>
                             <input
                               type="text"
                               value={posterSubtitle}
                               onChange={(e) => setPosterSubtitle(e.target.value)}
-                              aria-label="Custom gift note or date subtitle"
-                              placeholder="Where we met · Dec 25, 2026"
+                              aria-label={m.export.giftNoteSubtitle}
+                              placeholder={m.export.giftNotePlaceholder}
                               maxLength={60}
                               className="w-full rounded-lg border border-black/12 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-neutral-950"
                             />
@@ -2459,12 +2471,12 @@ export function DeconstructView({
                           {/* Holiday / gift mark */}
                           <div className="space-y-1 pt-0.5">
                             <span className="text-[11px] font-medium text-neutral-500">
-                              Holiday / gift mark
+                              {m.export.holidayGiftMark}
                             </span>
                             <div
                               className="grid grid-cols-4 gap-1"
                               role="group"
-                              aria-label="Gift ornament"
+                              aria-label={m.export.holidayGiftMark}
                             >
                               {GIFT_MARK_OPTIONS.map((opt) => {
                                 const pressed = giftMark === opt.id;
@@ -2481,7 +2493,7 @@ export function DeconstructView({
                                     }`}
                                   >
                                     <span aria-hidden="true">{opt.symbol}</span>
-                                    <span>{opt.label}</span>
+                                    <span>{m.giftMarks[opt.id]}</span>
                                   </button>
                                 );
                               })}
@@ -2499,14 +2511,14 @@ export function DeconstructView({
                               showPosterCoords ? coordinatesFormatted : '',
                             ]
                               .filter(Boolean)
-                              .join(' · ') || 'No title overlay'}
+                              .join(' · ') || m.export.noTitleOverlay}
                           </p>
                         </div>
                       )}
                     </div>
 
                     <div className="mt-2.5 text-[11px] text-neutral-500">
-                      {activePreset.subtitle} · Free 1080p &amp; HD up to 8000px
+                      {fmt(m.export.formatFooterNote, { subtitle: activePreset.subtitle })}
                     </div>
                   </div>
                 )}
@@ -2518,11 +2530,11 @@ export function DeconstructView({
                       <div className="flex items-center gap-1.5">
                         <TreePine className="h-4 w-4 text-emerald-700" />
                         <span className="text-xs font-bold text-neutral-950">
-                          Holiday Card Frame
+                          {m.export.holidayCardFrame}
                         </span>
                         <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100/90 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
                           <Sparkles className="h-2.5 w-2.5" />
-                          Winter
+                          {m.export.winterBadge}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -2534,14 +2546,14 @@ export function DeconstructView({
                           }}
                           className="text-[11px] font-medium text-neutral-500 hover:text-neutral-950"
                         >
-                          Turn off
+                          {m.common.turnOff}
                         </button>
                         <button
                           type="button"
                           onClick={() => setHolidayMenuOpen(false)}
                           className="rounded-full bg-neutral-950 px-3 py-1 text-[11px] font-semibold text-white hover:bg-neutral-800"
                         >
-                          Done
+                          {m.common.done}
                         </button>
                       </div>
                     </div>
@@ -2579,7 +2591,7 @@ export function DeconstructView({
                         type="text"
                         value={holidayGreeting}
                         onChange={(e) => setHolidayGreeting(e.target.value)}
-                        aria-label="Holiday card greeting"
+                        aria-label={m.export.holidayGreetingAria}
                         placeholder="Merry Christmas 2026"
                         maxLength={48}
                         className="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs font-medium text-neutral-900 outline-none focus:border-emerald-600"
@@ -2657,8 +2669,8 @@ export function DeconstructView({
                     )}
                     <span>
                       {holidayFrame !== 'none'
-                        ? HOLIDAY_THEMES[holidayFrame].name
-                        : 'Holiday'}
+                        ? m.holidayThemes[holidayFrame]
+                        : m.export.holidayBtn}
                     </span>
                   </button>
 
@@ -2674,7 +2686,7 @@ export function DeconstructView({
                       className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-3 py-1.5 font-medium text-neutral-800 hover:bg-neutral-200"
                     >
                       <Crop className="h-3.5 w-3.5" />
-                      <span>Area</span>
+                      <span>{m.deconstruct.area}</span>
                     </button>
                   )}
 
@@ -2683,7 +2695,7 @@ export function DeconstructView({
                     onClick={handleContinueToDownloadStep2}
                     className="inline-flex items-center gap-1 rounded-full bg-neutral-950 px-4 py-1.5 font-semibold text-white transition hover:bg-neutral-800"
                   >
-                    <span>Continue</span>
+                    <span>{m.common.continue}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
 
@@ -2695,8 +2707,8 @@ export function DeconstructView({
                       setSizeDropdownOpen(false);
                       setHolidayMenuOpen(false);
                     }}
-                    title="Exit framing mode"
-                    aria-label="Exit framing mode"
+                    title={m.export.exitFraming}
+                    aria-label={m.export.exitFraming}
                     className="rounded-full p-1.5 text-neutral-500 hover:bg-black/6 hover:text-neutral-950"
                   >
                     <X className="h-4 w-4" />
@@ -2716,7 +2728,7 @@ export function DeconstructView({
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
-                aria-label={`${cityName} 6 Layers Download`}
+                aria-label={`${cityName} · ${m.common.layers6} · ${m.common.download}`}
                 className="flex max-h-[92vh] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white text-neutral-950 shadow-2xl"
               >
                 {/* Borderless Breadcrumb Header */}
@@ -2729,18 +2741,18 @@ export function DeconstructView({
                       className="inline-flex items-center gap-1.5 rounded-full border border-black/12 bg-white px-3 py-1 font-medium text-neutral-600 transition hover:border-black/25 hover:bg-neutral-50 hover:text-neutral-950"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" />
-                      <span>1. Frame ({activePreset.name})</span>
+                      <span>{fmt(m.export.step1Frame, { preset: activePreset.name })}</span>
                     </button>
                     <span className="text-neutral-400">→</span>
                     <span className="rounded-full bg-neutral-950 px-3.5 py-1 font-semibold text-white">
-                      2. Download
+                      {m.export.step2Download}
                     </span>
                   </div>
                   <button
                     type="button"
                     disabled={exportingHd}
                     onClick={() => setExportStep(0)}
-                    aria-label="Close download modal"
+                    aria-label={m.common.close}
                     className="rounded-lg p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-950"
                   >
                     <X className="h-4 w-4" />
@@ -2750,10 +2762,10 @@ export function DeconstructView({
                 {/* Title Row — Bold City Title + Clean "Free" */}
                 <div className="flex items-baseline justify-between px-7 pt-2 pb-1">
                   <h2 className="text-[22px] font-bold tracking-tight text-neutral-950">
-                    {cityName} · 6 Layers
+                    {cityName} · {m.common.layers6}
                   </h2>
                   <span className="text-xl font-bold tracking-tight text-neutral-950">
-                    Free
+                    {m.common.free}
                   </span>
                 </div>
 
@@ -2766,13 +2778,13 @@ export function DeconstructView({
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={exportPreviewUrl}
-                          alt={`${cityName} 6-layer poster preview`}
+                          alt={fmt(m.export.previewAlt, { title: cityName })}
                           className="max-h-[54vh] max-w-full rounded-[3px] object-contain shadow-[0_12px_36px_rgba(15,23,42,0.14)] ring-1 ring-black/6"
                         />
                       ) : (
                         <div className="flex flex-col items-center gap-2 text-xs text-neutral-500">
                           <Loader2 className="h-5 w-5 animate-spin text-neutral-800" />
-                          <span>Generating framed preview…</span>
+                          <span>{m.export.generatingPreview}</span>
                         </div>
                       )}
                       {exportingHd && (
@@ -2804,7 +2816,7 @@ export function DeconstructView({
                         }}
                         className="mt-4 inline-flex w-fit items-center gap-1 text-xs font-medium text-neutral-600 transition hover:text-neutral-950"
                       >
-                        <span>Switch to flat map export →</span>
+                        <span>{m.deconstruct.switchToFlatExport}</span>
                       </button>
                     )}
                   </div>
@@ -2817,12 +2829,12 @@ export function DeconstructView({
                         <span className="inline-flex items-center gap-1.5 font-medium text-emerald-950">
                           <TreePine className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
                           <span className="truncate">
-                            Holiday &amp; New Year Edition · All 8K Unlocked
+                            {m.export.holidayBannerText}
                           </span>
                         </span>
                         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100/95 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
                           <Sparkles className="h-3 w-3" />
-                          <span>100% Free</span>
+                          <span>{m.export.free100Badge}</span>
                         </span>
                       </div>
 
@@ -2841,14 +2853,14 @@ export function DeconstructView({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[15px] font-bold tracking-tight text-neutral-950">
-                              Social Preview · 1080p
+                              {m.export.tier1Title}
                             </span>
                             <span className="rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-800">
-                              Free
+                              {m.common.free}
                             </span>
                           </div>
                           <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                            {activePreset.name} ({exportTierDims['1080p'].width} × {exportTierDims['1080p'].height}px) · Ready to share · Subtle everycitymap.com signature.
+                            {fmt(m.export.tier1Desc, { preset: activePreset.name, w: exportTierDims['1080p'].width, h: exportTierDims['1080p'].height })}
                           </p>
                         </button>
 
@@ -2865,19 +2877,19 @@ export function DeconstructView({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[15px] font-bold tracking-tight text-neutral-950">
-                              Single City · 300 DPI HD
+                              {m.export.tier2Title}
                             </span>
                             <div className="flex shrink-0 items-center gap-2">
                               <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
-                                No account needed
+                                {m.export.noAccountNeeded}
                               </span>
                               <span className="text-sm font-bold text-neutral-950">
-                                Free
+                                {m.common.free}
                               </span>
                             </div>
                           </div>
                           <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                            Unlimited {cityName} exports · {activePreset.name} ({exportTierDims.print.width} × {exportTierDims.print.height}px) + flat 8K maps · Watermark-free.
+                            {fmt(m.export.tier2Desc3d, { city: cityName, preset: activePreset.name, w: exportTierDims.print.width, h: exportTierDims.print.height })}
                           </p>
                         </button>
 
@@ -2895,19 +2907,19 @@ export function DeconstructView({
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-neutral-950">
                               <Sparkles className="h-4 w-4 shrink-0 text-neutral-800" />
-                              <span>City Pass · 8K Master</span>
+                              <span>{m.export.tier3Title}</span>
                             </span>
                             <div className="flex shrink-0 items-center gap-2">
                               <span className="rounded-full bg-neutral-950 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                                Best for 8K prints
+                                {m.export.bestFor8k}
                               </span>
                               <span className="text-sm font-bold text-neutral-950">
-                                Free
+                                {m.common.free}
                               </span>
                             </div>
                           </div>
                           <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                            All cities &amp; 8K formats ({exportTierDims['8k'].width} × {exportTierDims['8k'].height}px) · Unlimited exports · 8K prints, 6-layer posters &amp; Holiday frames.
+                            {fmt(m.export.tier3Desc3d, { w: exportTierDims['8k'].width, h: exportTierDims['8k'].height })}
                           </p>
                         </button>
                       </div>
@@ -2934,23 +2946,23 @@ export function DeconstructView({
                           {exportingHd
                             ? exportStatus
                             : exportQuality === '1080p'
-                              ? 'Download Free 1080p PNG'
+                              ? m.export.btnDownload1080p
                               : exportQuality === 'print'
-                                ? `Download 300 DPI PNG · Free`
-                                : `Download 8K Master PNG · Free`}
+                                ? m.export.btnDownload300dpi
+                                : m.export.btnDownload8k}
                         </span>
                       </button>
 
                       {/* Reference-aligned metadata & Compare all plans ↗ link row */}
                       <div className="flex items-center justify-between px-1 text-xs text-neutral-500">
-                        <span>No payment · No subscription</span>
+                        <span>{m.export.noPaymentSub}</span>
                         <button
                           type="button"
                           disabled={exportingHd}
                           onClick={() => setCompareModalOpen(true)}
                           className="inline-flex items-center gap-1 font-medium text-neutral-600 transition hover:text-neutral-950 disabled:opacity-50"
                         >
-                          <span>Compare all plans</span>
+                          <span>{m.export.compareAllPlans}</span>
                           <ArrowUpRight className="h-3.5 w-3.5" />
                         </button>
                       </div>
@@ -2968,10 +2980,10 @@ export function DeconstructView({
                           ) : (
                             <FileArchive className="h-4 w-4 text-neutral-700" />
                           )}
-                          <span>6 Transparent PNG Layers (.ZIP)</span>
+                          <span>{m.export.zipPackLabel}</span>
                         </span>
                         <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
-                          Free · Studio Pack
+                          {m.export.zipPackBadge}
                         </span>
                       </button>
                     </div>
@@ -3004,9 +3016,9 @@ export function DeconstructView({
                 <span className="font-mono text-xs opacity-55">
                   {lightboxPlate.index}
                 </span>
-                <span>{lightboxPlate.name}</span>
+                <span>{m.layers6[lightboxPlate.id].name}</span>
                 <span className="text-xs font-normal opacity-60">
-                  · {lightboxPlate.description}
+                  · {m.layers6[lightboxPlate.id].description}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -3025,7 +3037,7 @@ export function DeconstructView({
                   }`}
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span>Download {lightboxPlate.opaque ? 'Base PNG' : 'Transparent PNG'}</span>
+                  <span>{lightboxPlate.opaque ? m.deconstruct.downloadBasePng : m.deconstruct.downloadTransparentPng}</span>
                 </button>
                 <button
                   type="button"
@@ -3051,7 +3063,7 @@ export function DeconstructView({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={lightboxPlate.dataUrl}
-                alt={lightboxPlate.name}
+                alt={m.layers6[lightboxPlate.id].name}
                 className="h-full w-full rounded-lg object-contain"
               />
             </div>
@@ -3068,9 +3080,9 @@ export function DeconstructView({
           {/* Layout Switcher */}
           {(
             [
-              ['stack', '3D Stack'],
-              ['cascade', 'Cascade'],
-              ['unfold', 'Unfold 6'],
+              ['stack', m.deconstruct.layoutStack],
+              ['cascade', m.deconstruct.layoutCascade],
+              ['unfold', m.deconstruct.layoutUnfold],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -3108,19 +3120,19 @@ export function DeconstructView({
                   : 'bg-black/10 text-neutral-950'
                 : 'opacity-75 hover:opacity-100'
             }`}
-            title="Auto-spin 360°"
+            title={m.deconstruct.autoSpin360}
           >
             <RotateCw
               className={`h-3.5 w-3.5 ${spinning && layout !== 'unfold' ? 'animate-spin' : ''}`}
             />
-            <span className="hidden sm:inline">Spin</span>
+            <span className="hidden sm:inline">{m.deconstruct.spin}</span>
           </button>
 
           <button
             type="button"
             onClick={() => zoomStack(-0.9)}
             className="rounded-full p-1.5 opacity-75 hover:opacity-100"
-            title="Zoom in"
+            title={m.studio.zoomIn}
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
@@ -3128,7 +3140,7 @@ export function DeconstructView({
             type="button"
             onClick={() => zoomStack(0.9)}
             className="rounded-full p-1.5 opacity-75 hover:opacity-100"
-            title="Zoom out"
+            title={m.studio.zoomOut}
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
@@ -3136,7 +3148,7 @@ export function DeconstructView({
             type="button"
             onClick={resetOrbit}
             className="rounded-full p-1.5 opacity-75 hover:opacity-100"
-            title="Reset angle"
+            title={m.deconstruct.resetAngle}
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
@@ -3153,7 +3165,7 @@ export function DeconstructView({
                 setThemeMenuOpen(false);
                 onOpenAreaPicker();
               }}
-              title="Select custom map area for 6 layers"
+              title={m.deconstruct.areaTooltip}
               className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-medium opacity-80 hover:bg-current/8 hover:opacity-100"
             >
               {reloading ? (
@@ -3161,7 +3173,7 @@ export function DeconstructView({
               ) : (
                 <Crop className="h-3.5 w-3.5" />
               )}
-              <span className="hidden md:inline">Area</span>
+              <span className="hidden md:inline">{m.deconstruct.area}</span>
             </button>
           )}
 
@@ -3169,9 +3181,9 @@ export function DeconstructView({
           <div className="flex items-center gap-0.5 rounded-full bg-current/6 p-0.5">
             {(
               [
-                ['plate', 'Plate'],
-                ['organic', 'Organic'],
-                ['circle', 'Circle'],
+                ['plate', m.deconstruct.maskPlate],
+                ['organic', m.deconstruct.maskOrganic],
+                ['circle', m.deconstruct.maskCircle],
               ] as const
             ).map(([mId, mLabel]) => (
               <button
@@ -3203,7 +3215,7 @@ export function DeconstructView({
               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-medium opacity-85 hover:opacity-100"
             >
               <Layers className="h-3.5 w-3.5" />
-              <span>Layers · {activeLayerCount}</span>
+              <span>{fmt(m.deconstruct.layersCount, { count: activeLayerCount })}</span>
               <ChevronDown className="h-3 w-3 opacity-60" />
             </button>
 
@@ -3216,15 +3228,15 @@ export function DeconstructView({
                   <div className="inline-flex items-center gap-1.5 text-xs font-semibold">
                     <Layers className="h-3.5 w-3.5 opacity-70" />
                     <span>
-                      Urban Strata ({activeLayerCount}/{plates.length})
+                      {fmt(m.deconstruct.urbanStrata, { active: activeLayerCount, total: plates.length })}
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setSpinning((s) => !s)}
-                      title="360° Auto-spin"
-                      aria-label="360° Auto-spin icon"
+                      title={m.deconstruct.autoSpin360}
+                      aria-label={m.deconstruct.autoSpin360}
                       className={`rounded-lg p-1.5 transition ${
                         spinning
                           ? theme.isDarkUi
@@ -3238,8 +3250,8 @@ export function DeconstructView({
                     <button
                       type="button"
                       onClick={resetOrbit}
-                      title="Reset 3D angle"
-                      aria-label="Reset 3D angle icon"
+                      title={m.deconstruct.reset3dAngle}
+                      aria-label={m.deconstruct.reset3dAngle}
                       className="rounded-lg p-1.5 opacity-65 transition hover:bg-current/10 hover:opacity-100"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
@@ -3264,7 +3276,7 @@ export function DeconstructView({
                       }`}
                     >
                       <RotateCw className={`h-3 w-3 ${spinning ? 'animate-spin' : ''}`} />
-                      <span>360° Auto-spin</span>
+                      <span>{m.deconstruct.autoSpin360}</span>
                     </button>
                     <button
                       type="button"
@@ -3276,7 +3288,7 @@ export function DeconstructView({
                       }`}
                     >
                       <RotateCcw className="h-3 w-3" />
-                      <span>Reset 3D angle</span>
+                      <span>{m.deconstruct.reset3dAngle}</span>
                     </button>
                   </div>
                 )}
@@ -3288,7 +3300,7 @@ export function DeconstructView({
                       htmlFor="deconstruct-spread-slider"
                       className="text-[11px] font-medium opacity-70"
                     >
-                      Spread
+                      {m.deconstruct.spread}
                     </label>
                     <input
                       id="deconstruct-spread-slider"
@@ -3339,7 +3351,7 @@ export function DeconstructView({
                         <span className="font-mono text-[10px] opacity-55">
                           {pl.index}
                         </span>
-                        <span className="truncate">{pl.shortName}</span>
+                        <span className="truncate">{m.layers6[pl.id].shortName}</span>
                       </button>
                     );
                   })}
@@ -3365,7 +3377,7 @@ export function DeconstructView({
             className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium opacity-85 transition hover:bg-current/8 hover:opacity-100"
           >
             <Share2 className="h-3.5 w-3.5" />
-            <span>Share</span>
+            <span>{m.common.share}</span>
           </button>
 
           {/* Primary Download Button — opens 2-Step Framing & up-to-8000px HD Export Studio! */}
@@ -3380,7 +3392,7 @@ export function DeconstructView({
             }`}
           >
             <Download className="h-3.5 w-3.5" />
-            <span>Download</span>
+            <span>{m.common.download}</span>
           </button>
         </div>
       </div>

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 MapCanvas/DeconstructView/ExportStudioOverlay/ShareModal/AreaCropOverlay/CitySearchModal 子组件，依赖 @/lib 的 themes/atmosphere/artworkz/gpx/exportEngine/reverseGeocode，依赖 ./I18nProvider 的 useI18n
+ * [OUTPUT]: 对外提供 StudioWorkspace 组件
+ * [POS]: components 的 Studio 编排中枢：持有城市/相机/主题/图层/氛围全部状态，被 app/studio 路由渲染；地图点击与平移经 reverseGeocode 自动同步城市信息
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +21,7 @@ import {
   Leaf,
   Loader2,
   LocateFixed,
+  MapPin,
   Minus,
   Palette,
   Pause,
@@ -31,6 +38,7 @@ import {
   Sunrise,
   Sunset,
   Trash2,
+  TreePine,
   Trees,
   Upload,
   X,
@@ -43,6 +51,8 @@ import { ExportStudioOverlay } from './ExportStudioOverlay';
 import { ShareModal } from './ShareModal';
 import { DeconstructView } from './DeconstructView';
 import { AreaCropOverlay, type ScreenSelectionRect } from './AreaCropOverlay';
+import { useI18n } from './I18nProvider';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
 import { getCityBySlug } from '@/lib/cities';
 import {
@@ -55,9 +65,9 @@ import {
 } from '@/lib/themes';
 import {
   computeSolarInfo,
+  formatCityDate,
   formatMinutesHHMM,
   getCityClock,
-  MONTH_NAMES,
 } from '@/lib/atmosphere';
 import {
   decodeArtworkz,
@@ -66,7 +76,12 @@ import {
   persistSavedMaps,
 } from '@/lib/artworkz';
 import { parseGpxXml, SAMPLE_ROUTES } from '@/lib/gpx';
-import { captureSixDeconstructPlates } from '@/lib/exportEngine';
+import { captureSixDeconstructPlates, formatCoordinates } from '@/lib/exportEngine';
+import {
+  haversineKm,
+  reverseGeocodeCoords,
+  type ResolvedLocationInfo,
+} from '@/lib/reverseGeocode';
 import type {
   AtmosphereState,
   BBox,
@@ -192,6 +207,20 @@ export function StudioWorkspace({
     autoOpen: boolean;
   } | null>(null);
 
+  // Map Click Location Pin & Automatic Coordinate-Driven City Resolution
+  const [pinnedLocation, setPinnedLocation] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const [pinnedInfo, setPinnedInfo] = useState<ResolvedLocationInfo | null>(null);
+  const [pinLoading, setPinLoading] = useState(false);
+  const lastResolvedCoordsRef = useRef<{ lat: number; lng: number }>({
+    lat: defaultLat,
+    lng: defaultLng,
+  });
+  const panGeocodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const geocodeAbortRef = useRef<AbortController | null>(null);
+
   // Saved Maps
   const [savedMaps, setSavedMaps] = useState<SavedMap[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -203,7 +232,7 @@ export function StudioWorkspace({
 
   // Deconstruct 6-Layer + Interactive Area Box Selection state
   const [splitting, setSplitting] = useState(false);
-  const [splitProgressText, setSplitProgressText] = useState('Splitting…');
+  const [splitProgressText, setSplitProgressText] = useState('');
   const [areaPickerOpen, setAreaPickerOpen] = useState(false);
   const [customDeconstructBbox, setCustomDeconstructBbox] = useState<BBox | undefined>(
     undefined
@@ -218,6 +247,7 @@ export function StudioWorkspace({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const theme = useMemo(() => getTheme(themeId), [themeId]);
+  const { m, fmt, localeOption } = useI18n();
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -272,7 +302,7 @@ export function StudioWorkspace({
       setActivePanel(null);
       setExportOpen(false);
       setSplitting(true);
-      setSplitProgressText('Splitting 4× HD…');
+      setSplitProgressText(m.studio.splittingLayers);
       try {
         const cam = mapRef.current?.getCamera() ?? camera;
         const vp = mapRef.current?.getViewportSize() ?? { width: 1440, height: 900 };
@@ -284,17 +314,24 @@ export function StudioWorkspace({
           viewportWidth: vp.width,
           viewportHeight: vp.height,
           cityBbox,
-          onProgress: (_idx, msg) => setSplitProgressText(msg),
+          onProgress: (idx) => {
+            const meta = DECONSTRUCT_LAYERS[idx - 1];
+            setSplitProgressText(
+              meta
+                ? fmt(m.studio.splittingLayer, { index: meta.index, name: m.layers6[meta.id].name })
+                : m.studio.streamingGeometry
+            );
+          },
         });
         setDeconstructPlates(plates);
         setAreaPickerOpen(false);
       } catch {
-        showToast('Could not split map layers — please try again.');
+        showToast(m.studio.toastSplitFailed);
       } finally {
         setSplitting(false);
       }
     },
-    [splitting, camera, themeId, themeColorOverrides, customDeconstructBbox, cityBbox, showToast]
+    [splitting, camera, themeId, themeColorOverrides, customDeconstructBbox, cityBbox, showToast, m, fmt]
   );
 
   const handleChangeThemeColors = useCallback(
@@ -347,7 +384,7 @@ export function StudioWorkspace({
     async (rect: ScreenSelectionRect) => {
       const bbox = mapRef.current?.unprojectRectToBbox(rect);
       if (!bbox) {
-        showToast('Could not determine selected map area.');
+        showToast(m.studio.toastAreaFailed);
         return;
       }
       await handleStartDeconstruct(themeId, themeColorOverrides[themeId], bbox);
@@ -356,7 +393,7 @@ export function StudioWorkspace({
       }
       savedPitchBeforeAreaRef.current = null;
     },
-    [handleStartDeconstruct, themeId, themeColorOverrides, mode, showToast]
+    [handleStartDeconstruct, themeId, themeColorOverrides, mode, showToast, m]
   );
 
   const handleMapReady = useCallback(() => {
@@ -367,6 +404,92 @@ export function StudioWorkspace({
   }, [initialQuery?.deconstruct, handleStartDeconstruct]);
 
   // Keep live city clock ticking every 30s when atmosphere.live === true
+  useEffect(() => {
+    return () => {
+      if (panGeocodeTimerRef.current) clearTimeout(panGeocodeTimerRef.current);
+      geocodeAbortRef.current?.abort();
+    };
+  }, []);
+
+  const applyResolvedCity = useCallback((info: ResolvedLocationInfo) => {
+    setCityName(info.cityName);
+    setCountry(info.country);
+    setCitySlug(info.slug);
+    setTimezone(info.timezone);
+    const curated = getCityBySlug(info.slug);
+    setCityBbox(curated?.bbox);
+    lastResolvedCoordsRef.current = { lat: info.lat, lng: info.lng };
+  }, []);
+
+  // Clicking any point on the live map drops a location pin, fetches city brief, and syncs all city text!
+  const handleMapClick = useCallback(
+    async (coords: { lat: number; lng: number }) => {
+      if (areaPickerOpen || exportOpen || deconstructPlates) return;
+      if (panGeocodeTimerRef.current) clearTimeout(panGeocodeTimerRef.current);
+      geocodeAbortRef.current?.abort();
+      const controller = new AbortController();
+      geocodeAbortRef.current = controller;
+
+      setPinnedLocation(coords);
+      setPinLoading(true);
+      setPinnedInfo(null);
+
+      try {
+        const info = await reverseGeocodeCoords(
+          coords.lat,
+          coords.lng,
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+        setPinnedInfo(info);
+        applyResolvedCity(info);
+      } catch (err) {
+        if ((err as { name?: string })?.name !== 'AbortError') {
+          setPinLoading(false);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setPinLoading(false);
+        }
+      }
+    },
+    [areaPickerOpen, exportOpen, deconstructPlates, applyResolvedCity]
+  );
+
+  // Automatically sync city name & metadata when user pans/drags map to a new city coordinate
+  const handleCameraChange = useCallback(
+    (nextCam: CameraState) => {
+      setCamera(nextCam);
+      if (areaPickerOpen) return;
+
+      const distKm = haversineKm(
+        nextCam.lat,
+        nextCam.lng,
+        lastResolvedCoordsRef.current.lat,
+        lastResolvedCoordsRef.current.lng
+      );
+      // Only re-query reverse geocode when map center moves > 12 km from last resolved city
+      if (distKm < 12) return;
+
+      if (panGeocodeTimerRef.current) clearTimeout(panGeocodeTimerRef.current);
+      panGeocodeTimerRef.current = setTimeout(() => {
+        geocodeAbortRef.current?.abort();
+        const controller = new AbortController();
+        geocodeAbortRef.current = controller;
+
+        void reverseGeocodeCoords(nextCam.lat, nextCam.lng, controller.signal)
+          .then((info) => {
+            if (controller.signal.aborted) return;
+            applyResolvedCity(info);
+          })
+          .catch(() => {
+            // ignore abort/network error during pan
+          });
+      }, 480);
+    },
+    [areaPickerOpen, applyResolvedCity]
+  );
+
   useEffect(() => {
     if (!atmosphere.live) return;
     const syncClock = () => {
@@ -529,26 +652,29 @@ export function StudioWorkspace({
     setTimezone(nextTz);
     setCityBbox(nextBbox);
     setCustomDeconstructBbox(undefined);
+    setPinnedLocation(null);
+    setPinnedInfo(null);
+    lastResolvedCoordsRef.current = { lat: nextCam.lat, lng: nextCam.lng };
     setCamera(nextCam);
     if (nextBbox) {
       mapRef.current?.fitBbox(nextBbox, mode === '3d' ? 35 : 0, 1300);
     } else {
       mapRef.current?.flyTo(nextCam, 1400);
     }
-    showToast(`Exploring ${place.name}`);
+    showToast(fmt(m.studio.toastExploring, { name: place.name }));
   };
 
   const handleLocateMe = () => {
     if (!navigator.geolocation) {
-      showToast('Geolocation is not supported in this browser.');
+      showToast(m.studio.toastLocationUnsupported);
       return;
     }
-    showToast('Locating your position…');
+    showToast(m.studio.toastLocating);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { latitude, longitude } = pos.coords;
-        setCityName('Your Location');
-        setCountry('Current GPS');
+        setCityName(m.studio.yourLocation);
+        setCountry(m.studio.currentGps);
         const nextCam: CameraState = {
           lng: longitude,
           lat: latitude,
@@ -560,33 +686,55 @@ export function StudioWorkspace({
         mapRef.current?.flyTo(nextCam, 1300);
       },
       () => {
-        showToast('Location permission denied.');
+        showToast(m.studio.toastLocationDenied);
       },
       { timeout: 8000 }
     );
   };
 
   const handleSaveCurrentMap = () => {
-    const cam = mapRef.current?.getCamera() ?? camera;
+    const liveCam = mapRef.current?.getCamera() ?? camera;
+    const savedCam: CameraState = pinnedLocation
+      ? { ...liveCam, lat: pinnedLocation.lat, lng: pinnedLocation.lng }
+      : liveCam;
     const thumb = mapRef.current?.captureThumbnail();
+    const normKey = (slug: string, name: string) =>
+      (slug || name)
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-');
+    const targetKey = normKey(citySlug, cityName);
+    const existingIdx = savedMaps.findIndex(
+      (sm) => normKey(sm.citySlug, sm.cityName) === targetKey
+    );
+
     const item: SavedMap = {
-      id: `map-${Date.now()}`,
-      title: `${cityName} · ${theme.name}`,
+      id: existingIdx >= 0 ? savedMaps[existingIdx].id : `map-${Date.now()}`,
+      title: `${cityName} · ${m.themes[themeId].name}`,
       citySlug,
       cityName,
       country,
       theme: themeId,
       mode,
-      camera: cam,
+      camera: savedCam,
       layers,
       atmosphere,
       thumbnail: thumb,
       savedAt: new Date().toISOString(),
     };
-    const next = [item, ...savedMaps];
+
+    // Deduplicate by city: replace existing entry for this city and move to top (only keep 1 per city!)
+    const filtered = savedMaps.filter(
+      (sm) => normKey(sm.citySlug, sm.cityName) !== targetKey
+    );
+    const next = [item, ...filtered];
     setSavedMaps(next);
     persistSavedMaps(next);
-    showToast(`Saved “${item.title}”`);
+    showToast(
+      existingIdx >= 0
+        ? fmt(m.studio.toastUpdatedSaved, { city: cityName })
+        : fmt(m.studio.toastSaved, { title: item.title })
+    );
   };
 
   const handleOpenSavedMap = (item: SavedMap) => {
@@ -598,12 +746,17 @@ export function StudioWorkspace({
     setLayers(item.layers);
     setAtmosphere(item.atmosphere);
     setCamera(item.camera);
+    setPinnedLocation(null);
+    setPinnedInfo(null);
+    lastResolvedCoordsRef.current = { lat: item.camera.lat, lng: item.camera.lng };
+    const matched = getCityBySlug(item.citySlug);
+    setCityBbox(matched?.bbox);
     mapRef.current?.flyTo(item.camera, 1100);
     setActivePanel(null);
   };
 
   const handleDeleteSavedMap = (id: string) => {
-    const next = savedMaps.filter((m) => m.id !== id);
+    const next = savedMaps.filter((sm) => sm.id !== id);
     setSavedMaps(next);
     persistSavedMaps(next);
   };
@@ -612,14 +765,14 @@ export function StudioWorkspace({
     const text = await file.text();
     const parsed = parseGpxXml(text, file.name.replace(/\.gpx$/i, ''));
     if (!parsed) {
-      showToast('Invalid GPX file — no track points found.');
+      showToast(m.studio.toastInvalidGpx);
       return;
     }
     setActiveRoute(parsed);
     setRouteProgress(1);
     setRoutePlaying(false);
     mapRef.current?.fitRoute(parsed);
-    showToast(`Loaded route: ${parsed.name} (${parsed.distanceKm} km)`);
+    showToast(fmt(m.studio.toastLoadedRoute, { name: parsed.name, km: parsed.distanceKm }));
   };
 
   const handleLoadSampleRoute = (r: GpxRoute) => {
@@ -685,13 +838,135 @@ export function StudioWorkspace({
         timezone={timezone}
         route={activeRoute}
         routeProgress={routeProgress}
-        onCameraChange={setCamera}
+        pinnedLocation={pinnedLocation}
+        onCameraChange={handleCameraChange}
+        onMapClick={(coords) => void handleMapClick(coords)}
         onMapReady={handleMapReady}
       />
 
+      {/* Live Coordinate-Synced City Indicator Pill (top-center, hidden during Export/Area framing) */}
+      {!exportOpen && !areaPickerOpen && !deconstructPlates && (
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          title={m.studio.cityPillTooltip}
+          className={`fixed left-1/2 top-4 z-20 inline-flex -translate-x-1/2 items-center gap-2 rounded-full px-3.5 py-1.5 text-xs transition hover:scale-[1.01] ${dockClass}`}
+        >
+          <MapPin className="h-3.5 w-3.5 shrink-0 opacity-75" />
+          <span className="font-semibold">{cityName}</span>
+          {country && (
+            <>
+              <span className="opacity-35">·</span>
+              <span className="opacity-70">{country}</span>
+            </>
+          )}
+          <span className="hidden opacity-35 sm:inline">·</span>
+          <span className="hidden font-mono text-[10px] opacity-60 sm:inline">
+            {formatCoordinates(
+              pinnedLocation ? pinnedLocation.lat : camera.lat,
+              pinnedLocation ? pinnedLocation.lng : camera.lng
+            )}
+          </span>
+        </button>
+      )}
+
+      {/* Pinned Location / City Brief Card (appears on clicking any point on the map!) */}
+      {pinnedLocation && !exportOpen && !areaPickerOpen && !deconstructPlates && (
+        <div
+          role="region"
+          aria-label={m.studio.selectedLocationAria}
+          className={`fixed top-4 z-20 w-[288px] rounded-2xl p-4 transition-all ${panelClass} ${
+            activePanel ? 'left-[358px]' : 'left-[68px]'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                  theme.isDarkUi
+                    ? 'bg-white/12 text-white'
+                    : 'bg-neutral-100 text-neutral-900'
+                }`}
+              >
+                <MapPin className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-bold leading-tight">
+                  {pinLoading ? m.studio.selectedPoint : pinnedInfo?.cityName ?? cityName}
+                </h3>
+                <p className="mt-0.5 truncate text-[11px] opacity-65">
+                  {pinLoading
+                    ? m.studio.selectedLocation
+                    : [
+                        pinnedInfo?.nativeName,
+                        pinnedInfo?.district,
+                        pinnedInfo?.region,
+                        pinnedInfo?.country ?? country,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPinnedLocation(null);
+                setPinnedInfo(null);
+              }}
+              aria-label={m.studio.clearPinAria}
+              className="rounded-lg p-1 opacity-60 transition hover:bg-current/10 hover:opacity-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="mt-3 border-t border-current/10 pt-3">
+            {pinLoading ? (
+              <div className="flex items-center gap-2 text-xs opacity-70">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>{m.studio.findingLocation}</span>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {pinnedInfo?.tagline && (
+                  <div className="inline-flex items-center gap-1 rounded-full bg-current/8 px-2 py-0.5 text-[10px] font-semibold">
+                    <Sparkles className="h-2.5 w-2.5" />
+                    <span>{pinnedInfo.tagline}</span>
+                  </div>
+                )}
+                <p className="m-0 text-xs leading-relaxed opacity-85">
+                  {pinnedInfo?.summary}
+                </p>
+              </div>
+            )}
+
+            <div className="mt-2.5 font-mono text-[11px] font-medium opacity-80">
+              {formatCoordinates(pinnedLocation.lat, pinnedLocation.lng)}
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-current/8 pt-2.5">
+              <span className="text-[10px] opacity-55">OpenStreetMap</span>
+              <button
+                type="button"
+                onClick={handleSaveCurrentMap}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                  theme.isDarkUi
+                    ? 'bg-white text-neutral-950 hover:bg-neutral-200'
+                    : 'bg-neutral-950 text-white hover:bg-neutral-800'
+                }`}
+              >
+                <Bookmark className="h-3 w-3" />
+                <span>{m.studio.addToSaved}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Toast feedback pill */}
       {toast && (
-        <div className="pointer-events-none fixed left-1/2 top-5 z-50 -translate-x-1/2 rounded-full bg-neutral-950/90 px-4 py-2 text-xs font-medium text-white shadow-xl backdrop-blur-md">
+        <div className="pointer-events-none fixed left-1/2 top-14 z-50 -translate-x-1/2 rounded-full bg-neutral-950/90 px-4 py-2 text-xs font-medium text-white shadow-xl backdrop-blur-md">
           {toast}
         </div>
       )}
@@ -699,12 +974,12 @@ export function StudioWorkspace({
       {/* LEFT VERTICAL TOOL DOCK */}
       <aside
         className={`fixed left-4 top-4 z-20 flex flex-col items-center gap-0.5 rounded-2xl p-1.5 ${dockClass}`}
-        aria-label="Studio tools"
+        aria-label={m.studio.toolsAria}
       >
         <Link
           href="/"
-          title="EveryCityMap Home"
-          aria-label="EveryCityMap home"
+          title={m.studio.homeTooltip}
+          aria-label={m.studio.homeTooltip}
           className={dockBtn(false)}
         >
           <BrandIcon size={20} />
@@ -713,8 +988,8 @@ export function StudioWorkspace({
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
-          title="Search cities"
-          aria-label="Search cities"
+          title={m.studio.searchTooltip}
+          aria-label={m.studio.searchTooltip}
           className={dockBtn(searchOpen)}
         >
           <Search className="h-[18px] w-[18px]" strokeWidth={1.8} />
@@ -725,8 +1000,8 @@ export function StudioWorkspace({
           onClick={() =>
             setActivePanel((p) => (p === 'routes' ? null : 'routes'))
           }
-          title="Routes & GPX"
-          aria-label="Routes"
+          title={m.studio.routesTooltip}
+          aria-label={m.studio.routesTooltip}
           className={dockBtn(activePanel === 'routes' || Boolean(activeRoute))}
         >
           <Route className="h-[18px] w-[18px]" strokeWidth={1.8} />
@@ -735,8 +1010,8 @@ export function StudioWorkspace({
         <button
           type="button"
           onClick={handleLocateMe}
-          title="Show my location"
-          aria-label="Show my location"
+          title={m.studio.locateTooltip}
+          aria-label={m.studio.locateTooltip}
           className={dockBtn(false)}
         >
           <LocateFixed className="h-[18px] w-[18px]" strokeWidth={1.8} />
@@ -749,8 +1024,8 @@ export function StudioWorkspace({
           onClick={() =>
             setActivePanel((p) => (p === 'theme' ? null : 'theme'))
           }
-          title={`Theme: ${theme.name}`}
-          aria-label="Theme"
+          title={fmt(m.studio.themeTooltip, { theme: m.themes[themeId].name })}
+          aria-label={m.studio.themeTitle}
           className={dockBtn(activePanel === 'theme')}
         >
           <Palette className="h-[18px] w-[18px]" strokeWidth={1.8} />
@@ -761,8 +1036,8 @@ export function StudioWorkspace({
           onClick={() =>
             setActivePanel((p) => (p === 'layers' ? null : 'layers'))
           }
-          title="Layers & labels"
-          aria-label="Layers"
+          title={m.studio.layersTooltip}
+          aria-label={m.studio.layersTitle}
           className={dockBtn(activePanel === 'layers')}
         >
           <Layers className="h-[18px] w-[18px]" strokeWidth={1.8} />
@@ -773,8 +1048,8 @@ export function StudioWorkspace({
           onClick={() =>
             setActivePanel((p) => (p === 'atmosphere' ? null : 'atmosphere'))
           }
-          title={`Atmosphere · ${formatMinutesHHMM(atmosphere.minutes)}`}
-          aria-label="Atmosphere"
+          title={fmt(m.studio.atmosphereTooltip, { time: formatMinutesHHMM(atmosphere.minutes) })}
+          aria-label={m.studio.atmosphereTitle}
           className={dockBtn(activePanel === 'atmosphere')}
         >
           <Sun className="h-[18px] w-[18px]" strokeWidth={1.8} />
@@ -787,8 +1062,8 @@ export function StudioWorkspace({
           onClick={() =>
             setActivePanel((p) => (p === 'saved' ? null : 'saved'))
           }
-          title="Saved maps"
-          aria-label="Saved maps"
+          title={m.studio.savedTooltip}
+          aria-label={m.studio.savedTooltip}
           className={dockBtn(activePanel === 'saved')}
         >
           <FolderHeart className="h-[18px] w-[18px]" strokeWidth={1.8} />
@@ -796,22 +1071,51 @@ export function StudioWorkspace({
 
         <button
           type="button"
-          onClick={() => setShareOpen(true)}
-          title="Share this view"
-          aria-label="Share"
+          onClick={() => {
+            setActivePanel(null);
+            setShareOpen(true);
+          }}
+          title={m.studio.shareTooltip}
+          aria-label={m.common.share}
           className={dockBtn(shareOpen)}
         >
           <Share2 className="h-[18px] w-[18px]" strokeWidth={1.8} />
+        </button>
+
+        {/* Holiday Card Frame shortcut (1:1 aligned to everycitymap.com left rail!) */}
+        <button
+          type="button"
+          onClick={() => {
+            setActivePanel(null);
+            setExportInitHoliday({
+              frame: 'pure-gold',
+              greeting: 'Merry Christmas 2026',
+              autoOpen: false,
+            });
+            setExportOpen(true);
+          }}
+          title={m.studio.holidayTooltip}
+          aria-label={m.studio.holidayTooltip}
+          className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+            exportOpen && exportInitHoliday
+              ? 'border border-emerald-500/45 bg-emerald-50 text-emerald-700'
+              : theme.isDarkUi
+                ? 'text-emerald-400 hover:bg-emerald-500/15'
+                : 'text-emerald-700 hover:bg-emerald-50'
+          }`}
+        >
+          <TreePine className="h-[18px] w-[18px]" strokeWidth={1.85} />
         </button>
 
         <button
           type="button"
           onClick={() => {
             setActivePanel(null);
+            setExportInitHoliday(null);
             setExportOpen(true);
           }}
-          title="Frame & download your map"
-          aria-label="Download"
+          title={m.studio.downloadTooltip}
+          aria-label={m.common.download}
           className={`mt-0.5 flex h-9 w-9 items-center justify-center rounded-xl transition ${
             theme.isDarkUi
               ? 'bg-white text-neutral-950 hover:bg-neutral-200'
@@ -820,6 +1124,10 @@ export function StudioWorkspace({
         >
           <Download className="h-[18px] w-[18px]" strokeWidth={2} />
         </button>
+
+        <div className="my-1 h-px w-6 bg-current opacity-12" />
+
+        <LanguageSwitcher variant="dock" dark={theme.isDarkUi} />
       </aside>
 
       {/* FLOATING LEFT POPOVER PANELS */}
@@ -831,7 +1139,7 @@ export function StudioWorkspace({
           {activePanel === 'theme' && (
             <div>
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Theme</h2>
+                <h2 className="text-sm font-semibold">{m.studio.themeTitle}</h2>
                 <button
                   type="button"
                   onClick={() => setActivePanel(null)}
@@ -844,7 +1152,7 @@ export function StudioWorkspace({
                 {categories.map((cat) => (
                   <div key={cat}>
                     <div className="mb-1.5 px-1 text-[10px] font-semibold tracking-widest opacity-50">
-                      {cat}
+                      {m.themeCategories[cat]}
                     </div>
                     <div className="space-y-1">
                       {THEMES.filter((t) => t.category === cat).map((t) => {
@@ -867,10 +1175,10 @@ export function StudioWorkspace({
                               <ThemeSwatch themeId={t.id} size="sm" />
                               <div className="min-w-0 flex-1">
                                 <div className="text-xs font-semibold leading-tight">
-                                  {t.name}
+                                  {m.themes[t.id].name}
                                 </div>
                                 <div className="truncate text-[11px] opacity-60">
-                                  {t.subtitle}
+                                  {m.themes[t.id].subtitle}
                                 </div>
                               </div>
                               <span className="flex shrink-0 items-center gap-1">
@@ -894,7 +1202,7 @@ export function StudioWorkspace({
                               >
                                 <div className="mb-1.5 flex items-center justify-between">
                                   <span className="text-[10px] font-semibold tracking-wider uppercase opacity-55">
-                                    3 Color Settings
+                                    {m.studio.threeColorSettings}
                                   </span>
                                   {hasOverride && (
                                     <button
@@ -903,7 +1211,7 @@ export function StudioWorkspace({
                                       className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium opacity-70 hover:bg-current/10 hover:opacity-100"
                                     >
                                       <RotateCcw className="h-2.5 w-2.5" />
-                                      Reset
+                                      {m.common.reset}
                                     </button>
                                   )}
                                 </div>
@@ -927,7 +1235,7 @@ export function StudioWorkspace({
                                           className="h-3.5 w-3.5 rounded-full ring-1 ring-black/20"
                                           style={{ backgroundColor: dots[slot.index] }}
                                         />
-                                        <span>{slot.label}</span>
+                                        <span>{m.colorSlots[slot.key]}</span>
                                       </button>
                                     );
                                   })}
@@ -944,7 +1252,7 @@ export function StudioWorkspace({
                                         <button
                                           key={presetHex}
                                           type="button"
-                                          title={`${THEME_COLOR_SLOTS[activeStudioColorSlot].label}: ${presetHex}`}
+                                          title={`${m.colorSlots[THEME_COLOR_SLOTS[activeStudioColorSlot].key]}: ${presetHex}`}
                                           onClick={() => {
                                             const next: ThemeColorTriplet = [
                                               dots[0],
@@ -965,7 +1273,7 @@ export function StudioWorkspace({
                                     })}
                                   </div>
                                   <label
-                                    title="Pick custom color"
+                                    title={m.studio.pickCustomColor}
                                     className={`relative flex h-5 cursor-pointer items-center rounded-full border px-1.5 font-mono text-[9px] ${
                                       theme.isDarkUi
                                         ? 'border-white/20 bg-white/10'
@@ -1005,7 +1313,7 @@ export function StudioWorkspace({
           {activePanel === 'layers' && (
             <div>
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Layers</h2>
+                <h2 className="text-sm font-semibold">{m.studio.layersTitle}</h2>
                 <button
                   type="button"
                   onClick={() => setActivePanel(null)}
@@ -1017,11 +1325,11 @@ export function StudioWorkspace({
               <div className="space-y-2.5 text-xs">
                 {(
                   [
-                    ['hideAllLabels', 'Hide all labels'],
-                    ['showPoi', 'Points of interest'],
-                    ['showPlaceLabels', 'Place names'],
-                    ['showRoadLabels', 'Road names'],
-                    ['showBuildings', '3D buildings'],
+                    ['hideAllLabels', m.studio.hideAllLabels],
+                    ['showPoi', m.studio.pointsOfInterest],
+                    ['showPlaceLabels', m.studio.placeNames],
+                    ['showRoadLabels', m.studio.roadNames],
+                    ['showBuildings', m.studio.buildings3d],
                   ] as const
                 ).map(([key, label]) => {
                   const checked = layers[key];
@@ -1045,7 +1353,7 @@ export function StudioWorkspace({
                         onClick={() =>
                           setLayers((prev) => ({ ...prev, [key]: !prev[key] }))
                         }
-                        className={`relative h-5 w-9 rounded-full transition-colors ${
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
                           checked
                             ? theme.isDarkUi
                               ? 'bg-white'
@@ -1056,12 +1364,12 @@ export function StudioWorkspace({
                         }`}
                       >
                         <span
-                          className={`absolute top-0.5 h-4 w-4 rounded-full transition-transform ${
+                          className={`pointer-events-none block h-4 w-4 rounded-full shadow-xs transition-transform ${
                             checked
                               ? theme.isDarkUi
                                 ? 'translate-x-4 bg-neutral-950'
                                 : 'translate-x-4 bg-white'
-                              : 'translate-x-0.5 bg-white'
+                              : 'translate-x-0 bg-white'
                           }`}
                         />
                       </button>
@@ -1076,7 +1384,7 @@ export function StudioWorkspace({
           {activePanel === 'atmosphere' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Atmosphere</h2>
+                <h2 className="text-sm font-semibold">{m.studio.atmosphereTitle}</h2>
                 <button
                   type="button"
                   onClick={() => setActivePanel(null)}
@@ -1089,7 +1397,7 @@ export function StudioWorkspace({
               {/* Date + Live clock */}
               <div className="flex items-center justify-between text-xs">
                 <div className="flex items-center gap-1.5">
-                  <span className="opacity-75">{liveClock.dateText}</span>
+                  <span className="opacity-75">{formatCityDate(timezone, localeOption.htmlLang) ?? liveClock.dateText}</span>
                   <button
                     type="button"
                     onClick={() =>
@@ -1106,7 +1414,7 @@ export function StudioWorkspace({
                         : 'border border-current/15 opacity-60 hover:opacity-100'
                     }`}
                   >
-                    Live
+                    {m.common.live}
                   </button>
                 </div>
                 <span className="font-mono text-sm font-semibold">
@@ -1181,22 +1489,22 @@ export function StudioWorkspace({
               {/* Season Month */}
               <div className="space-y-2 border-t border-current/10 pt-3">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="opacity-70">Season month</span>
+                  <span className="opacity-70">{m.studio.seasonMonth}</span>
                   <span className="font-semibold">
-                    {MONTH_NAMES[atmosphere.month]}
+                    {m.months[atmosphere.month]}
                   </span>
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
                   {(
                     [
-                      [3, Flower2, 'text-pink-500', 'Spring'],
-                      [6, Trees, 'text-emerald-500', 'Summer'],
-                      [9, Leaf, 'text-amber-600', 'Autumn'],
-                      [11, Snowflake, 'text-sky-500', 'Winter'],
+                      [3, Flower2, 'text-pink-500', m.seasons.spring],
+                      [6, Trees, 'text-emerald-500', m.seasons.summer],
+                      [9, Leaf, 'text-amber-600', m.seasons.autumn],
+                      [11, Snowflake, 'text-sky-500', m.seasons.winter],
                     ] as const
                   ).map(([mIdx, Icon, colorCls, lbl]) => (
                     <button
-                      key={lbl}
+                      key={mIdx}
                       type="button"
                       title={lbl}
                       onClick={() =>
@@ -1230,14 +1538,14 @@ export function StudioWorkspace({
 
               {/* Weather Effects */}
               <div className="space-y-2 border-t border-current/10 pt-3">
-                <div className="text-xs opacity-70">Weather</div>
+                <div className="text-xs opacity-70">{m.studio.weather}</div>
                 <div className="grid grid-cols-4 gap-1.5">
                   {(
                     [
-                      ['clear', Sun, 'Clear'],
-                      ['rain', CloudRain, 'Rain'],
-                      ['fog', CloudFog, 'Mist'],
-                      ['snow', CloudSnow, 'Snow'],
+                      ['clear', Sun, m.weather.clear],
+                      ['rain', CloudRain, m.weather.rain],
+                      ['fog', CloudFog, m.weather.fog],
+                      ['snow', CloudSnow, m.weather.snow],
                     ] as const
                   ).map(([wId, Icon, wLabel]) => (
                     <button
@@ -1265,7 +1573,7 @@ export function StudioWorkspace({
 
               {/* Footer daylight summary */}
               <div className="flex items-center justify-between border-t border-current/10 pt-2.5 text-xs opacity-75">
-                <span className="font-mono">Daylight · {solar.daylightText}</span>
+                <span className="font-mono">{fmt(m.studio.daylight, { text: solar.daylightText })}</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -1277,7 +1585,7 @@ export function StudioWorkspace({
                     })
                   }
                   className="rounded-lg p-1 hover:bg-current/10"
-                  title="Reset atmosphere to live"
+                  title={m.studio.resetAtmosphereTooltip}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                 </button>
@@ -1289,7 +1597,7 @@ export function StudioWorkspace({
           {activePanel === 'saved' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Saved maps</h2>
+                <h2 className="text-sm font-semibold">{m.studio.savedMapsTitle}</h2>
                 <button
                   type="button"
                   onClick={() => setActivePanel(null)}
@@ -1309,40 +1617,40 @@ export function StudioWorkspace({
                 }`}
               >
                 <Bookmark className="h-3.5 w-3.5" />
-                <span>Add current map</span>
+                <span>{m.studio.addCurrentMap}</span>
               </button>
 
               {savedMaps.length === 0 ? (
                 <p className="py-6 text-center text-xs opacity-55">
-                  No saved views yet. Capture this framing to reopen anytime.
+                  {m.studio.noSavedMaps}
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {savedMaps.map((m) => (
+                  {savedMaps.map((sm) => (
                     <div
-                      key={m.id}
+                      key={sm.id}
                       className="group overflow-hidden rounded-xl border border-current/12 transition hover:border-current/30"
                     >
                       <button
                         type="button"
-                        onClick={() => handleOpenSavedMap(m)}
+                        onClick={() => handleOpenSavedMap(sm)}
                         className="block w-full text-left"
                       >
-                        {m.thumbnail && (
+                        {sm.thumbnail && (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
-                            src={m.thumbnail}
-                            alt={m.title}
+                            src={sm.thumbnail}
+                            alt={sm.title}
                             className="h-24 w-full object-cover"
                           />
                         )}
                         <div className="flex items-center justify-between px-2.5 py-2">
                           <div className="min-w-0">
                             <div className="truncate text-xs font-semibold">
-                              {m.cityName}
+                              {sm.cityName}
                             </div>
                             <div className="text-[10px] opacity-60">
-                              {getTheme(m.theme).name} · {m.mode.toUpperCase()}
+                              {m.themes[sm.theme].name} · {sm.mode.toUpperCase()}
                             </div>
                           </div>
                         </div>
@@ -1350,11 +1658,11 @@ export function StudioWorkspace({
                       <div className="flex justify-end border-t border-current/8 px-2 py-1">
                         <button
                           type="button"
-                          onClick={() => handleDeleteSavedMap(m.id)}
+                          onClick={() => handleDeleteSavedMap(sm.id)}
                           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] opacity-55 hover:bg-red-500/15 hover:text-red-500 hover:opacity-100"
                         >
                           <Trash2 className="h-3 w-3" />
-                          Remove
+                          {m.common.remove}
                         </button>
                       </div>
                     </div>
@@ -1368,7 +1676,7 @@ export function StudioWorkspace({
           {activePanel === 'routes' && (
             <div className="space-y-3.5">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Routes &amp; GPX</h2>
+                <h2 className="text-sm font-semibold">{m.studio.routesTitle}</h2>
                 <button
                   type="button"
                   onClick={() => setActivePanel(null)}
@@ -1396,7 +1704,7 @@ export function StudioWorkspace({
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-current/25 py-3 text-xs font-medium transition hover:border-current/55 hover:bg-current/5"
               >
                 <Upload className="h-4 w-4" />
-                <span>Import .GPX track file</span>
+                <span>{m.studio.importGpx}</span>
               </button>
 
               {activeRoute && (
@@ -1405,7 +1713,7 @@ export function StudioWorkspace({
                     <div>
                       <div className="text-xs font-semibold">{activeRoute.name}</div>
                       <div className="mt-0.5 font-mono text-[11px] opacity-65">
-                        {activeRoute.distanceKm} km · +{activeRoute.elevationGainM}m elev
+                        {activeRoute.distanceKm} km · +{activeRoute.elevationGainM}m {m.studio.elevUnit}
                       </div>
                     </div>
                     <button
@@ -1415,7 +1723,7 @@ export function StudioWorkspace({
                         setRoutePlaying(false);
                       }}
                       className="rounded p-1 opacity-60 hover:bg-current/10 hover:opacity-100"
-                      title="Clear route"
+                      title={m.studio.clearRoute}
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1460,12 +1768,12 @@ export function StudioWorkspace({
                     {routePlaying ? (
                       <>
                         <Pause className="h-3.5 w-3.5" />
-                        <span>Pause journey</span>
+                        <span>{m.studio.pauseJourney}</span>
                       </>
                     ) : (
                       <>
                         <Play className="h-3.5 w-3.5" />
-                        <span>Replay route journey</span>
+                        <span>{m.studio.replayRoute}</span>
                       </>
                     )}
                   </button>
@@ -1474,7 +1782,7 @@ export function StudioWorkspace({
 
               <div>
                 <div className="mb-1.5 text-[10px] font-semibold tracking-wider uppercase opacity-50">
-                  Featured city runs &amp; walks
+                  {m.studio.featuredRuns}
                 </div>
                 <div className="space-y-1">
                   {SAMPLE_ROUTES.map((r) => (
@@ -1510,13 +1818,13 @@ export function StudioWorkspace({
       {/* RIGHT VERTICAL CAMERA DOCK */}
       <aside
         className={`fixed right-4 top-4 z-20 flex flex-col items-center gap-0.5 rounded-2xl p-1.5 ${dockClass}`}
-        aria-label="Camera controls"
+        aria-label={m.studio.cameraControlsAria}
       >
         <button
           type="button"
           onClick={toggle3D}
           aria-pressed={mode === '3d'}
-          title={mode === '3d' ? 'Switch to 2D flat view' : 'Switch to 3D tilted view'}
+          title={mode === '3d' ? m.studio.switchTo2d : m.studio.switchTo3d}
           className={`flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold transition ${
             mode === '3d'
               ? theme.isDarkUi
@@ -1532,8 +1840,8 @@ export function StudioWorkspace({
           type="button"
           onClick={() => void handleStartDeconstruct()}
           disabled={splitting}
-          title="Exploded 6-layer stack"
-          aria-label="Exploded 6-layer stack"
+          title={m.studio.explodedStackTooltip}
+          aria-label={m.studio.explodedStackTooltip}
           className={dockBtn(Boolean(deconstructPlates))}
         >
           {splitting ? (
@@ -1546,8 +1854,8 @@ export function StudioWorkspace({
         <button
           type="button"
           onClick={cyclePitch}
-          title="Change viewing angle"
-          aria-label="Change viewing angle"
+          title={m.studio.changeAngleTooltip}
+          aria-label={m.studio.changeAngleTooltip}
           className="flex h-9 w-9 items-center justify-center rounded-xl font-mono text-[11px] font-semibold opacity-80 transition hover:bg-current/8 hover:opacity-100"
         >
           {displayPitch}°
@@ -1556,8 +1864,8 @@ export function StudioWorkspace({
         <button
           type="button"
           onClick={returnToCity}
-          title={`Return to ${cityName}`}
-          aria-label="Return to city"
+          title={fmt(m.studio.returnToCityTooltip, { city: cityName })}
+          aria-label={fmt(m.studio.returnToCityTooltip, { city: cityName })}
           className={dockBtn(false)}
         >
           <Crosshair className="h-[17px] w-[17px]" strokeWidth={1.8} />
@@ -1568,8 +1876,8 @@ export function StudioWorkspace({
         <button
           type="button"
           onClick={() => mapRef.current?.rotateBy(-30)}
-          title="Rotate left"
-          aria-label="Rotate left"
+          title={m.studio.rotateLeft}
+          aria-label={m.studio.rotateLeft}
           className={dockBtn(false)}
         >
           <RotateCcw className="h-[16px] w-[16px]" strokeWidth={1.8} />
@@ -1578,8 +1886,8 @@ export function StudioWorkspace({
         <button
           type="button"
           onClick={() => mapRef.current?.rotateBy(30)}
-          title="Rotate right"
-          aria-label="Rotate right"
+          title={m.studio.rotateRight}
+          aria-label={m.studio.rotateRight}
           className={dockBtn(false)}
         >
           <RotateCw className="h-[16px] w-[16px]" strokeWidth={1.8} />
@@ -1590,8 +1898,8 @@ export function StudioWorkspace({
         <button
           type="button"
           onClick={() => mapRef.current?.zoomIn()}
-          title="Zoom in"
-          aria-label="Zoom in"
+          title={m.studio.zoomIn}
+          aria-label={m.studio.zoomIn}
           className={dockBtn(false)}
         >
           <Plus className="h-[17px] w-[17px]" strokeWidth={2} />
@@ -1600,8 +1908,8 @@ export function StudioWorkspace({
         <button
           type="button"
           onClick={() => mapRef.current?.zoomOut()}
-          title="Zoom out"
-          aria-label="Zoom out"
+          title={m.studio.zoomOut}
+          aria-label={m.studio.zoomOut}
           className={dockBtn(false)}
         >
           <Minus className="h-[17px] w-[17px]" strokeWidth={2} />
@@ -1625,7 +1933,7 @@ export function StudioWorkspace({
                   : 'opacity-70 hover:opacity-100'
               }`}
             >
-              All
+              {m.common.all}
             </button>
 
             {DECONSTRUCT_LAYERS.map((layer) => {
@@ -1649,7 +1957,7 @@ export function StudioWorkspace({
                     className="h-2 w-2 rounded-full"
                     style={{ backgroundColor: layer.dotColor }}
                   />
-                  <span>{layer.shortName}</span>
+                  <span>{m.layers6[layer.id].shortName}</span>
                 </button>
               );
             })}
@@ -1672,7 +1980,7 @@ export function StudioWorkspace({
               ) : (
                 <>
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>Deconstruct</span>
+                  <span>{m.studio.deconstructBtn}</span>
                 </>
               )}
             </button>
@@ -1697,8 +2005,8 @@ export function StudioWorkspace({
         cityName={cityName}
         country={country}
         themeId={themeId}
-        lat={camera.lat}
-        lng={camera.lng}
+        lat={pinnedLocation ? pinnedLocation.lat : camera.lat}
+        lng={pinnedLocation ? pinnedLocation.lng : camera.lng}
         shareUrl={shareUrl}
       />
 
@@ -1718,7 +2026,11 @@ export function StudioWorkspace({
           citySlug={citySlug}
           cityName={cityName}
           country={country}
-          camera={mapRef.current?.getCamera() ?? camera}
+          camera={
+            pinnedLocation
+              ? { ...camera, lat: pinnedLocation.lat, lng: pinnedLocation.lng }
+              : camera
+          }
           themeId={themeId}
           customColors={themeColorOverrides[themeId]}
           mode={mode}
@@ -1748,8 +2060,8 @@ export function StudioWorkspace({
           country={country}
           themeId={themeId}
           themeColorOverrides={themeColorOverrides}
-          lat={camera.lat}
-          lng={camera.lng}
+          lat={pinnedLocation ? pinnedLocation.lat : camera.lat}
+          lng={pinnedLocation ? pinnedLocation.lng : camera.lng}
           shareUrl={shareUrl}
           plates={deconstructPlates}
           reloading={splitting}

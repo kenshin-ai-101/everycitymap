@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 ./types 的 AtmosphereState/WeatherType，依赖浏览器 Intl.DateTimeFormat
+ * [OUTPUT]: 对外提供 getCityClock、formatCityDate、computeSolarInfo、formatMinutesHHMM、MONTH_NAMES、WEATHER_OPTIONS 等
+ * [POS]: lib 的时间与天象计算层，被 StudioWorkspace/HomeExperience/exportEngine 消费；本身语言无关，展示格式由调用方传入 locale
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import type { AtmosphereState, WeatherType } from './types';
 
 export interface SolarInfo {
@@ -44,6 +50,27 @@ export function formatDurationHM(totalMinutes: number): string {
 }
 
 /** Get current local time in minutes, date string, and UTC offset label for an IANA timezone or longitude fallback */
+/**
+ * 按界面语言格式化城市当地日期（与 getCityClock 的解析分离：解析恒用 en-GB，展示随 locale）。
+ * Intl 不支持该时区时返回 null，由调用方回退到 getCityClock().dateText。
+ */
+export function formatCityDate(
+  timezone: string,
+  locale: string,
+  now = new Date()
+): string | null {
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      timeZone: timezone,
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(now);
+  } catch {
+    return null;
+  }
+}
+
 export function getCityClock(timezone: string, lng = 0, now = new Date()): {
   minutes: number;
   timeText: string;

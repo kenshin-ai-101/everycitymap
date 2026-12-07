@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 @/lib/cities 的精选城市与策展视图，依赖 @/lib/themes、@/lib/atmosphere，依赖 ./I18nProvider 的 useI18n
+ * [OUTPUT]: 对外提供 HomeExperience 组件
+ * [POS]: components 的首页体验，被 app/page 渲染
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -22,6 +28,7 @@ import { ThemeSwatch } from './ThemeSwatch';
 import { CitySearchModal } from './CitySearchModal';
 import { ShareModal } from './ShareModal';
 import { BrandLockup } from './BrandMark';
+import { useI18n } from './I18nProvider';
 import {
   CURATED_CITIES,
   CURATED_VIEWS,
@@ -61,6 +68,7 @@ const WEIGHT_SIZE: Record<1 | 2 | 3 | 4 | 5, string> = {
 /** Stylized artistic map card illustration for Selected Maps section */
 function CuratedViewPreviewArt({ view }: { view: CuratedView }) {
   const theme = getTheme(view.theme);
+  const { m } = useI18n();
   const p = theme.palette;
   const seed = view.id.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
   const flip = seed % 2 === 0 ? 1 : -1;
@@ -201,7 +209,7 @@ function CuratedViewPreviewArt({ view }: { view: CuratedView }) {
 
       {/* Theme pill badge */}
       <div className="pointer-events-none absolute left-3.5 top-3.5 flex items-center gap-1.5 rounded-full border border-white/20 bg-black/55 px-2.5 py-1 text-[10px] font-medium text-white backdrop-blur-md">
-        <span>{theme.name}</span>
+        <span>{m.themes[view.theme].name}</span>
         <span className="opacity-50">·</span>
         <span>{view.mode.toUpperCase()}</span>
       </div>
@@ -210,6 +218,7 @@ function CuratedViewPreviewArt({ view }: { view: CuratedView }) {
 }
 
 export function HomeExperience() {
+  const { m, fmt } = useI18n();
   const router = useRouter();
   const mapRef = useRef<MapCanvasHandle | null>(null);
 
@@ -397,7 +406,7 @@ export function HomeExperience() {
               }`}
             >
               <p className="text-[11px] font-bold tracking-[0.2em] uppercase opacity-70">
-                Your map of
+                {m.home.yourMapOf}
               </p>
               <h1 className="mt-1.5 font-serif text-[clamp(2.75rem,6.5vw,5.4rem)] font-black leading-[0.94] tracking-[-0.025em] uppercase">
                 {activeCity.name}
@@ -414,7 +423,7 @@ export function HomeExperience() {
                   {activeClock.timeText}
                 </strong>
                 <span className="text-xs tracking-wider opacity-70">
-                  Live · {activeClock.utcOffsetText}
+                  {m.common.live} · {activeClock.utcOffsetText}
                 </span>
               </div>
 
@@ -425,7 +434,7 @@ export function HomeExperience() {
                   href="#city-cloud"
                   className="underline decoration-current/40 underline-offset-4 hover:opacity-100"
                 >
-                  Change city
+                  {m.home.changeCity}
                 </a>
                 <span>·</span>
                 <button
@@ -433,7 +442,7 @@ export function HomeExperience() {
                   onClick={() => setSearchOpen(true)}
                   className="underline decoration-current/40 underline-offset-4 hover:opacity-100"
                 >
-                  Search worldwide
+                  {m.common.searchWorldwide}
                 </button>
               </div>
             </div>
@@ -448,7 +457,7 @@ export function HomeExperience() {
               }`}
             >
               <div className="mb-2 text-[10px] font-bold tracking-[0.18em] uppercase opacity-65">
-                Cities across time · Live
+                {m.home.citiesAcrossTimeLive}
               </div>
               <div className="grid grid-cols-3 gap-x-4 gap-y-2 border-t border-current/15 pt-2.5 sm:grid-cols-6">
                 {HERO_FEATURED_CITIES.map((fc) => {
@@ -509,7 +518,7 @@ export function HomeExperience() {
                   }`}
                 >
                   <Share2 className="h-3.5 w-3.5" />
-                  <span>Share</span>
+                  <span>{m.common.share}</span>
                 </button>
 
                 <Link
@@ -521,7 +530,7 @@ export function HomeExperience() {
                   }`}
                 >
                   <Route className="h-3.5 w-3.5" />
-                  <span>Routes</span>
+                  <span>{m.home.routes}</span>
                 </Link>
 
                 <Link
@@ -532,7 +541,7 @@ export function HomeExperience() {
                       : 'bg-neutral-950 text-white hover:bg-neutral-800'
                   }`}
                 >
-                  <span>Enter city</span>
+                  <span>{m.home.enterCity}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
@@ -552,10 +561,10 @@ export function HomeExperience() {
           <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-end">
             <div>
               <h2 className="font-serif text-3xl font-bold tracking-tight sm:text-4xl">
-                Choose a city
+                {m.home.chooseCityTitle}
               </h2>
               <p className="mt-2 text-sm text-white/55">
-                Curated starting points in native scripts · worldwide OpenStreetMap search
+                {m.home.chooseCitySubtitle}
               </p>
             </div>
             <button
@@ -564,7 +573,7 @@ export function HomeExperience() {
               className="inline-flex w-fit items-center gap-2 rounded-full border border-white/20 bg-white/5 px-4 py-2 text-xs font-medium text-white transition hover:border-white/45 hover:bg-white/10"
             >
               <Search className="h-3.5 w-3.5" />
-              <span>Search all cities</span>
+              <span>{m.home.searchAllCities}</span>
             </button>
           </div>
 
@@ -609,7 +618,7 @@ export function HomeExperience() {
                       className="h-2 w-2 rounded-full"
                       style={{ backgroundColor: col }}
                     />
-                    {cont}
+                    {m.continents[cont]}
                   </span>
                 )
               )}
@@ -618,7 +627,7 @@ export function HomeExperience() {
               href="/cities"
               className="inline-flex items-center gap-1.5 text-sm font-medium text-white/85 transition hover:text-white"
             >
-              <span>Browse {CURATED_CITIES.length} in-depth city guides</span>
+              <span>{fmt(m.home.browseCityGuides, { count: CURATED_CITIES.length })}</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -636,10 +645,10 @@ export function HomeExperience() {
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <h2 className="font-serif text-3xl font-bold tracking-tight sm:text-4xl">
-                Find your next perspective.
+                {m.home.nextPerspectiveTitle}
               </h2>
               <p className="mt-2 text-sm text-white/60">
-                Selected compositions crafted in Studio. Open any view and make it yours.
+                {m.home.nextPerspectiveSubtitle}
               </p>
             </div>
             <button
@@ -648,7 +657,7 @@ export function HomeExperience() {
               className="inline-flex w-fit items-center gap-2 rounded-full border border-white/20 px-4 py-2 text-xs font-medium text-white transition hover:border-white/45 hover:bg-white/10"
             >
               <Search className="h-3.5 w-3.5" />
-              <span>Search worldwide</span>
+              <span>{m.common.searchWorldwide}</span>
             </button>
           </div>
 
@@ -668,7 +677,7 @@ export function HomeExperience() {
                       <div className="flex items-center justify-between text-[11px] font-medium text-white/50">
                         <span>{view.cityName}</span>
                         <span>
-                          {getTheme(view.theme).name} · {view.mode.toUpperCase()}
+                          {m.themes[view.theme].name} · {view.mode.toUpperCase()}
                         </span>
                       </div>
                       <h3 className="mt-1.5 font-serif text-lg font-bold tracking-tight">
@@ -684,7 +693,7 @@ export function HomeExperience() {
                       href={href}
                       className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-white/85 transition group-hover:text-white"
                     >
-                      <span>Open this view</span>
+                      <span>{m.home.openThisView}</span>
                       <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                     </Link>
                   </div>
@@ -698,7 +707,7 @@ export function HomeExperience() {
               href="/cities"
               className="inline-flex items-center gap-2 text-sm font-medium text-white/85 transition hover:text-white"
             >
-              <span>Explore all selected maps &amp; collections</span>
+              <span>{m.home.exploreAllCollections}</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -715,13 +724,13 @@ export function HomeExperience() {
         <div className="mx-auto max-w-6xl">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold tracking-[0.18em] text-neutral-500 uppercase">
-              How it works
+              {m.home.howItWorksKicker}
             </p>
             <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight sm:text-4xl">
-              A city. Your routes. Your perspective.
+              {m.home.howItWorksTitle}
             </h2>
             <p className="mt-2 text-sm text-neutral-600">
-              Discover any real place on Earth in eight cartographic themes, split it into six architectural plates, and export high-resolution artwork.
+              {m.home.howItWorksSubtitle}
             </p>
           </div>
 
@@ -729,24 +738,24 @@ export function HomeExperience() {
             <article className="flex flex-col gap-4 rounded-2xl border border-black/8 bg-white p-6 shadow-xs">
               <div className="flex items-center gap-2 text-xs font-semibold text-neutral-500">
                 <MapPin className="h-4 w-4 text-neutral-900" />
-                <span>01 · Choose</span>
+                <span>{m.home.step1Kicker}</span>
               </div>
               <div>
                 <h3 className="font-serif text-lg font-bold">
-                  Start with a real city.
+                  {m.home.step1Title}
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
-                  Find any city, district, or island worldwide, or start from 65 hand-framed starting perspectives.
+                  {m.home.step1Desc}
                 </p>
               </div>
               <ul className="mt-auto space-y-2 border-t border-black/6 pt-4 text-xs text-neutral-700">
                 <li className="flex items-center gap-2">
                   <Search className="h-3.5 w-3.5 text-neutral-500" />
-                  <span>Worldwide OSM geocoder search</span>
+                  <span>{m.home.step1Bullet1}</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Earth className="h-3.5 w-3.5 text-neutral-500" />
-                  <span>Live local solar clock &amp; atmosphere</span>
+                  <span>{m.home.step1Bullet2}</span>
                 </li>
               </ul>
             </article>
@@ -754,24 +763,24 @@ export function HomeExperience() {
             <article className="flex flex-col gap-4 rounded-2xl border border-black/8 bg-white p-6 shadow-xs">
               <div className="flex items-center gap-2 text-xs font-semibold text-neutral-500">
                 <Palette className="h-4 w-4 text-neutral-900" />
-                <span>02 · Style &amp; Deconstruct</span>
+                <span>{m.home.step2Kicker}</span>
               </div>
               <div>
                 <h3 className="font-serif text-lg font-bold">
-                  Find your city&apos;s anatomy.
+                  {m.home.step2Title}
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
-                  Compare eight signature themes, overlay GPX tracks, and peel any city into six floating urban plates.
+                  {m.home.step2Desc}
                 </p>
               </div>
               <ul className="mt-auto space-y-2 border-t border-black/6 pt-4 text-xs text-neutral-700">
                 <li className="flex items-center gap-2">
                   <SlidersHorizontal className="h-3.5 w-3.5 text-neutral-500" />
-                  <span>2D, 3D Buildings, 3D Stack, Cascade &amp; Unfold 6</span>
+                  <span>{m.home.step2Bullet1}</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Layers className="h-3.5 w-3.5 text-neutral-500" />
-                  <span>Isolate terrain, water, green, zones, buildings &amp; streets</span>
+                  <span>{m.home.step2Bullet2}</span>
                 </li>
               </ul>
             </article>
@@ -779,24 +788,24 @@ export function HomeExperience() {
             <article className="flex flex-col gap-4 rounded-2xl border border-black/8 bg-white p-6 shadow-xs">
               <div className="flex items-center gap-2 text-xs font-semibold text-neutral-500">
                 <Send className="h-4 w-4 text-neutral-900" />
-                <span>03 · Share, save &amp; export</span>
+                <span>{m.home.step3Kicker}</span>
               </div>
               <div>
                 <h3 className="font-serif text-lg font-bold">
-                  Keep a view you love.
+                  {m.home.step3Title}
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
-                  Frame print posters up to 8000px, export 6-layer transparent PNG ZIP packs, or copy a portable link.
+                  {m.home.step3Desc}
                 </p>
               </div>
               <ul className="mt-auto space-y-2 border-t border-black/6 pt-4 text-xs text-neutral-700">
                 <li className="flex items-center gap-2">
                   <Download className="h-3.5 w-3.5 text-neutral-500" />
-                  <span>Print sizes (A4–A2, 18×24&quot;, 24×36&quot;) &amp; 4K/8K PNG</span>
+                  <span>{m.home.step3Bullet1}</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Layers className="h-3.5 w-3.5 text-neutral-500" />
-                  <span>6 registered PNG layers in a .ZIP pack for Figma</span>
+                  <span>{m.home.step3Bullet2}</span>
                 </li>
               </ul>
             </article>
@@ -807,10 +816,10 @@ export function HomeExperience() {
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <p className="text-[11px] font-semibold tracking-[0.16em] text-neutral-500 uppercase">
-                  6-Layer Map Deconstruct
+                  {m.home.anatomyKicker}
                 </p>
                 <h3 className="mt-1 font-serif text-2xl font-bold">
-                  Every urban surface, cleanly separated.
+                  {m.home.anatomyTitle}
                 </h3>
               </div>
               <Link
@@ -818,40 +827,43 @@ export function HomeExperience() {
                 className="inline-flex w-fit items-center gap-2 rounded-full bg-neutral-950 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-neutral-800"
               >
                 <Layers className="h-3.5 w-3.5" />
-                <span>Try 6-Layer Deconstruct on Shanghai</span>
+                <span>{m.home.tryDeconstructShanghai}</span>
               </Link>
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {DECONSTRUCT_LAYERS.map((layer) => (
-                <div
-                  key={layer.id}
-                  className="flex items-start justify-between gap-3 rounded-2xl border border-black/8 bg-[#fafaf8] p-4"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 text-sm font-semibold">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: layer.dotColor }}
-                      />
-                      <span className="font-mono text-xs text-neutral-400">
-                        {layer.index}
-                      </span>
-                      <span>{layer.name}</span>
+              {DECONSTRUCT_LAYERS.map((layer) => {
+                const lm = m.layers6[layer.id];
+                return (
+                  <div
+                    key={layer.id}
+                    className="flex items-start justify-between gap-3 rounded-2xl border border-black/8 bg-[#fafaf8] p-4"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2 text-sm font-semibold">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: layer.dotColor }}
+                        />
+                        <span className="font-mono text-xs text-neutral-400">
+                          {layer.index}
+                        </span>
+                        <span>{lm.name}</span>
+                      </div>
+                      <p className="mt-1 text-xs text-neutral-600">
+                        {lm.description}
+                      </p>
                     </div>
-                    <p className="mt-1 text-xs text-neutral-600">
-                      {layer.description}
-                    </p>
+                    <span className="shrink-0 rounded-md border border-black/10 bg-white px-1.5 py-0.5 font-mono text-[10px] text-neutral-500">
+                      {layer.opaque ? m.home.baseBadge : 'PNG α'}
+                    </span>
                   </div>
-                  <span className="shrink-0 rounded-md border border-black/10 bg-white px-1.5 py-0.5 font-mono text-[10px] text-neutral-500">
-                    {layer.opaque ? 'BASE' : 'PNG α'}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="mt-5 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-              <span>Jump straight into 3D Stack:</span>
+              <span>{m.home.jumpInto3dStack}</span>
               {(['tokyo', 'shanghai', 'newyork', 'london', 'sanfrancisco', 'paris'] as const).map(
                 (slug) => {
                   const c = getCityBySlug(slug)!;
@@ -879,42 +891,42 @@ export function HomeExperience() {
           <div className="md:col-span-5">
             <BrandLockup inverted />
             <p className="mt-3 max-w-xs text-sm text-white/60">
-              Beautiful maps of every city. Explore in 2D and 3D, deconstruct six urban layers, and export print-ready posters directly in your browser.
+              {m.home.footerTagline}
             </p>
           </div>
           <div className="grid grid-cols-2 gap-8 text-xs sm:grid-cols-3 md:col-span-7">
             <div className="space-y-2.5">
-              <div className="font-semibold text-white">Explore</div>
+              <div className="font-semibold text-white">{m.home.footerExplore}</div>
               <Link href="/cities" className="block text-white/60 hover:text-white">
-                Selected maps
+                {m.home.footerSelectedMaps}
               </Link>
               <Link href="/#city-cloud" className="block text-white/60 hover:text-white">
-                City cloud
+                {m.home.footerCityCloud}
               </Link>
               <Link href="/random" className="block text-white/60 hover:text-white">
-                Surprise Me
+                {m.nav.surpriseMe}
               </Link>
             </div>
             <div className="space-y-2.5">
-              <div className="font-semibold text-white">Create</div>
+              <div className="font-semibold text-white">{m.home.footerCreate}</div>
               <Link href="/studio/shanghai" className="block text-white/60 hover:text-white">
-                Map Studio
+                {m.home.footerMapStudio}
               </Link>
               <Link
                 href="/studio/shanghai?deconstruct=1"
                 className="block text-white/60 hover:text-white"
               >
-                6-layer deconstruct
+                {m.home.footerDeconstruct}
               </Link>
               <Link
                 href="/tools/print-size-calculator"
                 className="block text-white/60 hover:text-white"
               >
-                Print size calculator
+                {m.nav.printCalculator}
               </Link>
             </div>
             <div className="space-y-2.5">
-              <div className="font-semibold text-white">Map Data</div>
+              <div className="font-semibold text-white">{m.home.footerMapData}</div>
               <span className="block text-white/55">
                 OpenStreetMap contributors
               </span>
@@ -924,7 +936,7 @@ export function HomeExperience() {
           </div>
         </div>
         <div className="mx-auto mt-12 flex max-w-6xl flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-6 text-[11px] text-white/45">
-          <span>EveryCityMap Studio · Open-Source Cartography Edition</span>
+          <span>{m.home.footerEdition}</span>
           <span>© OpenStreetMap contributors · ODbL 1.0</span>
         </div>
       </footer>

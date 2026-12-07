@@ -57,8 +57,10 @@ interface MapCanvasProps {
   timezone: string;
   route?: GpxRoute | null;
   routeProgress?: number; // 0..1 for animated GPX playback
+  pinnedLocation?: { lat: number; lng: number } | null;
   interactive?: boolean;
   onCameraChange?: (cam: CameraState) => void;
+  onMapClick?: (coords: { lat: number; lng: number }) => void;
   onMapReady?: () => void;
   className?: string;
 }
@@ -77,8 +79,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       timezone,
       route,
       routeProgress = 1,
+      pinnedLocation = null,
       interactive = true,
       onCameraChange,
+      onMapClick,
       onMapReady,
       className = '',
     },
@@ -86,10 +90,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const mapRef = useRef<maplibregl.Map | null>(null);
+    const pinMarkerRef = useRef<maplibregl.Marker | null>(null);
     const styleLoadedRef = useRef(false);
     const onCameraChangeRef = useRef(onCameraChange);
+    const onMapClickRef = useRef(onMapClick);
     const onMapReadyRef = useRef(onMapReady);
     onCameraChangeRef.current = onCameraChange;
+    onMapClickRef.current = onMapClick;
     onMapReadyRef.current = onMapReady;
 
     const theme = useMemo(() => getTheme(themeId), [themeId]);
@@ -200,16 +207,58 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       };
 
       map.on('moveend', emitCamera);
+      map.on('click', (e) => {
+        onMapClickRef.current?.({
+          lat: e.lngLat.lat,
+          lng: e.lngLat.lng,
+        });
+      });
 
       mapRef.current = map;
 
       return () => {
+        pinMarkerRef.current?.remove();
+        pinMarkerRef.current = null;
         styleLoadedRef.current = false;
         map.remove();
         mapRef.current = null;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // Render sleek location pin marker when user clicks any coordinate on the map
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+
+      if (!pinnedLocation) {
+        pinMarkerRef.current?.remove();
+        pinMarkerRef.current = null;
+        return;
+      }
+
+      if (!pinMarkerRef.current) {
+        const el = document.createElement('div');
+        el.setAttribute('data-testid', 'map-location-pin');
+        el.style.cssText =
+          'position:relative;width:30px;height:36px;display:flex;align-items:center;justify-content:center;pointer-events:none;';
+        el.innerHTML = `
+          <span style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:14px;height:14px;border-radius:9999px;background:rgba(15,23,42,0.22);filter:blur(2px);"></span>
+          <svg viewBox="0 0 28 34" width="28" height="34" style="position:relative;filter:drop-shadow(0 4px 8px rgba(15,23,42,0.34));">
+            <path d="M14 2C7.925 2 3 6.925 3 13c0 7.7 9.3 17.5 10.35 18.58a.92.92 0 0 0 1.3 0C15.7 30.5 25 20.7 25 13 25 6.925 20.075 2 14 2Z" fill="#111827" stroke="#ffffff" stroke-width="2.4"/>
+            <circle cx="14" cy="13" r="4.1" fill="#ffffff"/>
+          </svg>
+        `;
+        pinMarkerRef.current = new maplibregl.Marker({
+          element: el,
+          anchor: 'bottom',
+        })
+          .setLngLat([pinnedLocation.lng, pinnedLocation.lat])
+          .addTo(map);
+      } else {
+        pinMarkerRef.current.setLngLat([pinnedLocation.lng, pinnedLocation.lat]);
+      }
+    }, [pinnedLocation]);
 
     // Update style when theme, customColors, mode, layers, or isolatedLayer changes
     const firstRenderRef = useRef(true);

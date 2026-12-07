@@ -1,6 +1,7 @@
 'use client';
 
 import { getTheme } from '@/lib/themes';
+import { useI18n } from './I18nProvider';
 import type { ThemeId } from '@/lib/types';
 
 interface ThemeSwatchProps {
@@ -17,7 +18,9 @@ export function ThemeSwatch({
   active = false,
   onClick,
 }: ThemeSwatchProps) {
+  const { m } = useI18n();
   const theme = getTheme(themeId);
+  const themeMeta = m.themes[themeId];
   const p = theme.palette;
 
   if (size === 'sm') {
@@ -43,8 +46,8 @@ export function ThemeSwatch({
     <button
       type="button"
       onClick={onClick}
-      aria-label={theme.name}
-      title={`${theme.name} · ${theme.subtitle}`}
+      aria-label={themeMeta.name}
+      title={`${themeMeta.name} · ${themeMeta.subtitle}`}
       className={`group relative overflow-hidden ${dims} shrink-0 transition-all duration-150 ${
         active
           ? 'ring-2 ring-neutral-900 ring-offset-2 ring-offset-white/80 scale-[1.04] shadow-md'
