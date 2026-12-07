@@ -715,7 +715,7 @@ export function HomeExperience() {
       </section>
 
       {/* ================================================================
-          SECTION 4: HOW IT WORKS + 6-LAYER ANATOMY
+          SECTION 4: HOW IT WORKS + CITY SECTION STRATA
          ================================================================ */}
       <section
         id="how-it-works"
@@ -811,7 +811,7 @@ export function HomeExperience() {
             </article>
           </div>
 
-          {/* 6-Layer Anatomy Strip */}
+          {/* City section strata strip */}
           <div className="mt-14 rounded-3xl border border-black/8 bg-white p-6 shadow-xs sm:p-8">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
@@ -831,9 +831,9 @@ export function HomeExperience() {
               </Link>
             </div>
 
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {DECONSTRUCT_LAYERS.map((layer) => {
-                const lm = m.layers6[layer.id];
+                const lm = m.strata[layer.id];
                 return (
                   <div
                     key={layer.id}

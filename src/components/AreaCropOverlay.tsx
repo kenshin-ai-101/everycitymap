@@ -49,10 +49,10 @@ function computeDefaultBox(vw: number, vh: number): BoxState {
 }
 
 /**
- * Interactive map region box-selection overlay for 6-Layer Deconstruct.
+ * Interactive map region box-selection overlay for the city-section deconstruct.
  * Matches everycitymap.com's Area framing mode AND adds corner resize + Draw Box marquee
  * selection so users can either pan/zoom the live map into the bright 4:3 frame OR freely
- * box-select any exact sub-region on the map and render it into the 3D 6-layer stack.
+ * box-select any exact sub-region on the map and render it into the 3D city-section stack.
  */
 export function AreaCropOverlay({
   applying = false,

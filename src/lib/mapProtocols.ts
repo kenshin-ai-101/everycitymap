@@ -1,6 +1,28 @@
+/**
+ * [INPUT]: 依赖 maplibre-gl 的 addProtocol，依赖 ./tileFetch 的 DEM/VersaTiles 抓取，依赖 ./mvt 的编解码原语，依赖 ./thematic 的 fetchFoodTile/fetchContourTile
+ * [OUTPUT]: 对外提供 ensureMapProtocols（幂等注册 relief / vtdense / vtfood / contour 四个协议）、ReliefVariant
+ * [POS]: lib 的自定义瓦片协议注册中心，被 MapCanvas 与 exportEngine 在建图前调用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import * as maplibregl from 'maplibre-gl';
+import {
+  fetchDemGrid,
+  fetchVersaTileRaw,
+  lruSet,
+  RELIEF_SIZE,
+} from './tileFetch';
+import {
+  readVarint,
+  skipField,
+  unzigzag,
+  writeBytesField,
+  writeVarint,
+  zigzag,
+} from './mvt';
+import { fetchFoodTile } from './thematic/foodTiles';
+import { fetchContourTile } from './thematic/contours';
 
 /**
  * Custom MapLibre GL v6 protocols providing:
@@ -14,13 +36,7 @@ import * as maplibregl from 'maplibre-gl';
  *    so metropolitan overviews (like Beijing at z9.15) reveal 1,500–2,500+ real OSM zones!
  */
 
-const MAPTERHORN_TILE_URL = (z: number, x: number, y: number) =>
-  `https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`;
 
-const VERSATILES_TILE_URL = (z: number, x: number, y: number) =>
-  `https://tiles.versatiles.org/tiles/osm-vector/${z}/${x}/${y}`;
-
-const RELIEF_SIZE = 512;
 
 export type ReliefVariant =
   | 'light'
@@ -99,20 +115,8 @@ const RELIEF_PRESETS: Record<ReliefVariant, ReliefPreset> = {
 };
 
 // Bounded LRU caches so repeated theme switches / Deconstruct captures are instantaneous
-const demCache = new Map<string, Float32Array | null>();
-const demInFlight = new Map<string, Promise<Float32Array | null>>();
 const reliefPngCache = new Map<string, ArrayBuffer>();
-const vtRawCache = new Map<string, ArrayBuffer>();
-const vtRawInFlight = new Map<string, Promise<ArrayBuffer | null>>();
 
-function lruSet<K, V>(map: Map<K, V>, key: K, val: V, maxSize: number) {
-  if (map.has(key)) map.delete(key);
-  map.set(key, val);
-  if (map.size > maxSize) {
-    const oldest = map.keys().next().value;
-    if (oldest !== undefined) map.delete(oldest);
-  }
-}
 
 let cachedBlankPng: ArrayBuffer | null = null;
 
@@ -128,60 +132,6 @@ async function getBlankPng(): Promise<ArrayBuffer> {
   return cachedBlankPng.slice(0);
 }
 
-async function fetchDemGrid(z: number, x: number, y: number): Promise<Float32Array | null> {
-  const key = `${z}/${x}/${y}`;
-  if (demCache.has(key)) return demCache.get(key) ?? null;
-
-  const existing = demInFlight.get(key);
-  if (existing) return existing;
-
-  const promise = (async () => {
-    try {
-      const res = await fetch(MAPTERHORN_TILE_URL(z, x, y), {
-        mode: 'cors',
-        credentials: 'omit',
-      });
-      if (!res.ok) {
-        lruSet(demCache, key, null, 72);
-        return null;
-      }
-      const blob = await res.blob();
-      const bmp = await createImageBitmap(blob);
-
-      const canvas = document.createElement('canvas');
-      canvas.width = RELIEF_SIZE;
-      canvas.height = RELIEF_SIZE;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      if (!ctx) {
-        bmp.close();
-        return null;
-      }
-      ctx.drawImage(bmp, 0, 0, RELIEF_SIZE, RELIEF_SIZE);
-      bmp.close();
-
-      const imgData = ctx.getImageData(0, 0, RELIEF_SIZE, RELIEF_SIZE).data;
-      const grid = new Float32Array(RELIEF_SIZE * RELIEF_SIZE);
-      for (let i = 0, p = 0; i < grid.length; i++, p += 4) {
-        // Terrarium encoding: meters = R * 256 + G + B / 256 - 32768
-        grid[i] =
-          imgData[p] * 256 +
-          imgData[p + 1] +
-          imgData[p + 2] / 256 -
-          32768;
-      }
-
-      lruSet(demCache, key, grid, 72);
-      return grid;
-    } catch {
-      return null;
-    } finally {
-      demInFlight.delete(key);
-    }
-  })();
-
-  demInFlight.set(key, promise);
-  return promise;
-}
 
 // Multi-directional Swiss/Imhof sun vectors in East-North-Up (E, N, U)
 function sunVec(azimuthDeg: number, altitudeDeg: number): [number, number, number] {
@@ -351,42 +301,6 @@ const URBAN_ZONE_KINDS = new Set([
   'landfill',
 ]);
 
-async function fetchVersaTileRaw(
-  z: number,
-  x: number,
-  y: number,
-  signal?: AbortSignal
-): Promise<ArrayBuffer | null> {
-  const key = `${z}/${x}/${y}`;
-  const cached = vtRawCache.get(key);
-  if (cached) return cached;
-
-  const existing = vtRawInFlight.get(key);
-  if (existing) return existing;
-
-  const promise = (async () => {
-    try {
-      const res = await fetch(VERSATILES_TILE_URL(z, x, y), {
-        mode: 'cors',
-        credentials: 'omit',
-        signal,
-      });
-      if (!res.ok) return null;
-      const buf = await res.arrayBuffer();
-      if (buf.byteLength > 0) {
-        lruSet(vtRawCache, key, buf, 96);
-      }
-      return buf;
-    } catch {
-      return null;
-    } finally {
-      vtRawInFlight.delete(key);
-    }
-  })();
-
-  vtRawInFlight.set(key, promise);
-  return promise;
-}
 
 // Minimal zero-dependency MVT v2 protobuf reader/writer specialized for stitching
 // 2×2 z10 VersaTiles `land` urban-zone polygon tiles into one crisp z9 MVT tile.
@@ -394,55 +308,6 @@ async function fetchVersaTileRaw(
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
 
-function readVarint(buf: Uint8Array, pos: { i: number }): number {
-  let result = 0;
-  let shift = 0;
-  while (pos.i < buf.length) {
-    const b = buf[pos.i++];
-    result += (b & 0x7f) * Math.pow(2, shift);
-    if ((b & 0x80) === 0) return result;
-    shift += 7;
-  }
-  return result;
-}
-
-function skipField(buf: Uint8Array, pos: { i: number }, wireType: number) {
-  if (wireType === 0) {
-    readVarint(buf, pos);
-  } else if (wireType === 1) {
-    pos.i += 8;
-  } else if (wireType === 2) {
-    const len = readVarint(buf, pos);
-    pos.i += len;
-  } else if (wireType === 5) {
-    pos.i += 4;
-  } else {
-    pos.i = buf.length;
-  }
-}
-
-function unzigzag(n: number): number {
-  return (n >>> 1) ^ -(n & 1);
-}
-
-function zigzag(n: number): number {
-  return ((n << 1) ^ (n >> 31)) >>> 0;
-}
-
-function writeVarint(out: number[], v: number) {
-  let n = v >>> 0;
-  while (n >= 0x80) {
-    out.push((n & 0x7f) | 0x80);
-    n >>>= 7;
-  }
-  out.push(n);
-}
-
-function writeBytesField(out: number[], fieldNum: number, payload: Uint8Array | number[]) {
-  writeVarint(out, (fieldNum << 3) | 2);
-  writeVarint(out, payload.length);
-  for (let i = 0; i < payload.length; i++) out.push(payload[i]);
-}
 
 interface ExtractedZoneFeature {
   kind: string;
@@ -724,6 +589,27 @@ export function ensureMapProtocols(): void {
     const x = Number(match[2]);
     const y = Number(match[3]);
     const data = await fetchDenseZonesTile(z, x, y, abortController.signal);
+    return { data };
+  });
+
+  // 专题层：饮食版图（VersaTiles pois → 已归类的 food 图层）
+  maplibregl.addProtocol('vtfood', async (params, abortController) => {
+    const match = params.url.match(/^vtfood:\/\/(\d+)\/(\d+)\/(\d+)/);
+    if (!match) return { data: new ArrayBuffer(0) };
+    const data = await fetchFoodTile(
+      Number(match[1]),
+      Number(match[2]),
+      Number(match[3]),
+      abortController.signal
+    );
+    return { data };
+  });
+
+  // 专题层：等高线（Mapterhorn DEM → marching squares → contour 图层）
+  maplibregl.addProtocol('contour', async (params) => {
+    const match = params.url.match(/^contour:\/\/(\d+)\/(\d+)\/(\d+)/);
+    if (!match) return { data: new ArrayBuffer(0) };
+    const data = await fetchContourTile(Number(match[1]), Number(match[2]), Number(match[3]));
     return { data };
   });
 }

@@ -11,6 +11,8 @@ import type {
   ThemeId,
 } from '@/lib/types';
 import type { GiftMarkId, HolidayFrameId } from '@/lib/holidayFrames';
+import type { CuisineGroupId } from '@/lib/thematic/types';
+import type { LabeledCuisine } from '@/lib/thematic/food';
 
 type HolidayThemeId = Exclude<HolidayFrameId, 'none'>;
 
@@ -130,7 +132,7 @@ export interface Messages {
     continue: string;
     turnOff: string;
     selected: string;
-    layers6: string;
+    cityLayers: string;
     searchWorldwide: string;
     openInStudio: string;
     pickingCity: string;
@@ -302,6 +304,7 @@ export interface Messages {
     downloadedUnfoldedToast: string;
     zipBannerMsg: string;
     backToDownloads: string;
+    sparseHint: string;
   };
   export: {
     dragZoomHint: string;
@@ -335,7 +338,7 @@ export interface Messages {
     posterStyleGallery: string;
     posterStyleSwiss: string;
     posterStyleClean: string;
-    switchTo6LayerExport: string;
+    switchToLayeredExport: string;
     holidayBannerText: string;
     free100Badge: string;
     tier1Title: string;
@@ -444,7 +447,7 @@ export interface Messages {
     createCustomMap: string;
     defaultDescription: string;
     customizeInStudio: string;
-    deconstruct6Layers: string;
+    deconstructLayers: string;
     themesKicker: string;
     openIn8Styles: string;
     recommendedStart: string;
@@ -490,6 +493,45 @@ export interface Messages {
     ctaTitle: string;
     ctaSubtitle: string;
   };
+  thematic: {
+    title: string;
+    tooltip: string;
+    subtitle: string;
+    none: string;
+    foodName: string;
+    foodDesc: string;
+    compassName: string;
+    compassDesc: string;
+    terrainName: string;
+    terrainDesc: string;
+    foodZoomHint: string;
+    foodLoading: string;
+    foodZoomButton: string;
+    foodAutoZoomToast: string;
+    foodVenues: string;
+    foodSignature: string;
+    foodSource: string;
+    compassOrder: string;
+    compassDominant: string;
+    compassStats: string;
+    compassGrid: string;
+    compassMixed: string;
+    compassOrganic: string;
+    compassEmpty: string;
+    compassMajorOnly: string;
+    compassDownload: string;
+    compassDownloaded: string;
+    terrainTint: string;
+    terrainContours: string;
+    terrainInterval: string;
+    terrainSeaLevel: string;
+    terrainSeaLevelValue: string;
+    terrainDsmNote: string;
+    terrainSource: string;
+    terrainFloodNote: string;
+  };
+  cuisineGroups: Record<CuisineGroupId, string>;
+  cuisines: Record<LabeledCuisine, string>;
   themes: Record<ThemeId, { name: string; shortName: string; subtitle: string }>;
   themeCategories: Record<ThemeCategory, string>;
   colorSlots: {
@@ -497,7 +539,7 @@ export interface Messages {
     water: string;
     accent: string;
   };
-  layers6: Record<
+  strata: Record<
     DeconstructLayerId,
     { name: string; shortName: string; description: string }
   >;

@@ -226,7 +226,7 @@ export default function CitiesExplorePage() {
                         href={`/studio/${v.citySlug}?theme=${v.theme}&deconstruct=1`}
                         className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-950"
                       >
-                        <Layers className="h-3.5 w-3.5" /> {m.common.layers6}
+                        <Layers className="h-3.5 w-3.5" /> {m.common.cityLayers}
                       </Link>
                     </div>
                   </div>

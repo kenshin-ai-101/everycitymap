@@ -19,7 +19,7 @@ export interface FormatCompareModalProps {
 
 /**
  * Clean local export comparison modal opened via "Compare all plans ↗" in Step 2 Download,
- * detailing 1080p, Native 300 DPI Print HD, 8K Ultra HD, and 6 Transparent PNG Layers (.ZIP) —
+ * detailing 1080p, Native 300 DPI Print HD, 8K Ultra HD, and the transparent PNG layer pack (.ZIP) —
  * all 100% free and rendered locally with zero paywalls.
  */
 export function FormatCompareModal({

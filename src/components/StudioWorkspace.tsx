@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 MapCanvas/DeconstructView/ExportStudioOverlay/ShareModal/AreaCropOverlay/CitySearchModal 子组件，依赖 @/lib 的 themes/atmosphere/artworkz/gpx/exportEngine/reverseGeocode，依赖 ./I18nProvider 的 useI18n
+ * [INPUT]: 依赖 MapCanvas/DeconstructView/ExportStudioOverlay/ShareModal/AreaCropOverlay/CitySearchModal/ThematicPanel/ThematicInsightCard 子组件，依赖 @/lib/thematic 的统计与罗盘海报，依赖 @/lib 的 themes/atmosphere/artworkz/gpx/exportEngine/reverseGeocode，依赖 ./I18nProvider 的 useI18n
  * [OUTPUT]: 对外提供 StudioWorkspace 组件
- * [POS]: components 的 Studio 编排中枢：持有城市/相机/主题/图层/氛围全部状态，被 app/studio 路由渲染；地图点击与平移经 reverseGeocode 自动同步城市信息
+ * [POS]: components 的 Studio 编排中枢：持有城市/相机/主题/图层/氛围全部状态，被 app/studio 路由渲染；地图点击与平移经 reverseGeocode 自动同步城市信息；持有专题层状态（左侧望远镜面板与底部工具条 tab 共享，与图层隔离互斥）并在地图 idle 时计算饮食/罗盘统计；打开导出时把地图移到定位钉，保证取景框中心即海报中心
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -37,6 +37,7 @@ import {
   Sun,
   Sunrise,
   Sunset,
+  Telescope,
   Trash2,
   TreePine,
   Trees,
@@ -53,6 +54,28 @@ import { DeconstructView } from './DeconstructView';
 import { AreaCropOverlay, type ScreenSelectionRect } from './AreaCropOverlay';
 import { useI18n } from './I18nProvider';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { THEMATIC_ICONS, ThematicPanel } from './ThematicPanel';
+import { ThematicInsightCard } from './ThematicInsightCard';
+import {
+  DEFAULT_THEMATIC_STATE,
+  THEMATIC_IDS,
+  type FoodStats,
+  type OrientationStats,
+  type ThematicId,
+  type ThematicState,
+} from '@/lib/thematic';
+import {
+  FOOD_AUTO_ZOOM,
+  FOOD_MIN_ZOOM,
+  FOOD_SOURCE_ID,
+  FOOD_SOURCE_LAYER,
+  summarizeFood,
+} from '@/lib/thematic/food';
+import {
+  COMPASS_ROAD_CLASSES,
+  computeOrientation,
+  renderCompassPosterBlob,
+} from '@/lib/thematic/compass';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
 import { getCityBySlug } from '@/lib/cities';
 import {
@@ -76,7 +99,11 @@ import {
   persistSavedMaps,
 } from '@/lib/artworkz';
 import { parseGpxXml, SAMPLE_ROUTES } from '@/lib/gpx';
-import { captureSixDeconstructPlates, formatCoordinates } from '@/lib/exportEngine';
+import {
+  captureDeconstructPlates,
+  formatCoordinates,
+  triggerBlobDownload,
+} from '@/lib/exportEngine';
 import {
   haversineKm,
   reverseGeocodeCoords,
@@ -106,7 +133,8 @@ type LeftPanelId =
   | 'layers'
   | 'atmosphere'
   | 'saved'
-  | 'routes';
+  | 'routes'
+  | 'stories';
 
 interface StudioWorkspaceProps {
   initialSlug: string;
@@ -185,6 +213,13 @@ export function StudioWorkspace({
   });
 
   const [isolatedLayer, setIsolatedLayer] = useState<LayerGroupId>('all');
+
+  // 专题层（城市故事）：选择状态 + 在地图 idle 时刷新的统计
+  const [thematic, setThematic] = useState<ThematicState>(DEFAULT_THEMATIC_STATE);
+  const [foodStats, setFoodStats] = useState<FoodStats | null>(null);
+  const [orientation, setOrientation] = useState<OrientationStats | null>(null);
+  const [mapZoom, setMapZoom] = useState(14);
+  const [downloadingCompass, setDownloadingCompass] = useState(false);
   // Default to crisp editorial daylight (13:00) so maps never open under a dim night tint;
   // users can enable live astronomical time anytime from the Atmosphere panel.
   const [atmosphere, setAtmosphere] = useState<AtmosphereState>({
@@ -230,7 +265,7 @@ export function StudioWorkspace({
   const [routePlaying, setRoutePlaying] = useState(false);
   const [routeProgress, setRouteProgress] = useState(1);
 
-  // Deconstruct 6-Layer + Interactive Area Box Selection state
+  // City-section deconstruct + interactive area box-selection state
   const [splitting, setSplitting] = useState(false);
   const [splitProgressText, setSplitProgressText] = useState('');
   const [areaPickerOpen, setAreaPickerOpen] = useState(false);
@@ -306,7 +341,7 @@ export function StudioWorkspace({
       try {
         const cam = mapRef.current?.getCamera() ?? camera;
         const vp = mapRef.current?.getViewportSize() ?? { width: 1440, height: 900 };
-        const plates = await captureSixDeconstructPlates({
+        const plates = await captureDeconstructPlates({
           camera: cam,
           themeId: targetTheme,
           customColors: targetColors,
@@ -318,7 +353,7 @@ export function StudioWorkspace({
             const meta = DECONSTRUCT_LAYERS[idx - 1];
             setSplitProgressText(
               meta
-                ? fmt(m.studio.splittingLayer, { index: meta.index, name: m.layers6[meta.id].name })
+                ? fmt(m.studio.splittingLayer, { index: meta.index, name: m.strata[meta.id].name })
                 : m.studio.streamingGeometry
             );
           },
@@ -366,7 +401,7 @@ export function StudioWorkspace({
     savedPitchBeforeAreaRef.current = curCam.pitch;
     setIsolatedLayer('all');
     setAreaPickerOpen(true);
-    // Flatten pitch to top-down 0° during region box-selection so the box matches 6-layer projection 1:1
+    // Flatten pitch to top-down 0° during region box-selection so the box matches the section projection 1:1
     if (curCam.pitch > 1) {
       mapRef.current?.flyTo({ pitch: 0 }, 360);
     }
@@ -402,6 +437,100 @@ export function StudioWorkspace({
       setTimeout(() => void handleStartDeconstruct(), 600);
     }
   }, [initialQuery?.deconstruct, handleStartDeconstruct]);
+
+  /* ----------------------------------------------------------------------
+   * 专题统计：只读取已加载瓦片，在地图静止时计算；罗盘不改样式，
+   * 不会触发 idle，所以切换到罗盘时立即计算一次
+   * -------------------------------------------------------------------- */
+  const refreshThematicStats = useCallback((id: ThematicId) => {
+    const map = mapRef.current;
+    if (!map) return;
+    setMapZoom(map.getZoom());
+    const bounds = map.getVisibleBounds();
+    if (!bounds) return;
+    if (id === 'food') {
+      const seen = new Set<string>();
+      const points: Array<{ cuisine?: string; group?: string; tagged?: number }> = [];
+      for (const f of map.querySourceFeatures(FOOD_SOURCE_ID, FOOD_SOURCE_LAYER)) {
+        if (f.geometry.type !== 'Point') continue;
+        const [x, y] = f.geometry.coordinates;
+        if (x < bounds.west || x > bounds.east || y < bounds.south || y > bounds.north) continue;
+        const key = `${x.toFixed(6)},${y.toFixed(6)},${f.properties?.cuisine ?? ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        points.push(f.properties as { cuisine?: string; group?: string; tagged?: number });
+      }
+      setFoodStats(summarizeFood(points));
+    } else if (id === 'compass') {
+      const roads = map.querySourceFeatures('openmaptiles', 'transportation', [
+        'in',
+        ['get', 'class'],
+        ['literal', [...COMPASS_ROAD_CLASSES]],
+      ]);
+      setOrientation(computeOrientation(roads, bounds));
+    }
+  }, []);
+
+  // 打开导出时若有定位钉，把实时地图移到钉位：取景框中心 = 预览中心 = 成品中心
+  useEffect(() => {
+    if (!exportOpen || !pinnedLocation) return;
+    mapRef.current?.flyTo({ lat: pinnedLocation.lat, lng: pinnedLocation.lng }, 500);
+  }, [exportOpen, pinnedLocation]);
+
+  const handleMapIdle = useCallback(() => {
+    if (thematic.id === 'food' || thematic.id === 'compass') {
+      refreshThematicStats(thematic.id);
+    } else if (thematic.id === 'terrain') {
+      setMapZoom(mapRef.current?.getZoom() ?? 14);
+    }
+  }, [thematic.id, refreshThematicStats]);
+
+  /** 饮食数据只在街区尺度存在：视角过远时平滑放大，用户无需理解“缩放级别” */
+  const zoomToFoodView = useCallback(
+    (withToast: boolean) => {
+      const map = mapRef.current;
+      if (!map || map.getZoom() >= FOOD_MIN_ZOOM) return;
+      map.flyTo({ zoom: FOOD_AUTO_ZOOM }, 1100);
+      if (withToast) showToast(m.thematic.foodAutoZoomToast);
+    },
+    [showToast, m]
+  );
+
+  const handleThematicChange = useCallback(
+    (next: ThematicState) => {
+      if (next.id !== thematic.id) {
+        setFoodStats(null);
+        setOrientation(null);
+      }
+      setThematic(next);
+      if (next.id !== 'none') setIsolatedLayer('all');
+      if (next.id === 'compass') refreshThematicStats('compass');
+      if (next.id === 'food' && thematic.id !== 'food') zoomToFoodView(true);
+    },
+    [thematic.id, refreshThematicStats, zoomToFoodView]
+  );
+
+  const handleDownloadCompass = async () => {
+    if (!orientation) return;
+    setDownloadingCompass(true);
+    try {
+      const [cBase, , cAccent] = getEffectiveThemeColors(themeId, themeColorOverrides[themeId]);
+      const blob = await renderCompassPosterBlob({
+        stats: orientation,
+        cityName,
+        coordinates: formatCoordinates(camera.lat, camera.lng),
+        background: cBase,
+        ink: theme.palette.labelPlace,
+        accent: cAccent,
+      });
+      if (blob) {
+        triggerBlobDownload(blob, `everycitymap-${citySlug}-street-compass.png`);
+        showToast(m.thematic.compassDownloaded);
+      }
+    } finally {
+      setDownloadingCompass(false);
+    }
+  };
 
   // Keep live city clock ticking every 30s when atmosphere.live === true
   useEffect(() => {
@@ -485,6 +614,8 @@ export function StudioWorkspace({
   const handleCameraChange = useCallback(
     (nextCam: CameraState) => {
       setCamera(nextCam);
+      // moveend 即同步缩放：专题卡片（如饮食版图的“放大到街区视角”）无需等瓦片加载完的 idle
+      setMapZoom(nextCam.zoom);
       if (areaPickerOpen) return;
 
       const distKm = haversineKm(
@@ -862,6 +993,7 @@ export function StudioWorkspace({
         mode={mode}
         layers={layers}
         isolatedLayer={isolatedLayer}
+        thematic={thematic}
         atmosphere={atmosphere}
         timezone={timezone}
         route={activeRoute}
@@ -870,6 +1002,7 @@ export function StudioWorkspace({
         onCameraChange={handleCameraChange}
         onMapClick={(coords) => void handleMapClick(coords)}
         onMapReady={handleMapReady}
+        onMapIdle={handleMapIdle}
       />
 
       {/* Live Coordinate-Synced City Indicator Pill (top-center, hidden during Export/Area framing) */}
@@ -992,6 +1125,22 @@ export function StudioWorkspace({
         </div>
       )}
 
+      {/* 专题图例与统计（城市故事） */}
+      {!exportOpen && !areaPickerOpen && !deconstructPlates && (
+        <ThematicInsightCard
+          thematic={thematic}
+          food={foodStats}
+          orientation={orientation}
+          zoom={mapZoom}
+          panelClass={panelClass}
+          accent={getEffectiveThemeColors(themeId, themeColorOverrides[themeId])[2]}
+          isDark={theme.isDarkUi}
+          onDownloadCompass={() => void handleDownloadCompass()}
+          downloadingCompass={downloadingCompass}
+          onZoomToFood={() => zoomToFoodView(false)}
+        />
+      )}
+
       {/* Toast feedback pill */}
       {toast && (
         <div className="pointer-events-none fixed left-1/2 top-14 z-50 -translate-x-1/2 rounded-full bg-neutral-950/90 px-4 py-2 text-xs font-medium text-white shadow-xl backdrop-blur-md">
@@ -1081,6 +1230,17 @@ export function StudioWorkspace({
           className={dockBtn(activePanel === 'atmosphere')}
         >
           <Sun className="h-[18px] w-[18px]" strokeWidth={1.8} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePanel((p) => (p === 'stories' ? null : 'stories'))}
+          title={m.thematic.tooltip}
+          aria-label={m.thematic.title}
+          data-testid="thematic-dock-button"
+          className={dockBtn(activePanel === 'stories' || thematic.id !== 'none')}
+        >
+          <Telescope className="h-[18px] w-[18px]" strokeWidth={1.8} />
         </button>
 
         <div className="my-1 h-px w-6 bg-current opacity-12" />
@@ -1701,6 +1861,16 @@ export function StudioWorkspace({
           )}
 
           {/* ROUTES / GPX PANEL */}
+          {activePanel === 'stories' && (
+            <ThematicPanel
+              value={thematic}
+              onChange={handleThematicChange}
+              onClose={() => setActivePanel(null)}
+              isDark={theme.isDarkUi}
+              zoom={mapZoom}
+            />
+          )}
+
           {activePanel === 'routes' && (
             <div className="space-y-3.5">
               <div className="flex items-center justify-between">
@@ -1946,15 +2116,20 @@ export function StudioWorkspace({
 
       {/* BOTTOM-CENTER FLOATING LAYER ISOLATION & DECONSTRUCT BAR */}
       {!exportOpen && !areaPickerOpen && (
-        <div className="pointer-events-none fixed bottom-5 left-1/2 z-20 max-w-[calc(100vw-1.5rem)] -translate-x-1/2">
+        // 外层横跨视口再居中：left-1/2 + translate 的收缩宽度只到视口右缘（≈半屏），会把右侧按钮挤进滚动区；
+        // bottom-10 让出地图版权署名（OSM 许可要求署名可见）
+        <div className="pointer-events-none fixed inset-x-0 bottom-10 z-20 flex justify-center px-3">
           <div
-            className={`pointer-events-auto flex items-center gap-0.5 overflow-x-auto rounded-full p-1.5 text-xs ${dockClass}`}
+            className={`pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full p-1.5 text-xs ${dockClass}`}
           >
             <button
               type="button"
-              onClick={() => setIsolatedLayer('all')}
+              onClick={() => {
+                setIsolatedLayer('all');
+                if (thematic.id !== 'none') handleThematicChange({ ...thematic, id: 'none' });
+              }}
               className={`shrink-0 rounded-full px-3 py-1.5 font-medium transition ${
-                isolatedLayer === 'all'
+                isolatedLayer === 'all' && thematic.id === 'none'
                   ? theme.isDarkUi
                     ? 'bg-white/20 text-white'
                     : 'bg-black/10 text-neutral-950'
@@ -1970,10 +2145,17 @@ export function StudioWorkspace({
                 <button
                   key={layer.id}
                   type="button"
-                  onClick={() =>
-                    setIsolatedLayer((cur) => (cur === layer.id ? 'all' : layer.id))
-                  }
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 font-medium transition ${
+                  onClick={() => {
+                    if (thematic.id !== 'none') handleThematicChange({ ...thematic, id: 'none' });
+                    setIsolatedLayer((cur) => (cur === layer.id ? 'all' : layer.id));
+                  }}
+                  title={`${layer.index} · ${m.strata[layer.id].name}`}
+                  aria-label={m.strata[layer.id].name}
+                  aria-pressed={active}
+                  data-layer-tab={layer.id}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-1.5 font-medium transition ${
+                    active ? 'px-2.5' : 'px-2 2xl:px-2.5'
+                  } ${
                     active
                       ? theme.isDarkUi
                         ? 'bg-white/20 text-white'
@@ -1985,7 +2167,42 @@ export function StudioWorkspace({
                     className="h-2 w-2 rounded-full"
                     style={{ backgroundColor: layer.dotColor }}
                   />
-                  <span>{m.layers6[layer.id].shortName}</span>
+                  {/* 剖面分层：宽屏显示名称；较窄屏只留色点（选中层展开名称），色点即该层图例色 */}
+                  <span className={active ? 'inline' : 'hidden 2xl:inline'}>
+                    {m.strata[layer.id].shortName}
+                  </span>
+                </button>
+              );
+            })}
+
+            {/* 专题 tabs（与左侧望远镜面板共享同一状态） */}
+            <span className="mx-1 h-4 w-px shrink-0 bg-current opacity-15" aria-hidden="true" />
+            {THEMATIC_IDS.map((id) => {
+              const Icon = THEMATIC_ICONS[id];
+              const active = thematic.id === id;
+              const label =
+                id === 'food'
+                  ? m.thematic.foodName
+                  : id === 'compass'
+                    ? m.thematic.compassName
+                    : m.thematic.terrainName;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  data-thematic-tab={id}
+                  onClick={() => handleThematicChange({ ...thematic, id: active ? 'none' : id })}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 font-medium transition ${
+                    active
+                      ? theme.isDarkUi
+                        ? 'bg-white/20 text-white'
+                        : 'bg-black/10 text-neutral-950'
+                      : 'opacity-75 hover:bg-current/6 hover:opacity-100'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  <span>{label}</span>
                 </button>
               );
             })}
@@ -2054,13 +2271,10 @@ export function StudioWorkspace({
           citySlug={citySlug}
           cityName={cityName}
           country={country}
-          camera={
-            pinnedLocation
-              ? { ...camera, lat: pinnedLocation.lat, lng: pinnedLocation.lng }
-              : camera
-          }
+          camera={camera}
           themeId={themeId}
           customColors={themeColorOverrides[themeId]}
+          thematic={thematic}
           mode={mode}
           layers={layers}
           atmosphere={atmosphere}
@@ -2080,7 +2294,7 @@ export function StudioWorkspace({
         />
       )}
 
-      {/* INTERACTIVE 6-LAYER 3D DECONSTRUCT STUDIO (hidden while picking custom Area on live map) */}
+      {/* INTERACTIVE 3D CITY SECTION STUDIO (hidden while picking custom Area on live map) */}
       {deconstructPlates && !areaPickerOpen && (
         <DeconstructView
           citySlug={citySlug}

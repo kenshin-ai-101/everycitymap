@@ -26,7 +26,7 @@ interface ShareModalProps {
   onClose: () => void;
   /** Sync canvas getter (flat map or WebGL canvas) */
   getCanvas?: () => HTMLCanvasElement | null;
-  /** Optional async/high-res artwork snapshot provider (e.g. 3D 6-Layer Stack or Unfold 6) */
+  /** Optional async/high-res artwork snapshot provider (e.g. 3D city-section stack or Unfold grid) */
   getArtworkSource?: () =>
     | Promise<HTMLCanvasElement | HTMLImageElement | null>
     | HTMLCanvasElement

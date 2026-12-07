@@ -121,7 +121,7 @@ function SvgRibbonBell({ className }: { className?: string }) {
 
 /**
  * Transparent-center Holiday Card Frame overlay mounted directly inside the Step 1 Download
- * framing cutout box so users can drag/rotate/zoom the live 3D 6-layer stack underneath while
+ * framing cutout box so users can drag/rotate/zoom the live 3D city-section stack underneath while
  * previewing Pure Gold / Pine Snow / Berry Bell / Ice Gold card borders in real time.
  */
 export function HolidayCardOverlay({

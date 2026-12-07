@@ -4,6 +4,7 @@
  */
 
 import { drawQrCodeOnCanvas } from './qrcode';
+import { DECONSTRUCT_LAYER_COUNT } from './themes';
 
 export type HolidayFrameId = 'none' | 'pure-gold' | 'pine-snow' | 'berry-bell' | 'ice-gold';
 export type ShareCardStyleId = 'classic' | 'pure-gold' | 'pine-snow' | 'berry-bell' | 'ice-gold';
@@ -907,7 +908,7 @@ export function renderEditorialShareCardCanvas(
   ctx.fillStyle = mutedColor;
   ctx.font = '500 16px "Open Sans", sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('EveryCityMap · 6-Layer Urban Anatomy', innerX, h - 22);
+  ctx.fillText(`EveryCityMap · ${DECONSTRUCT_LAYER_COUNT}-Layer City Section`, innerX, h - 22);
   ctx.textAlign = 'right';
   ctx.fillText('© OpenStreetMap contributors · Free Local Export', w - innerX, h - 22);
   ctx.restore();

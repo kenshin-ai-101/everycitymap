@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 @/lib/exportEngine 的 renderHighResPoster(Blob)，依赖 @/lib/exportPresets、@/lib/holidayFrames，依赖 ./I18nProvider 的 useI18n 与 @/lib/i18n 的 renderProgressText
- * [OUTPUT]: 对外提供 ExportStudioOverlay 组件
+ * [OUTPUT]: 对外提供 ExportStudioOverlay 组件（接收 thematic 并透传给导出引擎；饮食专题时注入本地化图例文案；离开 Step 1 时实测取景框 CSS 宽度并传给引擎作为尺度基准）
  * [POS]: components 的平面地图导出流程（Step1 框选构图 → Step2 三档下载），由 StudioWorkspace 打开；导出 UI 与 DeconstructView 内的导出流程同构
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -50,6 +50,9 @@ import { HolidayCardOverlay } from './HolidayCardOverlay';
 import { ShareModal } from './ShareModal';
 import { FormatCompareModal } from './FormatCompareModal';
 import { useI18n } from './I18nProvider';
+import type { ThematicState } from '@/lib/thematic';
+import { isLabeledCuisine, prettifyCuisine } from '@/lib/thematic/food';
+import type { FoodLegendLabels } from '@/lib/thematic/foodLegend';
 import { renderProgressText } from '@/lib/i18n';
 import type {
   AtmosphereState,
@@ -69,6 +72,7 @@ interface ExportStudioOverlayProps {
   camera: CameraState;
   themeId: ThemeId;
   customColors?: ThemeColorTriplet;
+  thematic?: ThematicState;
   mode: '2d' | '3d';
   layers: MapLayerVisibility;
   atmosphere: AtmosphereState;
@@ -92,6 +96,7 @@ export function ExportStudioOverlay({
   camera,
   themeId,
   customColors,
+  thematic,
   mode,
   layers,
   atmosphere,
@@ -106,6 +111,22 @@ export function ExportStudioOverlay({
 }: ExportStudioOverlayProps) {
   const theme = useMemo(() => getTheme(themeId), [themeId]);
   const { m, fmt } = useI18n();
+
+  // 饮食版图海报图例：文案随界面语言，统计由导出引擎从海报自身的离屏地图计算
+  const foodLegend = useMemo<FoodLegendLabels | undefined>(
+    () =>
+      thematic?.id === 'food'
+        ? {
+            title: m.thematic.foodName,
+            summary: (venues, tagged) => fmt(m.thematic.foodVenues, { venues, tagged }),
+            group: (id) => m.cuisineGroups[id],
+            cuisine: (c) => (isLabeledCuisine(c) ? m.cuisines[c] : prettifyCuisine(c)),
+            signature: m.thematic.foodSignature,
+            source: '© OpenStreetMap contributors · VersaTiles',
+          }
+        : undefined,
+    [thematic?.id, m, fmt]
+  );
   const startsInHoliday = initialHolidayFrame !== 'none';
 
   const [step, setStep] = useState<1 | 2>(1);
@@ -146,6 +167,9 @@ export function ExportStudioOverlay({
   const [progress, setProgress] = useState(0);
   const [statusText, setStatusText] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  // Step 1 取景框的实测 CSS 宽度：预览与各档成品共享的尺度基准（见 exportEngine“统一画面尺度”）
+  const frameBoxRef = useRef<HTMLDivElement | null>(null);
+  const [frameCssWidth, setFrameCssWidth] = useState<number | undefined>(undefined);
 
   // Post-download auto-Share & confirmation toast
   const [shareModalOpen, setShareModalOpen] = useState(false);
@@ -260,6 +284,7 @@ export function ExportStudioOverlay({
           camera,
           themeId,
           customColors,
+          thematic,
           mode,
           layers,
           atmosphere,
@@ -274,6 +299,8 @@ export function ExportStudioOverlay({
           holidayFrame,
           holidayGreeting,
           includeSignature: includeSig,
+          foodLegend,
+          frameCssWidth,
           onProgress: (p) => {
             setProgress(p);
             setStatusText(renderProgressText(m, p));
@@ -292,6 +319,7 @@ export function ExportStudioOverlay({
       camera,
       themeId,
       customColors,
+      thematic,
       mode,
       layers,
       atmosphere,
@@ -305,6 +333,8 @@ export function ExportStudioOverlay({
       holidayFrame,
       holidayGreeting,
       m,
+      foodLegend,
+      frameCssWidth,
     ]
   );
 
@@ -323,6 +353,8 @@ export function ExportStudioOverlay({
     setSizeDropdownOpen(false);
     setHolidayMenuOpen(false);
     setPreviewUrl(null);
+    const w = frameBoxRef.current?.getBoundingClientRect().width;
+    if (w && w > 0) setFrameCssWidth(w);
     setStep(2);
   };
 
@@ -337,6 +369,7 @@ export function ExportStudioOverlay({
         camera,
         themeId,
         customColors,
+        thematic,
         mode,
         layers,
         atmosphere,
@@ -351,6 +384,8 @@ export function ExportStudioOverlay({
         holidayFrame,
         holidayGreeting,
         includeSignature: quality === '1080p',
+        foodLegend,
+        frameCssWidth,
         onProgress: (p) => {
           setProgress(p);
           setStatusText(renderProgressText(m, p));
@@ -427,6 +462,7 @@ export function ExportStudioOverlay({
         <div className="pointer-events-none fixed inset-0 z-30 flex flex-col items-center justify-center">
           {/* Transparent Crop Window with dark outer scrim */}
           <div
+            ref={frameBoxRef}
             style={{
               ...frameStyle,
               boxShadow: '0 0 0 9999px rgba(10, 12, 16, 0.56)',
@@ -916,7 +952,7 @@ export function ExportStudioOverlay({
                 className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1.5 font-medium text-neutral-800 hover:bg-neutral-200"
               >
                 <Layers className="h-3.5 w-3.5" />
-                <span>{m.common.layers6}</span>
+                <span>{m.common.cityLayers}</span>
               </button>
 
               <button
@@ -1025,7 +1061,7 @@ export function ExportStudioOverlay({
                   )}
                 </div>
 
-                {/* Classic Poster Style Pills (when not in Holiday mode) + Switch to 6 Layers */}
+                {/* Classic Poster Style Pills (when not in Holiday mode) + Switch to layered city section */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   {holidayFrame === 'none' ? (
                     <div className="flex items-center gap-1">
@@ -1065,7 +1101,7 @@ export function ExportStudioOverlay({
                     }}
                     className="inline-flex items-center gap-1 text-xs font-medium text-neutral-600 transition hover:text-neutral-950"
                   >
-                    <span>{m.export.switchTo6LayerExport}</span>
+                    <span>{m.export.switchToLayeredExport}</span>
                   </button>
                 </div>
               </div>

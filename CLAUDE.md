@@ -5,8 +5,8 @@ Next.js 16.5 (App Router) + React 19.3 + TypeScript + Tailwind 4 + MapLibre GL 6
 
 <directory>
 src/app/ - 路由层：首页、Studio、城市指南 SSG、打印尺寸计算器、反向地理编码 API (6子目录: studio, city, cities, tools, random, api)
-src/components/ - 客户端交互层：Studio 工作台、3D 六层拆解、导出/分享弹窗、i18n 上下文 (无子目录)
-src/lib/ - 领域与引擎层：主题/城市数据、离屏导出引擎、海报合成、GPX、地理编码、i18n 字典 (1子目录: i18n)
+src/components/ - 客户端交互层：Studio 工作台、3D 城市剖面、导出/分享弹窗、i18n 上下文 (无子目录)
+src/lib/ - 领域与引擎层：主题数据、城市剖面样式、离屏导出引擎、海报合成、GPX、地理编码、MVT 编解码、i18n 字典、专题层 (2子目录: i18n, thematic)
 public/ - 静态资源，含 postinstall 拷入的 maplibre-gl-worker.mjs
 </directory>
 
@@ -19,10 +19,18 @@ AGENTS.md - 由 `next dev` 写入的 Next.js 版本提醒，勿删
 </config>
 
 <architecture>
-数据流: lib/types(领域类型) → lib/themes + lib/cities(静态数据) → lib/exportEngine + lib/deconstructPoster(离屏渲染) → components(交互) → app(路由)
+数据流: lib/types(领域类型) → lib/themes + lib/cities(静态数据) → lib/mapSources → lib/mapStyle + lib/deconstructStyle(样式) → lib/exportEngine + lib/deconstructPoster(离屏渲染) → components(交互) → app(路由)
+城市剖面: 8 层自下而上（地下网络 → 地形 → 水系 → 绿地 → 公共领域 → 分区 → 建筑 → 道路与轨交）。
+      公共领域 = 公共设施用地（教育/医疗/体育/游憩，整城尺度即有数据）+ 广场/步行区/码头（街区尺度浮现）；分区只保留经济功能用地。
+      轨道按物理位置严格互斥：隧道 → 地下网络；地面与高架 → 道路与轨交（同一条地铁线会在两层间穿行）。
+      道路：隧道 → 地下网络；地面道路与桥梁/高架 → 道路与轨交。
+      DECONSTRUCT_LAYERS[].prefix 是“样式图层 → 分层”归属的唯一来源；截图、单层视图、ZIP、展开网格、3D 几何全部由元数据与层数推导，增删分层不改渲染代码。
 i18n: 纯客户端方案。I18nProvider 用 useSyncExternalStore 订阅 localStorage['ecm-locale']，SSR 恒输出 en 以保证水合一致；
       所有 UI 文案经 useI18n().m 读取，lib 层保持语言无关（引擎进度只承诺百分比语义，由 renderProgressText 映射为本地化文案）。
       海报画布上的文字（城市名、图层名、节日祝词）属于作品内容，不随界面语言变化。
+      例外：专题图例（如饮食版图菜系图例）是解释性元素，随界面语言渲染，文案由 UI 注入导出引擎。
+专题层: 城市剖面之上的“城市故事”插件层，一次一个；数据经自定义协议（vtfood/contour）零密钥生成，
+      经 buildMapStyle 注入，因此实时地图与导出海报一致。详见 src/lib/thematic/CLAUDE.md。
 </architecture>
 
 法则: 极简·稳定·导航·版本精确

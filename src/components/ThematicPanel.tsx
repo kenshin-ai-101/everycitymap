@@ -1,0 +1,137 @@
+/**
+ * [INPUT]: 依赖 @/lib/thematic 的 ThematicState/THEMATIC_IDS，依赖 @/lib/thematic/contours 的 contourInterval，
+ *          依赖 ./I18nProvider 的 useI18n，依赖 lucide-react 图标
+ * [OUTPUT]: 对外提供 ThematicPanel 组件、THEMATIC_ICONS（专题图标，底部工具条复用）
+ * [POS]: components 的“城市故事”选择面板，嵌在 StudioWorkspace 左侧浮层中；
+ *        只负责选择与参数（受控组件），不读取地图——统计展示交给 ThematicInsightCard
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+'use client';
+
+import { Compass, Mountain, Utensils, X } from 'lucide-react';
+import { THEMATIC_IDS, type ThematicId, type ThematicState } from '@/lib/thematic';
+import { contourInterval } from '@/lib/thematic/contours';
+import { useI18n } from './I18nProvider';
+
+/** 专题图标：面板与底部工具条共用 */
+export const THEMATIC_ICONS: Record<Exclude<ThematicId, 'none'>, typeof Compass> = {
+  food: Utensils,
+  compass: Compass,
+  terrain: Mountain,
+};
+
+interface ThematicPanelProps {
+  value: ThematicState;
+  onChange: (next: ThematicState) => void;
+  onClose: () => void;
+  isDark: boolean;
+  zoom: number;
+}
+
+export function ThematicPanel({ value, onChange, onClose, isDark, zoom }: ThematicPanelProps) {
+  const { m, fmt } = useI18n();
+  const t = m.thematic;
+  const meta: Record<Exclude<ThematicId, 'none'>, { name: string; desc: string }> = {
+    food: { name: t.foodName, desc: t.foodDesc },
+    compass: { name: t.compassName, desc: t.compassDesc },
+    terrain: { name: t.terrainName, desc: t.terrainDesc },
+  };
+
+  const select = (id: ThematicId) => onChange({ ...value, id: value.id === id ? 'none' : id });
+  const setTerrain = (patch: Partial<ThematicState['terrain']>) =>
+    onChange({ ...value, terrain: { ...value.terrain, ...patch } });
+
+  const activeCls = isDark ? 'border-white/45 bg-white/12' : 'border-neutral-950/70 bg-black/[0.045]';
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold">{t.title}</h2>
+          <p className="mt-0.5 text-[11px] opacity-60">{t.subtitle}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={m.common.close}
+          className="rounded-lg p-1 opacity-60 hover:bg-current/10 hover:opacity-100"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="space-y-1.5" role="radiogroup" aria-label={t.title}>
+        {THEMATIC_IDS.map((id) => {
+          const Icon = THEMATIC_ICONS[id];
+          const active = value.id === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              data-thematic-option={id}
+              onClick={() => select(id)}
+              className={`flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
+                active ? activeCls : 'border-current/10 hover:bg-current/5'
+              }`}
+            >
+              <Icon className="mt-0.5 h-4 w-4 shrink-0 opacity-80" strokeWidth={1.8} />
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold">{meta[id].name}</span>
+                <span className="mt-0.5 block text-[11px] leading-snug opacity-60">{meta[id].desc}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {value.id === 'terrain' && (
+        <div className="space-y-2.5 border-t border-current/10 pt-3 text-xs">
+          {(
+            [
+              ['tint', t.terrainTint],
+              ['contours', t.terrainContours],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="flex cursor-pointer items-center justify-between gap-2">
+              <span className="font-medium">{label}</span>
+              <input
+                type="checkbox"
+                checked={value.terrain[key]}
+                onChange={(e) => setTerrain({ [key]: e.target.checked })}
+                className="h-4 w-4 accent-neutral-900 dark:accent-white"
+              />
+            </label>
+          ))}
+          {value.terrain.contours && (
+            <div className="text-[11px] opacity-60">
+              {fmt(t.terrainInterval, { m: contourInterval(Math.min(12, Math.floor(zoom))) })}
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-medium">{t.terrainSeaLevel}</span>
+              <span className="font-mono text-[11px] opacity-75">
+                {value.terrain.seaLevel > 0
+                  ? fmt(t.terrainSeaLevelValue, { m: value.terrain.seaLevel })
+                  : t.none}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={60}
+              step={1}
+              value={value.terrain.seaLevel}
+              aria-label={t.terrainSeaLevel}
+              onChange={(e) => setTerrain({ seaLevel: Number(e.target.value) })}
+              className="w-full accent-sky-600"
+            />
+          </div>
+          <p className="m-0 text-[10px] leading-snug opacity-50">{t.terrainDsmNote}</p>
+        </div>
+      )}
+    </div>
+  );
+}

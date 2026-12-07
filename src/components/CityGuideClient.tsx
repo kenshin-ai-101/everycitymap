@@ -66,7 +66,7 @@ export function CityGuideClient({ city }: { city: City }) {
               className="inline-flex items-center gap-2 rounded-full border border-black/15 bg-white px-5 py-3 text-sm font-semibold text-neutral-900 transition hover:border-black/40"
             >
               <Layers className="h-4 w-4" />
-              <span>{m.cityGuide.deconstruct6Layers}</span>
+              <span>{m.cityGuide.deconstructLayers}</span>
             </Link>
           </div>
         </div>
@@ -142,7 +142,7 @@ export function CityGuideClient({ city }: { city: City }) {
           </section>
         )}
 
-        {/* 6-Layer Deconstruct Promo */}
+        {/* City section promo */}
         <section className="py-12">
           <div className="text-xs font-semibold tracking-wider text-neutral-500 uppercase">
             {m.cityGuide.deconstructKicker}
@@ -154,9 +154,9 @@ export function CityGuideClient({ city }: { city: City }) {
             {fmt(m.cityGuide.deconstructDesc, { city: city.name })}
           </p>
 
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {DECONSTRUCT_LAYERS.map((layer) => {
-              const lm = m.layers6[layer.id];
+              const lm = m.strata[layer.id];
               return (
                 <div
                   key={layer.id}

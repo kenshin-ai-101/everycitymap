@@ -53,7 +53,7 @@ export function SiteHeader({ overlay = false, dark = false }: SiteHeaderProps) {
         </Link>
         <Link href="/studio/shanghai?deconstruct=1" className={linkClass}>
           <Layers className="h-3.5 w-3.5" strokeWidth={1.7} />
-          <span className="hidden sm:inline">{m.common.layers6}</span>
+          <span className="hidden sm:inline">{m.common.cityLayers}</span>
         </Link>
         <Link href="/tools/print-size-calculator" className={linkClass}>
           <Ruler className="h-3.5 w-3.5" strokeWidth={1.7} />

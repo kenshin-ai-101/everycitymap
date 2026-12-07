@@ -1,5 +1,12 @@
+/**
+ * [INPUT]: 依赖 three 的离屏渲染，依赖 ./themes、./holidayFrames、./exportEngine 的 formatCoordinates，依赖 ./sectionGeometry 的 chooseSectionGrid
+ * [OUTPUT]: 对外提供 renderTiledDeconstructPosterBlob（3D 堆叠/层叠海报）、renderUnfoldedDeconstructPosterBlob（展开海报）
+ * [POS]: lib 的城市剖面海报合成器，被 DeconstructView 导出流程调用；堆叠侧标注按层自动去重叠，展开网格随层数与画幅自适应
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
+import { chooseSectionGrid } from './sectionGeometry';
 import * as THREE from 'three';
 import { getTheme } from './themes';
 import { formatCoordinates } from './exportEngine';
@@ -44,7 +51,7 @@ export interface DeconstructPosterOptions {
 }
 
 /**
- * Renders a museum-grade 3D 6-Layer Deconstruct poster at ANY resolution up to 8000 × 8000 px
+ * Renders a museum-grade 3D multi-layer city-section poster at ANY resolution up to 8000 × 8000 px
  * using tiled `camera.setViewOffset` passes on the existing Three.js WebGL context (staying safely
  * within GPU 2048px tile bounds), then composites crisp vector callout leaders, gift marks,
  * serif typography, or full Holiday Card Frames (Pure Gold / Pine Snow / Berry Bell / Ice Gold).
@@ -236,6 +243,8 @@ export async function renderTiledDeconstructPosterCanvas(
       plate: DeconstructPlate;
       edgeX: number;
       edgeY: number;
+      /** 去重叠后的标签纵坐标 */
+      labelY: number;
     }> = [];
 
     for (const plate of plates) {
@@ -252,7 +261,7 @@ export async function renderTiledDeconstructPosterCanvas(
       if (tempVec.z >= 1) continue;
       const sx = artX + (tempVec.x * 0.5 + 0.5) * artW;
       const sy = artY + (-tempVec.y * 0.5 + 0.5) * artH;
-      calloutItems.push({ plate, edgeX: sx, edgeY: sy });
+      calloutItems.push({ plate, edgeX: sx, edgeY: sy, labelY: sy });
     }
 
     const labelX = Math.min(
@@ -261,6 +270,21 @@ export async function renderTiledDeconstructPosterCanvas(
     );
     const fontSize = Math.round(13 * baseScale);
     const dotR = Math.max(3, 3.6 * baseScale);
+
+    // 剖面层数多时层距更紧：自上而下保证最小行距，越界则整体上移
+    const minGap = fontSize * 1.45;
+    calloutItems.sort((a, b) => a.edgeY - b.edgeY);
+    for (let i = 1; i < calloutItems.length; i++) {
+      calloutItems[i].labelY = Math.max(calloutItems[i].edgeY, calloutItems[i - 1].labelY + minGap);
+    }
+    const bottomLimit = artY + artH - fontSize * 2;
+    const overflow = (calloutItems.at(-1)?.labelY ?? 0) - bottomLimit;
+    if (overflow > 0) {
+      for (const item of calloutItems) item.labelY -= overflow;
+      for (let i = calloutItems.length - 2; i >= 0; i--) {
+        calloutItems[i].labelY = Math.min(calloutItems[i].labelY, calloutItems[i + 1].labelY - minGap);
+      }
+    }
 
     ctx.save();
     ctx.textBaseline = 'middle';
@@ -271,14 +295,14 @@ export async function renderTiledDeconstructPosterCanvas(
         ctx.strokeStyle = dark ? 'rgba(255,255,255,0.22)' : 'rgba(24,28,36,0.22)';
         ctx.lineWidth = Math.max(1, 1.1 * baseScale);
         ctx.moveTo(item.edgeX, item.edgeY);
-        ctx.lineTo(labelX - 10 * baseScale, item.edgeY);
+        ctx.lineTo(labelX - 10 * baseScale, item.labelY);
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
       ctx.fillStyle = item.plate.dotColor;
       ctx.beginPath();
-      ctx.arc(labelX, item.edgeY, dotR, 0, Math.PI * 2);
+      ctx.arc(labelX, item.labelY, dotR, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.lineJoin = 'round';
@@ -287,21 +311,21 @@ export async function renderTiledDeconstructPosterCanvas(
 
       ctx.font = `500 ${Math.round(fontSize * 0.9)}px "Fira Mono", monospace`;
       ctx.textAlign = 'left';
-      ctx.strokeText(item.plate.index, labelX + 10 * baseScale, item.edgeY);
+      ctx.strokeText(item.plate.index, labelX + 10 * baseScale, item.labelY);
       ctx.fillStyle = mutedInk;
-      ctx.fillText(item.plate.index, labelX + 10 * baseScale, item.edgeY);
+      ctx.fillText(item.plate.index, labelX + 10 * baseScale, item.labelY);
 
       ctx.font = `700 ${fontSize}px "Open Sans", sans-serif`;
       ctx.strokeText(
         item.plate.name.toUpperCase(),
         labelX + 32 * baseScale,
-        item.edgeY
+        item.labelY
       );
       ctx.fillStyle = ink;
       ctx.fillText(
         item.plate.name.toUpperCase(),
         labelX + 32 * baseScale,
-        item.edgeY
+        item.labelY
       );
     }
     ctx.restore();
@@ -352,7 +376,7 @@ export async function renderTiledDeconstructPosterCanvas(
 
       const subParts: string[] = [];
       if (subtitle.trim()) subParts.push(subtitle.trim());
-      else if (hasTitle) subParts.push('6-LAYER URBAN ANATOMY');
+      else if (hasTitle) subParts.push(`${plates.length}-LAYER CITY SECTION`);
       if (showCoords) subParts.push(coordsStr);
       if (subParts.length > 0) {
         ctx.fillStyle = mutedInk;
@@ -419,7 +443,7 @@ export interface UnfoldedPosterOptions {
 }
 
 /**
- * Renders a museum-grade Unfold 6 (2×3 or 3×2) poster matching everycitymap.com at ANY
+ * Renders a museum-grade Unfold poster (grid adapts to layer count & aspect via chooseSectionGrid) matching everycitymap.com at ANY
  * resolution up to 8000 × 8000 px, preserving mask shape (Plate/Organic/Circle), visible layers,
  * Title & layout options, and optional Holiday Card Frame (Pure Gold/Pine Snow/Berry Bell/Ice Gold).
  */
@@ -454,7 +478,7 @@ export async function renderUnfoldedDeconstructPosterCanvas(
   const isHoliday = holidayFrame !== 'none';
   const baseScale = Math.min(width, height) / 1080;
 
-  onProgress?.(15, `Composing Unfold 6 poster (${width}×${height}px)…`);
+  onProgress?.(15, `Composing Unfold poster (${width}×${height}px)…`);
 
   const outCanvas = document.createElement('canvas');
   outCanvas.width = width;
@@ -567,12 +591,11 @@ export async function renderUnfoldedDeconstructPosterCanvas(
         })
     )
   );
-  onProgress?.(60, 'Drawing 6 architectural sheets…');
+  onProgress?.(60, `Drawing ${activePlates.length} architectural sheets…`);
 
-  // Smart grid dimensions: 3×2 for landscape/square; 2×3 for tall portrait!
-  const aspect = artW / Math.max(1, artH);
-  const cols = aspect < 0.82 ? 2 : 3;
-  const rows = Math.max(1, Math.ceil(activePlates.length / cols));
+  // 展开网格随画幅与层数自适应（见 sectionGeometry.chooseSectionGrid）
+  const grid = chooseSectionGrid(activePlates.length, artW / Math.max(1, artH));
+  const { cols, rows } = grid;
 
   const availW = artW - gridMarginX * 2;
   const availH = Math.max(120, gridBottom - gridTop);
@@ -598,8 +621,8 @@ export async function renderUnfoldedDeconstructPosterCanvas(
 
   for (let i = 0; i < activePlates.length; i++) {
     const pl = activePlates[i];
-    const col = i % cols;
-    const row = Math.floor(i / cols);
+    const col = grid.colOf(i);
+    const row = grid.rowOf(i);
     const x = startX + col * (cardW + gapX);
     const y = startY + row * (cardH + gapY);
 

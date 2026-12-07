@@ -3,18 +3,25 @@
 
 成员清单
 types.ts: 全局领域类型（ThemeId、LayerGroupId/DeconstructLayerId、City、StudioState、SavedMap 等），所有层的共同语言
-themes.ts: 8 套主题调色板 + 6 图层元数据 DECONSTRUCT_LAYERS + MapLibre style 构建；主题/图层的英文 name 仅供引擎与海报使用，UI 名称走 i18n
+themes.ts: 视觉数据层（不构建样式）——8 套主题调色板、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
+mapSources.ts: 数据源工厂——OpenFreeMap、vtdense、晕渲、VersaTiles 原始瓦片（地下网络与轨道依赖其 z10–13 的 tunnel 标记）
+mapStyle.ts: 实时地图样式门面 buildMapStyle；单层视图按 DECONSTRUCT_LAYERS[].prefix 从剖面样式中筛选；末尾注入专题层
+deconstructStyle.ts: 剖面切片样式 buildDeconstructStyle；图层 id 以所属分层前缀命名（dec-under- / dec-topo- / … / dec-streets-）。轨道按物理位置严格互斥（VT_TUNNEL → 地下网络 / VT_NOT_TUNNEL → 道路与轨交，统一取自 VersaTiles，OFM 在 z<14 缺地铁与轻轨）；道路隧道归地下网络，道路桥归道路与轨交。公共领域两级层次：公共设施用地浅色打底 + 广场/步行区/码头深色压顶；分区只含商业/工业/物流/机场
+sectionGeometry.ts: 剖面几何——3D 堆叠中心与层距压缩（√(5/(n−1))）、相机距离、展开网格 chooseSectionGrid（枚举列数按“宽高比贴合 + 空格/末行惩罚”打分；层数变化无需改规则）
 cities.ts: 65 座策展城市、首页精选与 CuratedViews 静态数据，getCityBySlug 查询
 atmosphere.ts: 城市时钟、太阳位置/日照计算、天气选项；formatCityDate 按界面语言格式化当地日期（解析恒用 en-GB，展示随 locale）
-exportEngine.ts: 离屏 MapLibre 渲染引擎——六层拆解截图、高清分块海报导出；onProgress 百分比是对 UI 的契约
-deconstructPoster.ts: 3D 堆叠/层叠/展开六页海报的分块合成与 ZIP 打包
+exportEngine.ts: 离屏 MapLibre 渲染引擎——按分层前缀逐层截图 captureDeconstructPlates（附覆盖率→sparse 标记）、展开图集与 ZIP（文件名/README 由元数据生成）、高清分块海报导出（透传 thematic，专题层随海报导出）；“统一画面尺度”：取景框实测宽度 → 固定设计尺寸与缩放，分辨率只走 pixelRatio，预览与 1080p/300DPI/8K 范围与细节一致；onProgress 百分比是对 UI 的契约
+deconstructPoster.ts: 3D 堆叠/层叠/展开海报的分块合成；堆叠侧标注自动去重叠，展开网格走 chooseSectionGrid
 exportPresets.ts: 社交/打印/壁纸导出尺寸预设与纸张规格
 holidayFrames.ts: 节日卡片画框主题、礼物标记与 Canvas 合成器
 artworkz.ts: StudioState 的 URL hash 编解码与本地收藏持久化
 gpx.ts: GPX 解析、路线统计与示例路线
 reverseGeocode.ts: 客户端反向地理编码（调用 /api/reverse-geocode，失败回退策展城市/坐标），haversine 与 slug 工具
-mapProtocols.ts: MapLibre 自定义协议（地形 relief、vtdense 密集分区瓦片）注册
+mapProtocols.ts: MapLibre 自定义协议注册中心——relief（Imhof 晕渲）、vtdense（密集分区）、vtfood（饮食点）、contour（等高线）；后两者的生产逻辑在 thematic/
+tileFetch.ts: 远程瓦片抓取层（Mapterhorn DEM 解码、VersaTiles 原始 MVT），LRU + in-flight 去重；协议模块共同依赖它以避免循环引用
+mvt.ts: 零依赖 MVT v2 编解码器——protobuf 原语 + 单图层 decode/encode + 点/线 geometry 辅助
 qrcode.ts: 零依赖 QR 矩阵生成与 Canvas 绘制
 i18n/: 多语言字典与运行时，见 i18n/CLAUDE.md
+thematic/: 专题层（城市故事：饮食版图、街道罗盘、地形等高线），见 thematic/CLAUDE.md
 
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

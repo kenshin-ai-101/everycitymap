@@ -17,11 +17,14 @@ export type ThemeCategory =
   | 'ARTISTIC'
   | 'TRANSIT & ARCHITECTURAL';
 
+/** 城市剖面分层（自下而上）；'all' 表示不隔离 */
 export type LayerGroupId =
   | 'all'
+  | 'underground'
   | 'terrain'
   | 'water'
   | 'green'
+  | 'publicSpace'
   | 'zones'
   | 'buildings'
   | 'streets';
@@ -194,6 +197,8 @@ export interface DeconstructPlate {
   dataUrl: string;
   width: number;
   height: number;
+  /** 该层在当前尺度几乎无数据（如小城市或数据稀疏地区），UI 据此提示放大 */
+  sparse?: boolean;
 }
 
 export interface GeocoderResult {

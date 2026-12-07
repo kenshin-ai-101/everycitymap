@@ -1,19 +1,29 @@
+/**
+ * [INPUT]: 依赖 maplibre-gl 离屏渲染，依赖 ./themes 的 buildMapStyle/buildDeconstructStyle，依赖 ./mapProtocols，依赖 ./holidayFrames、./qrcode，依赖 ./thematic 的 ThematicState，依赖 ./thematic/foodLegend 的图例采集与绘制
+ * [OUTPUT]: 对外提供 captureDeconstructPlates、renderHighResPoster(Blob)、renderShareCardFromCanvas、formatCoordinates、triggerBlobDownload/triggerDataUrlDownload
+ * [POS]: lib 的离屏渲染引擎，被 StudioWorkspace（六层拆解）与 ExportStudioOverlay/ShareModal（海报、分享卡）调用；onProgress 只承诺百分比语义；饮食专题时在海报右上角合成菜系图例；
+ *        地理范围由 Step 1 取景框实测宽度唯一决定，输出分辨率只改变 pixelRatio，因此预览 = 各档成品的缩小版
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import * as maplibregl from 'maplibre-gl';
 import JSZip from 'jszip';
+import { DECONSTRUCT_LAYERS, getTheme } from './themes';
+import { buildMapStyle } from './mapStyle';
+import { buildDeconstructStyle } from './deconstructStyle';
+import type { ThematicState } from './thematic';
 import {
-  buildDeconstructStyle,
-  buildMapStyle,
-  DECONSTRUCT_LAYERS,
-  getTheme,
-} from './themes';
+  createFoodPointCollector,
+  drawFoodLegend,
+  type FoodLegendLabels,
+} from './thematic/foodLegend';
+import { chooseSectionGrid } from './sectionGeometry';
 import { ensureMapProtocols } from './mapProtocols';
 import type {
   AtmosphereState,
   BBox,
   CameraState,
-  DeconstructLayerId,
   DeconstructPlate,
   GpxRoute,
   MapLayerVisibility,
@@ -31,53 +41,13 @@ import {
   type HolidayFrameId,
 } from './holidayFrames';
 
-const DECONSTRUCT_LAYER_IDS: Record<DeconstructLayerId, string[]> = {
-  terrain: [
-    'dec-topo-bg',
-    'dec-topo-relief',
-    'dec-topo-sand',
-    'dec-topo-basin',
-    'dec-topo-coast',
-    'dec-topo-waterway',
-    'dec-topo-boundary',
-  ],
-  water: [
-    'dec-water-intermittent',
-    'dec-water-fill',
-    'dec-water-shore',
-    'dec-waterway-stream',
-    'dec-waterway-river',
-  ],
-  green: [
-    'dec-green-grass',
-    'dec-green-park',
-    'dec-green-landuse',
-    'dec-green-wood',
-    'dec-green-outline',
-    'dec-green-landuse-outline',
-  ],
-  zones: [
-    'dec-zones-vt-industrial',
-    'dec-zones-vt-commercial',
-    'dec-zones-ofm-industrial',
-    'dec-zones-ofm-commercial',
-    'dec-zones-institutional',
-    'dec-zones-aeroway',
-  ],
-  buildings: ['dec-built-fabric', 'dec-built-footprints'],
-  streets: [
-    'dec-streets-ferry',
-    'dec-streets-service',
-    'dec-streets-minor',
-    'dec-streets-tertiary',
-    'dec-streets-secondary',
-    'dec-streets-primary',
-    'dec-streets-motorway',
-    'dec-streets-rail',
-    'dec-streets-taxiway',
-    'dec-streets-runway',
-  ],
-};
+
+/* 海报尺度常量：见 renderHighResPosterCanvas 中“统一画面尺度” */
+const FALLBACK_FRAME_LONG_EDGE_CSS = 760;
+/** 设计尺寸的目标长边（CSS px）：小取景框会被放大到此尺寸以获得更丰富的瓦片细节 */
+const DESIGN_LONG_EDGE_CSS = 1400;
+const MAX_DETAIL_SCALE = 2;
+const MAX_CANVAS_EDGE = 4096;
 
 function waitForMapIdle(map: maplibregl.Map, timeoutMs = 14000): Promise<void> {
   return new Promise((resolve) => {
@@ -96,6 +66,25 @@ function waitForMapIdle(map: maplibregl.Map, timeoutMs = 14000): Promise<void> {
       });
     }
   });
+}
+
+/** 覆盖率低于此值的透明图板视为“当前尺度无数据”（0.05%） */
+const SPARSE_COVERAGE = 0.0005;
+
+/** 降采样到 1/10 统计非透明像素占比；只读一次 WebGL 画布，开销约数毫秒 */
+function measureCoverage(source: HTMLCanvasElement): number {
+  const w = Math.max(1, Math.round(source.width / 10));
+  const h = Math.max(1, Math.round(source.height / 10));
+  const probe = document.createElement('canvas');
+  probe.width = w;
+  probe.height = h;
+  const ctx = probe.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return 1;
+  ctx.drawImage(source, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let filled = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] > 10) filled++;
+  return filled / (w * h);
 }
 
 function waitTwoFrames(): Promise<void> {
@@ -120,14 +109,14 @@ export interface CaptureDeconstructOptions {
 }
 
 /**
- * Captures 6 ultra-crisp 2× supersampled 4:3 (2400×1800) architectural map plates from real OSM vector geometry.
+ * Captures one ultra-crisp 2× supersampled plate per city-section layer: 4:3 (2400×1800) architectural map plates from real OSM vector geometry.
  * Aligns 1:1 with the live 3D/2D Studio viewport center & geographic extent:
  * - Accounts for live viewport -> 2400×1800 scale ratio (+log2(2400 / viewportW))
  * - Accounts for 3D tilt perspective foreshortening (-log2(1 / cos(pitch)) * 0.55)
  * - Supports full metropolitan cityBbox framing ('metro'), exact live view ('current'), or close blocks ('detail')
  * - Zero artificial zoom floor so massive metropolitan cities (Beijing z8.7, Shanghai z9.4, LA z9.8) capture in full!
  */
-export async function captureSixDeconstructPlates(
+export async function captureDeconstructPlates(
   options: CaptureDeconstructOptions
 ): Promise<DeconstructPlate[]> {
   const {
@@ -233,10 +222,8 @@ export async function captureSixDeconstructPlates(
       const meta = DECONSTRUCT_LAYERS[i];
       onProgress?.(i + 1, `Splitting ${meta.index} · ${meta.name}…`);
 
-      const keepSet = new Set(DECONSTRUCT_LAYER_IDS[meta.id]);
-
       for (const lid of allStyleLayerIds) {
-        const shouldShow = keepSet.has(lid);
+        const shouldShow = lid.startsWith(meta.prefix);
         try {
           map.setLayoutProperty(lid, 'visibility', shouldShow ? 'visible' : 'none');
         } catch {
@@ -255,6 +242,7 @@ export async function captureSixDeconstructPlates(
         dataUrl,
         width: plateWidth,
         height: plateHeight,
+        sparse: !meta.opaque && measureCoverage(map.getCanvas()) < SPARSE_COVERAGE,
       });
     }
 
@@ -279,6 +267,15 @@ export interface RenderPosterOptions {
   camera: CameraState;
   themeId: ThemeId;
   customColors?: ThemeColorTriplet;
+  /** 专题层随海报一起导出（所见即所得） */
+  thematic?: ThematicState;
+  /** 饮食版图的海报图例文案（由 UI 按当前语言注入）；仅 thematic.id === 'food' 时生效 */
+  foodLegend?: FoodLegendLabels;
+  /**
+   * Step 1 取景框（整张海报）在屏幕上的实测 CSS 宽度。它定义了“海报像素 ↔ 屏幕地图像素”的比例，
+   * 是预览与各档成品共享同一地理范围的唯一依据；缺省时按 760px 长边估算
+   */
+  frameCssWidth?: number;
   mode: '2d' | '3d';
   layers: MapLayerVisibility;
   atmosphere: AtmosphereState;
@@ -309,6 +306,9 @@ async function renderHighResPosterCanvas(
     camera,
     themeId,
     customColors,
+    thematic,
+    foodLegend,
+    frameCssWidth,
     mode,
     layers,
     atmosphere,
@@ -354,13 +354,32 @@ async function renderHighResPosterCanvas(
   const tileDestW = useTiled2x2 ? Math.ceil(mapDestW / 2) : mapDestW;
   const tileDestH = useTiled2x2 ? Math.ceil(mapDestH / 2) : mapDestH;
 
-  const maxCssEdge = 2000;
-  const scaleDown = Math.min(1, maxCssEdge / Math.max(tileDestW, tileDestH));
-  const renderW = Math.max(320, Math.round(tileDestW * scaleDown));
-  const renderH = Math.max(320, Math.round(tileDestH * scaleDown));
+  /* ----------------------------------------------------------------------
+   * 统一画面尺度（预览 = 成品的缩小版）
+   * 1. 由取景框实测宽度得到“海报像素 ↔ 屏幕 CSS 像素”比例，换算出地图区在屏幕上的 CSS 尺寸；
+   * 2. 设计尺寸 = 该尺寸 × detailScale（只取决于取景框，与输出分辨率无关），缩放级别随之确定；
+   * 3. 输出分辨率只通过 pixelRatio 体现——地理范围、道路粗细、标注大小、瓦片细节在各档完全一致。
+   * -------------------------------------------------------------------- */
+  const frameW =
+    frameCssWidth && frameCssWidth > 0
+      ? frameCssWidth
+      : (FALLBACK_FRAME_LONG_EDGE_CSS * width) / Math.max(width, height);
+  const posterPxPerFrameCss = width / frameW;
+  const mapFrameCssW = mapDestW / posterPxPerFrameCss;
+  const mapFrameCssH = mapDestH / posterPxPerFrameCss;
+  const detailScale = Math.min(
+    MAX_DETAIL_SCALE,
+    Math.max(1, DESIGN_LONG_EDGE_CSS / Math.max(mapFrameCssW, mapFrameCssH))
+  );
+  const targetZoom = Math.max(1, camera.zoom + Math.log2(detailScale));
+  const tileCssW = (mapFrameCssW * detailScale) / (useTiled2x2 ? 2 : 1);
+  const tileCssH = (mapFrameCssH * detailScale) / (useTiled2x2 ? 2 : 1);
+  const renderW = Math.max(1, Math.round(tileCssW));
+  const renderH = Math.max(1, Math.round(tileCssH));
+  // 单块画布不超过 MAX_CANVAS_EDGE；超出时（仅 3D 大图不分块）退化为放大绘制
   const desiredPixelRatio = Math.min(
-    2,
-    Math.max(1, Math.min(Math.max(tileDestW, tileDestH), 4000) / Math.max(renderW, renderH))
+    tileDestW / renderW,
+    MAX_CANVAS_EDGE / Math.max(renderW, renderH)
   );
 
   const container = document.createElement('div');
@@ -379,13 +398,9 @@ async function renderHighResPosterCanvas(
     isolatedLayer: 'all',
     includeTerrainDem: true,
     customColors,
+    thematic,
   });
 
-  // Zoom compensation matching the virtual full-poster width vs ~900px screen viewport
-  const fullCssW = useTiled2x2 ? renderW * 2 : renderW;
-  const fullCssH = useTiled2x2 ? renderH * 2 : renderH;
-  const zoomAdjust = Math.log2(Math.min(fullCssW, fullCssH) / 760);
-  const targetZoom = Math.max(1, camera.zoom + zoomAdjust * 0.45);
 
   let map: maplibregl.Map | null = null;
   try {
@@ -472,6 +487,10 @@ async function renderHighResPosterCanvas(
       await waitForMapIdle(map, 4000);
     }
 
+    // 饮食版图：从海报自己的离屏地图统计，范围与画面严格一致（分块渲染时逐块累积）
+    const foodCollector =
+      thematic?.id === 'food' && foodLegend ? createFoodPointCollector() : null;
+
     const outCanvas = document.createElement('canvas');
     outCanvas.width = width;
     outCanvas.height = height;
@@ -521,6 +540,7 @@ async function renderHighResPosterCanvas(
         });
         await waitTwoFrames();
         await waitForMapIdle(map, 14000);
+        foodCollector?.collect(map);
         ctx.drawImage(
           map.getCanvas(),
           padX + q.col * tileDestW,
@@ -532,6 +552,7 @@ async function renderHighResPosterCanvas(
       ctx.restore();
     } else {
       onProgress?.(72, 'Compositing poster typography & frame…');
+      foodCollector?.collect(map);
       ctx.drawImage(map.getCanvas(), padX, padTop, mapDestW, mapDestH);
     }
 
@@ -688,6 +709,18 @@ async function renderHighResPosterCanvas(
       ctx.fillText('© OpenStreetMap contributors', width - margin, height - margin);
     }
 
+    if (foodCollector && foodLegend) {
+      const inset = Math.round(24 * baseScale);
+      drawFoodLegend(ctx, {
+        stats: foodCollector.summarize(),
+        labels: foodLegend,
+        right: padX + mapDestW - inset,
+        top: padTop + inset,
+        scale: baseScale,
+        isDark: theme.isDarkUi,
+      });
+    }
+
     onProgress?.(94, 'Encoding high-resolution PNG…');
     return outCanvas;
   } finally {
@@ -813,8 +846,8 @@ export function renderShareCardFromCanvas(
   return canvas.toDataURL('image/png');
 }
 
-/** Render a high-resolution 2x3 Unfolded 6-Layer Atlas Sheet PNG */
-export async function renderUnfoldedSixSheetPng(
+/** 展开图集 PNG：网格随层数自适应（见 chooseSectionGrid），画布高度随行数计算 */
+export async function renderUnfoldedSheetPng(
   plates: DeconstructPlate[],
   cityName: string,
   themeId: ThemeId,
@@ -823,7 +856,15 @@ export async function renderUnfoldedSixSheetPng(
 ): Promise<string> {
   const theme = getTheme(themeId);
   const w = 2400;
-  const h = 1760;
+  const grid = chooseSectionGrid(plates.length, 2.2);
+  const cols = grid.cols;
+  const marginX = 96;
+  const startY = 170;
+  const gapX = 52;
+  const gapY = 56;
+  const cardW = (w - marginX * 2 - gapX * (cols - 1)) / cols;
+  const cardH = Math.round(cardW * 0.75);
+  const h = Math.round(startY + grid.rows * cardH + (grid.rows - 1) * gapY + 130);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -840,7 +881,7 @@ export async function renderUnfoldedSixSheetPng(
   // Header
   ctx.fillStyle = ink;
   ctx.font = '700 44px Merriweather, Georgia, serif';
-  ctx.fillText(`${cityName.toUpperCase()} · 6-LAYER ANATOMY`, 90, 108);
+  ctx.fillText(`${cityName.toUpperCase()} · ${plates.length}-LAYER CITY SECTION`, 90, 108);
 
   ctx.fillStyle = muted;
   ctx.font = '500 18px "Fira Mono", monospace';
@@ -864,17 +905,9 @@ export async function renderUnfoldedSixSheetPng(
     )
   );
 
-  const cols = 3;
-  const marginX = 96;
-  const startY = 170;
-  const gapX = 52;
-  const gapY = 56;
-  const cardW = (w - marginX * 2 - gapX * (cols - 1)) / cols;
-  const cardH = Math.round(cardW * 0.75);
-
   for (let i = 0; i < plates.length; i++) {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
+    const col = grid.colOf(i);
+    const row = grid.rowOf(i);
     const x = marginX + col * (cardW + gapX);
     const y = startY + row * (cardH + gapY);
 
@@ -931,7 +964,11 @@ export async function renderUnfoldedSixSheetPng(
   // Footer
   ctx.fillStyle = muted;
   ctx.font = '400 15px "Open Sans", sans-serif';
-  ctx.fillText('EveryCityMap · 6-Layer Deconstruct Sheet · © OpenStreetMap contributors (ODbL 1.0)', 90, h - 38);
+  ctx.fillText(
+    `EveryCityMap · ${plates.length}-Layer City Section Sheet · © OpenStreetMap contributors (ODbL 1.0) · VersaTiles`,
+    90,
+    h - 38
+  );
 
   return canvas.toDataURL('image/png');
 }
@@ -941,7 +978,7 @@ function dataUrlToBase64(dataUrl: string): string {
   return idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
 }
 
-/** Package all 6 registered PNG layers + exploded 3D stack + unfolded 2x3 sheet into a real .ZIP */
+/** 打包全部剖面分层 PNG（按 index-名称 命名，自下而上）+ 3D 堆叠快照 + 展开图集为 .ZIP */
 export async function downloadDeconstructZipPack(params: {
   plates: DeconstructPlate[];
   citySlug: string;
@@ -957,17 +994,11 @@ export async function downloadDeconstructZipPack(params: {
   const compositesDir = zip.folder('composites')!;
 
   const slug = citySlug.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
-  const fileNames: Record<DeconstructLayerId, string> = {
-    terrain: `01-topography-${slug}-${themeId}.png`,
-    water: `02-hydrology-${slug}-${themeId}.png`,
-    green: `03-green-${slug}-${themeId}.png`,
-    zones: `04-zones-${slug}-${themeId}.png`,
-    buildings: `05-buildings-${slug}-${themeId}.png`,
-    streets: `06-mobility-${slug}-${themeId}.png`,
-  };
+  const kebab = (t: string) => t.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 
   for (const plate of plates) {
-    layersDir.file(fileNames[plate.id], dataUrlToBase64(plate.dataUrl), {
+    layersDir.file(`${plate.index}-${kebab(plate.name)}-${slug}-${themeId}.png`, dataUrlToBase64(plate.dataUrl), {
       base64: true,
     });
   }
@@ -980,7 +1011,7 @@ export async function downloadDeconstructZipPack(params: {
     );
   }
 
-  const unfoldedDataUrl = await renderUnfoldedSixSheetPng(
+  const unfoldedDataUrl = await renderUnfoldedSheetPng(
     plates,
     cityName,
     themeId,
@@ -988,33 +1019,32 @@ export async function downloadDeconstructZipPack(params: {
     lng
   );
   compositesDir.file(
-    `00-unfolded-6-sheet-atlas-${slug}-${themeId}.png`,
+    `00-unfolded-sheet-atlas-${slug}-${themeId}.png`,
     dataUrlToBase64(unfoldedDataUrl),
     { base64: true }
   );
 
+  // README 由分层元数据生成：分层增删后清单自动同步
   zip.file(
     'README.txt',
     [
-      `EveryCityMap · 6-Layer Map Deconstruct Pack`,
+      `EveryCityMap · ${plates.length}-Layer City Section Pack (underground → street level)`,
       `City: ${cityName} (${formatCoordinates(lat, lng)})`,
       `Theme: ${themeId}`,
-      ``,
-      `All 6 PNG files in /layers share identical pixel dimensions (${plates[0]?.width ?? 1024}x${plates[0]?.height ?? 1024}px).`,
-      `Drop them directly into Figma, Photoshop, or Illustrator at (0, 0) for pixel-perfect registration:`,
-      `  01 Topography  — Opaque theme ground & elevation relief`,
-      `  02 Hydrology   — Transparent PNG (rivers, bays, canals, coastlines)`,
-      `  03 Green       — Transparent PNG (parks, woods, green corridors)`,
-      `  04 Zones       — Transparent PNG (urban land-use & campuses)`,
-      `  05 Buildings   — Transparent PNG (building mass & footprints)`,
-      `  06 Mobility    — Transparent PNG (streets, highways & rail)`,
-      ``,
-      `Map data © OpenStreetMap contributors, available under ODbL 1.0.`,
+      '',
+      `All ${plates.length} PNG files in /layers share identical pixel dimensions (${plates[0]?.width ?? 1024}x${plates[0]?.height ?? 1024}px).`,
+      'Drop them directly into Figma, Photoshop, or Illustrator at (0, 0) for pixel-perfect registration:',
+      ...plates.map(
+        (pl) =>
+          `  ${pl.index} ${pl.name.padEnd(20)} — ${pl.opaque ? 'Opaque base' : 'Transparent PNG'} (${pl.description})`
+      ),
+      '',
+      'Map data © OpenStreetMap contributors (ODbL 1.0) · VersaTiles · Mapterhorn.',
     ].join('\n')
   );
 
   const blob = await zip.generateAsync({ type: 'blob' });
-  triggerBlobDownload(blob, `everycitymap-${slug}-${themeId}-6-layers.zip`);
+  triggerBlobDownload(blob, `everycitymap-${slug}-${themeId}-${plates.length}-layers.zip`);
 }
 
 export function triggerDataUrlDownload(dataUrl: string, filename: string): void {

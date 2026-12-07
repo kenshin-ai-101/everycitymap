@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Fira_Mono, Merriweather, Open_Sans } from 'next/font/google';
 import { I18nProvider } from '@/components/I18nProvider';
+import { DECONSTRUCT_LAYER_COUNT } from '@/lib/themes';
 import './globals.css';
 
 const merriweather = Merriweather({
@@ -27,7 +28,7 @@ const firaMono = Fira_Mono({
 export const metadata: Metadata = {
   title: 'Custom City Map & Poster Maker · 2D, 3D & 8000px PNG · EveryCityMap',
   description:
-    'Create custom city maps and printable posters in eight signature themes. Explore any city worldwide in 2D or 3D, deconstruct six urban map layers, import GPX routes, and export high-resolution PNGs up to 8000px.',
+    `Create custom city maps and printable posters in eight signature themes. Explore any city worldwide in 2D or 3D, peel a ${DECONSTRUCT_LAYER_COUNT}-layer city section from underground metro to the street network, import GPX routes, and export high-resolution PNGs up to 8000px.`,
 };
 
 export default function RootLayout({

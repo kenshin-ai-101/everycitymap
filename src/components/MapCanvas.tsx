@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 maplibre-gl，依赖 @/lib/mapStyle 的 buildMapStyle，依赖 @/lib/mapProtocols，依赖 @/lib/atmosphere、@/lib/gpx，依赖 @/lib/thematic 的 ThematicState
+ * [OUTPUT]: 对外提供 MapCanvas 组件与 MapCanvasHandle（相机、截图、反投影、要素查询）
+ * [POS]: components 的实时地图封装，被 StudioWorkspace 持有；样式随主题/图层/专题变化以 diff 方式 setStyle
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import {
@@ -9,11 +15,13 @@ import {
 } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { buildMapStyle, getTheme } from '@/lib/themes';
+import { getTheme } from '@/lib/themes';
+import { buildMapStyle } from '@/lib/mapStyle';
 import { ensureMapProtocols } from '@/lib/mapProtocols';
 import { computeSolarInfo, getAtmosphereVisuals } from '@/lib/atmosphere';
 import { getRouteBounds } from '@/lib/gpx';
 import { WeatherOverlay } from './WeatherOverlay';
+import type { ThematicState } from '@/lib/thematic';
 import type {
   AtmosphereState,
   BBox,
@@ -43,6 +51,14 @@ export interface MapCanvasHandle {
   getCanvasElement: () => HTMLCanvasElement | null;
   fitRoute: (route: GpxRoute) => void;
   captureThumbnail: () => string | undefined;
+  /** 读取某数据源在当前已加载瓦片中的要素（专题统计用） */
+  querySourceFeatures: (
+    sourceId: string,
+    sourceLayer: string,
+    filter?: maplibregl.FilterSpecification
+  ) => maplibregl.GeoJSONFeature[];
+  getVisibleBounds: () => { west: number; south: number; east: number; north: number } | null;
+  getZoom: () => number;
 }
 
 interface MapCanvasProps {
@@ -53,6 +69,7 @@ interface MapCanvasProps {
   mode: '2d' | '3d';
   layers: MapLayerVisibility;
   isolatedLayer: LayerGroupId;
+  thematic?: ThematicState;
   atmosphere: AtmosphereState;
   timezone: string;
   route?: GpxRoute | null;
@@ -62,6 +79,8 @@ interface MapCanvasProps {
   onCameraChange?: (cam: CameraState) => void;
   onMapClick?: (coords: { lat: number; lng: number }) => void;
   onMapReady?: () => void;
+  /** 地图渲染静止（瓦片加载完毕）时触发，用于刷新专题统计 */
+  onMapIdle?: () => void;
   className?: string;
 }
 
@@ -75,6 +94,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       mode,
       layers,
       isolatedLayer,
+      thematic,
       atmosphere,
       timezone,
       route,
@@ -84,6 +104,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       onCameraChange,
       onMapClick,
       onMapReady,
+      onMapIdle,
       className = '',
     },
     ref
@@ -95,9 +116,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const onCameraChangeRef = useRef(onCameraChange);
     const onMapClickRef = useRef(onMapClick);
     const onMapReadyRef = useRef(onMapReady);
+    const onMapIdleRef = useRef(onMapIdle);
     onCameraChangeRef.current = onCameraChange;
     onMapClickRef.current = onMapClick;
     onMapReadyRef.current = onMapReady;
+    onMapIdleRef.current = onMapIdle;
 
     const theme = useMemo(() => getTheme(themeId), [themeId]);
 
@@ -133,6 +156,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         isolatedLayer,
         includeTerrainDem: true,
         customColors,
+        thematic,
       });
 
       const map = new maplibregl.Map({
@@ -193,6 +217,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       map.on('load', () => {
         onMapReadyRef.current?.();
+      });
+      map.on('idle', () => {
+        onMapIdleRef.current?.();
       });
 
       const emitCamera = () => {
@@ -263,6 +290,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     // Update style when theme, customColors, mode, layers, or isolatedLayer changes
     const firstRenderRef = useRef(true);
     const customColorKey = customColors ? customColors.join('|') : '';
+    const thematicKey = thematic ? JSON.stringify(thematic) : '';
     useEffect(() => {
       if (firstRenderRef.current) {
         firstRenderRef.current = false;
@@ -277,12 +305,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         isolatedLayer,
         includeTerrainDem: true,
         customColors,
+        thematic,
       });
 
       styleLoadedRef.current = false;
       map.setStyle(nextStyle, { diff: true });
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [themeId, customColorKey, mode, layers, isolatedLayer]);
+    }, [themeId, customColorKey, mode, layers, isolatedLayer, thematicKey]);
 
     // Update directional light smoothly when atmosphere changes
     useEffect(() => {
@@ -525,6 +554,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           return undefined;
         }
       },
+      querySourceFeatures: (sourceId, sourceLayer, filter) => {
+        const map = mapRef.current;
+        if (!map || !map.getSource(sourceId)) return [];
+        return map.querySourceFeatures(sourceId, { sourceLayer, filter });
+      },
+      getVisibleBounds: () => {
+        const b = mapRef.current?.getBounds();
+        if (!b) return null;
+        return { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() };
+      },
+      getZoom: () => mapRef.current?.getZoom() ?? initialCamera.zoom,
     }));
 
     return (

@@ -1,7 +1,9 @@
 /**
- * [INPUT]: 依赖 three 的 WebGL 渲染，依赖 @/lib/deconstructPoster 的分块合成/ZIP 打包，依赖 @/lib/themes、@/lib/holidayFrames，依赖 ./I18nProvider 的 useI18n
+ * [INPUT]: 依赖 three 的 WebGL 渲染，依赖 @/lib/themes 的 DECONSTRUCT_LAYERS 与主题工具，依赖 @/lib/sectionGeometry 的剖面几何，
+ *          依赖 @/lib/deconstructPoster 的海报合成与 @/lib/exportEngine 的展开图集/ZIP，依赖 @/lib/holidayFrames，依赖 ./I18nProvider 的 useI18n
  * [OUTPUT]: 对外提供 DeconstructView 组件
- * [POS]: components 的六层 3D 拆解视图（Stack/Cascade/Unfold）与其两步导出，由 StudioWorkspace 在拆解完成后挂载
+ * [POS]: components 的城市剖面视图（Stack/Cascade/Unfold，网格随层数自适应）与两步导出，由 StudioWorkspace 在拆解完成后挂载；
+ *        层距、相机距离、展开网格均由层数推导，稀疏层（当前尺度无数据）在展开卡片上提示
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -39,6 +41,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
+  DECONSTRUCT_LAYERS,
   DECONSTRUCT_THEME_ORDER,
   getEffectiveThemeColors,
   getTheme,
@@ -49,7 +52,7 @@ import { EXPORT_PRESETS } from '@/lib/exportPresets';
 import {
   downloadDeconstructZipPack,
   formatCoordinates,
-  renderUnfoldedSixSheetPng,
+  renderUnfoldedSheetPng,
   triggerBlobDownload,
   triggerDataUrlDownload,
 } from '@/lib/exportEngine';
@@ -70,6 +73,14 @@ import {
   type HolidayFrameId,
 } from '@/lib/holidayFrames';
 import { useI18n } from './I18nProvider';
+import {
+  CASCADE_CAMERA_DISTANCE,
+  CASCADE_PLATE_SCALE,
+  SECTION_CENTER,
+  SECTION_GAP_SCALE,
+  STACK_CAMERA_DISTANCE,
+  chooseSectionGrid,
+} from '@/lib/sectionGeometry';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { renderProgressText } from '@/lib/i18n';
 import { HolidayCardOverlay } from './HolidayCardOverlay';
@@ -370,14 +381,11 @@ export function DeconstructView({
   const [mask, setMask] = useState<PlateMaskShape>('plate');
   const [spinning, setSpinning] = useState(false);
   const [spread, setSpread] = useState<number>(78);
-  const [visibleLayers, setVisibleLayers] = useState<Record<DeconstructLayerId, boolean>>({
-    terrain: true,
-    water: true,
-    green: true,
-    zones: true,
-    buildings: true,
-    streets: true,
-  });
+  const unfoldGrid = useMemo(() => chooseSectionGrid(DECONSTRUCT_LAYERS.length, 1.6), []);
+  const [visibleLayers, setVisibleLayers] = useState<Record<DeconstructLayerId, boolean>>(
+    () =>
+      Object.fromEntries(DECONSTRUCT_LAYERS.map((l) => [l.id, true])) as Record<DeconstructLayerId, boolean>
+  );
   const [hoveredLayer, setHoveredLayer] = useState<DeconstructLayerId | null>(null);
   const [pinnedLayer, setPinnedLayer] = useState<DeconstructLayerId | null>(null);
   const [lightboxPlate, setLightboxPlate] = useState<DeconstructPlate | null>(null);
@@ -475,10 +483,10 @@ export function DeconstructView({
   const cameraOrbitRef = useRef({
     yaw: Math.PI * 0.21,
     pitch: 0.52,
-    distance: 8.65,
+    distance: STACK_CAMERA_DISTANCE,
     targetYaw: Math.PI * 0.21,
     targetPitch: 0.52,
-    targetDistance: 8.65,
+    targetDistance: STACK_CAMERA_DISTANCE,
     panX: 0,
     panY: 0,
     targetPanX: 0,
@@ -681,7 +689,7 @@ export function DeconstructView({
       });
       const sMesh = new THREE.Mesh(shadowGeom, sMat);
       sMesh.rotation.x = -Math.PI / 2;
-      sMesh.position.y = (idx - 2.5) * 0.34 - 0.04;
+      sMesh.position.y = (idx - SECTION_CENTER) * 0.34 * SECTION_GAP_SCALE - 0.04;
       sMesh.renderOrder = idx * 2;
       group.add(sMesh);
       shadowMap.set(plate.id, sMesh);
@@ -689,7 +697,7 @@ export function DeconstructView({
       const mat = createPlateShaderMaterial(blankTex, plate.opaque);
       const mesh = new THREE.Mesh(planeGeom, mat);
       mesh.rotation.x = -Math.PI / 2;
-      mesh.position.y = (idx - 2.5) * 0.34;
+      mesh.position.y = (idx - SECTION_CENTER) * 0.34 * SECTION_GAP_SCALE;
       mesh.renderOrder = idx * 2 + 1;
       mesh.userData.layerId = plate.id;
       group.add(mesh);
@@ -698,7 +706,7 @@ export function DeconstructView({
       // Static rest-position hit plane for 100% zero-flicker raycasting when a plate floats up!
       const hMesh = new THREE.Mesh(planeGeom, hitMat);
       hMesh.rotation.x = -Math.PI / 2;
-      hMesh.position.y = (idx - 2.5) * 0.34;
+      hMesh.position.y = (idx - SECTION_CENTER) * 0.34 * SECTION_GAP_SCALE;
       hMesh.userData.layerId = plate.id;
       group.add(hMesh);
       hitMeshMap.set(plate.id, hMesh);
@@ -886,7 +894,7 @@ export function DeconstructView({
       camera.lookAt(lookTarget);
 
       if (frameCount % 8 === 0 && exportStepRef.current === 1) {
-        const baseD = curLayout === 'cascade' ? 8.9 : 8.65;
+        const baseD = curLayout === 'cascade' ? CASCADE_CAMERA_DISTANCE : STACK_CAMERA_DISTANCE;
         const pct = Math.round((baseD / Math.max(3.5, orb.distance)) * 100);
         setZoomPercent((prev) => (prev === pct ? prev : pct));
       }
@@ -909,20 +917,21 @@ export function DeconstructView({
 
         // Compute rest transform driven dynamically by Spread (0–100%)
         const spreadRatio = Math.max(0, Math.min(1, spreadRef.current / 100));
-        const stackGap = 0.008 + spreadRatio * 0.44; // 0% -> compact flat stack, 78% -> 0.351, 100% -> 0.448
+        // 0% → 紧贴的扁平堆叠；层数越多间距按 SECTION_GAP_SCALE 压缩，总高度保持可控
+        const stackGap = (0.008 + spreadRatio * 0.44) * SECTION_GAP_SCALE;
         let restX = 0;
-        let restY = (idx - 2.5) * stackGap;
+        let restY = (idx - SECTION_CENTER) * stackGap;
         let restZ = 0;
         let restScale = 1;
 
         if (curLayout === 'cascade') {
-          const cXGap = 0.24 + spreadRatio * 0.52;
-          const cYGap = 0.015 + spreadRatio * 0.27;
-          const cZGap = -0.18 - spreadRatio * 0.44;
-          restX = (idx - 2.5) * cXGap;
-          restY = (idx - 2.5) * cYGap;
-          restZ = (idx - 2.5) * cZGap;
-          restScale = 0.78;
+          const cXGap = (0.24 + spreadRatio * 0.52) * SECTION_GAP_SCALE;
+          const cYGap = (0.015 + spreadRatio * 0.27) * SECTION_GAP_SCALE;
+          const cZGap = (-0.18 - spreadRatio * 0.44) * SECTION_GAP_SCALE;
+          restX = (idx - SECTION_CENTER) * cXGap;
+          restY = (idx - SECTION_CENTER) * cYGap;
+          restZ = (idx - SECTION_CENTER) * cZGap;
+          restScale = CASCADE_PLATE_SCALE;
         }
 
         // Keep static rest hit-plane aligned with rest stack (zero-flicker hover!)
@@ -942,12 +951,12 @@ export function DeconstructView({
           focusedMeshRef = mesh;
           if (curLayout === 'cascade') {
             targetX = restX * 0.35;
-            targetY = Math.max(0.88, 2.5 * (0.015 + spreadRatio * 0.27) + 0.34);
+            targetY = Math.max(0.88, SECTION_CENTER * (0.015 + spreadRatio * 0.27) * SECTION_GAP_SCALE + 0.34);
             targetZ = restZ * 0.35;
             targetScale = 0.96;
           } else {
-            // Always surface hovered layer cleanly to the VERY TOP above 06 Streets regardless of spread!
-            targetY = Math.max(0.86, 2.5 * stackGap + 0.28);
+            // 悬停层始终浮到整个剖面顶部之上，无论 Spread 多大
+            targetY = Math.max(0.86, SECTION_CENTER * stackGap + 0.28);
             targetScale = 1.07;
           }
         } else if (isDimmed) {
@@ -1174,11 +1183,11 @@ export function DeconstructView({
     if (next === 'cascade') {
       cameraOrbitRef.current.targetYaw = Math.PI * 0.14;
       cameraOrbitRef.current.targetPitch = 0.56;
-      cameraOrbitRef.current.targetDistance = 8.9;
+      cameraOrbitRef.current.targetDistance = CASCADE_CAMERA_DISTANCE;
     } else if (next === 'stack') {
       cameraOrbitRef.current.targetYaw = Math.PI * 0.21;
       cameraOrbitRef.current.targetPitch = 0.52;
-      cameraOrbitRef.current.targetDistance = 8.65;
+      cameraOrbitRef.current.targetDistance = STACK_CAMERA_DISTANCE;
     }
   };
 
@@ -1190,7 +1199,7 @@ export function DeconstructView({
     }
     cameraOrbitRef.current.targetYaw = layout === 'cascade' ? Math.PI * 0.14 : Math.PI * 0.21;
     cameraOrbitRef.current.targetPitch = layout === 'cascade' ? 0.56 : 0.52;
-    cameraOrbitRef.current.targetDistance = layout === 'cascade' ? 8.9 : 8.65;
+    cameraOrbitRef.current.targetDistance = layout === 'cascade' ? CASCADE_CAMERA_DISTANCE : STACK_CAMERA_DISTANCE;
     cameraOrbitRef.current.targetPanX = 0;
     cameraOrbitRef.current.targetPanY = 0;
     setZoomPercent(100);
@@ -1441,7 +1450,7 @@ export function DeconstructView({
         });
       }
       const layoutTag =
-        layout === 'unfold' ? 'unfold-6' : layout === 'cascade' ? 'cascade' : '6-layers';
+        layout === 'unfold' ? 'unfold' : layout === 'cascade' ? 'cascade' : `${plates.length}-layers`;
       const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
       triggerBlobDownload(
         blob,
@@ -1496,7 +1505,7 @@ export function DeconstructView({
     }
 
     if (layout === 'unfold') {
-      const sheetDataUrl = await renderUnfoldedSixSheetPng(
+      const sheetDataUrl = await renderUnfoldedSheetPng(
         plates,
         cityName,
         themeId,
@@ -1608,7 +1617,7 @@ export function DeconstructView({
   };
 
   const handleDownloadUnfoldedPng = async () => {
-    const url = await renderUnfoldedSixSheetPng(plates, cityName, themeId, lat, lng);
+    const url = await renderUnfoldedSheetPng(plates, cityName, themeId, lat, lng);
     triggerDataUrlDownload(
       url,
       `everycitymap-${citySlug}-${themeId}-unfolded-6.png`
@@ -1856,9 +1865,9 @@ export function DeconstructView({
                   <span className="font-mono text-[10px] opacity-55">
                     {activePlate.index}
                   </span>
-                  <span className="font-semibold">{m.layers6[activePlate.id].name}</span>
+                  <span className="font-semibold">{m.strata[activePlate.id].name}</span>
                   <span className="opacity-45">·</span>
-                  <span className="opacity-75">{m.layers6[activePlate.id].description}</span>
+                  <span className="opacity-75">{m.strata[activePlate.id].description}</span>
                 </>
               );
             })()}
@@ -1878,7 +1887,7 @@ export function DeconstructView({
         </div>
       </div>
 
-      {/* Main Stage: 3D WebGL Stack/Cascade OR Gallery Unfold 6 */}
+      {/* Main Stage: 3D WebGL Stack/Cascade OR Gallery Unfold */}
       {layout !== 'unfold' ? (
         <div key="stage-3d" className="relative flex-1 overflow-hidden">
           <div ref={mountRef} className="h-full w-full" />
@@ -1929,7 +1938,7 @@ export function DeconstructView({
                   <span className="font-mono text-[9px] opacity-55">
                     {lbl.index}
                   </span>
-                  <span>{layout === 'cascade' ? m.layers6[lbl.id].name : m.layers6[lbl.id].shortName}</span>
+                  <span>{layout === 'cascade' ? m.strata[lbl.id].name : m.strata[lbl.id].shortName}</span>
                 </button>
               );
             })}
@@ -1937,7 +1946,7 @@ export function DeconstructView({
           )}
         </div>
       ) : (
-        /* Unfold 6 — Clean Gallery 2x3 Floating Architectural Sheets (interactive pan/zoom in Framing, respects mask & visibleLayers!) */
+        /* Unfold — gallery grid of floating section sheets (interactive pan/zoom in Framing, respects mask & visibleLayers!) */
         <div
           key="stage-unfold"
           onPointerDown={(e) => {
@@ -1973,8 +1982,11 @@ export function DeconstructView({
             style={{
               transform: `translate3d(${unfoldPan.x}px, ${unfoldPan.y}px, 0) scale(${unfoldZoom})`,
               transformOrigin: 'center center',
+              // 列数与卡宽由层数推导（与海报展开网格同一规则）
+              ['--unfold-cols' as string]: unfoldGrid.cols,
+              ['--unfold-max-w' as string]: `${unfoldGrid.cols * 300 + (unfoldGrid.cols - 1) * 20}px`,
             }}
-            className="mx-auto grid w-full max-w-[1120px] grid-cols-1 gap-7 transition-transform duration-100 sm:grid-cols-2 lg:grid-cols-3"
+            className="mx-auto grid w-full max-w-[var(--unfold-max-w)] grid-cols-1 gap-5 transition-transform duration-100 sm:grid-cols-2 lg:grid-cols-[repeat(var(--unfold-cols),minmax(0,1fr))]"
           >
             {plates
               .filter((pl) => visibleLayers[pl.id])
@@ -2010,7 +2022,7 @@ export function DeconstructView({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={plate.dataUrl}
-                    alt={`${cityName} ${m.layers6[plate.id].name}`}
+                    alt={`${cityName} ${m.strata[plate.id].name}`}
                     draggable={false}
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                   />
@@ -2032,8 +2044,19 @@ export function DeconstructView({
                     <span className="font-mono text-[9px] opacity-55">
                       {plate.index}
                     </span>
-                    <span>{m.layers6[plate.id].name}</span>
+                    <span>{m.strata[plate.id].name}</span>
                   </div>
+
+                  {/* 当前尺度无数据的层（数据稀疏的城市或尺度）：明确告知而不是留一张空卡 */}
+                  {plate.sparse && (
+                    <div
+                      className={`pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-[11px] font-medium ${
+                        theme.isDarkUi ? 'text-white/70' : 'text-neutral-600'
+                      }`}
+                    >
+                      {m.deconstruct.sparseHint}
+                    </div>
+                  )}
 
                   {/* Hover Quick Actions (only outside Framing mode) */}
                   {exportStep === 0 && (
@@ -2071,7 +2094,7 @@ export function DeconstructView({
         </div>
       )}
 
-      {/* EXPORT STEP 1: Live Interactive Poster Framing Overlay (works identically for 3D Stack, Cascade, AND Unfold 6!) */}
+      {/* EXPORT STEP 1: Live Interactive Poster Framing Overlay (works identically for 3D Stack, Cascade, AND Unfold!) */}
       {exportStep === 1 && (
         <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
           {/* Bright Centered Aspect-Ratio Framing Cutout with Translucent Scrim */}
@@ -2728,7 +2751,7 @@ export function DeconstructView({
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
-                aria-label={`${cityName} · ${m.common.layers6} · ${m.common.download}`}
+                aria-label={`${cityName} · ${m.common.cityLayers} · ${m.common.download}`}
                 className="flex max-h-[92vh] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white text-neutral-950 shadow-2xl"
               >
                 {/* Borderless Breadcrumb Header */}
@@ -2762,7 +2785,7 @@ export function DeconstructView({
                 {/* Title Row — Bold City Title + Clean "Free" */}
                 <div className="flex items-baseline justify-between px-7 pt-2 pb-1">
                   <h2 className="text-[22px] font-bold tracking-tight text-neutral-950">
-                    {cityName} · {m.common.layers6}
+                    {cityName} · {m.common.cityLayers}
                   </h2>
                   <span className="text-xl font-bold tracking-tight text-neutral-950">
                     {m.common.free}
@@ -2821,7 +2844,7 @@ export function DeconstructView({
                     )}
                   </div>
 
-                  {/* Right Column: Reference-Aligned Free Export Tiers + Primary Button + 6-Layer ZIP */}
+                  {/* Right Column: Reference-Aligned Free Export Tiers + Primary Button + layered ZIP */}
                   <div className="flex flex-col justify-between gap-3 md:col-span-6">
                     <div className="space-y-3">
                       {/* Top Festive Mint Highlight Banner (aligned to reference top pill, 100% Free!) */}
@@ -2925,7 +2948,7 @@ export function DeconstructView({
                       </div>
                     </div>
 
-                    {/* Primary CTA + Helper Row + Full-Width 6 Transparent PNG Layers (.ZIP) Card */}
+                    {/* Primary CTA + Helper Row + Full-Width transparent PNG layer pack (.ZIP) Card */}
                     <div className="space-y-3 pt-1">
                       <button
                         type="button"
@@ -2993,7 +3016,7 @@ export function DeconstructView({
             </div>
           )}
 
-      {/* Fullscreen Layer Lightbox Modal (from Unfold 6 click) */}
+      {/* Fullscreen Layer Lightbox Modal (from Unfold click) */}
       {lightboxPlate && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-6 backdrop-blur-sm"
@@ -3016,9 +3039,9 @@ export function DeconstructView({
                 <span className="font-mono text-xs opacity-55">
                   {lightboxPlate.index}
                 </span>
-                <span>{m.layers6[lightboxPlate.id].name}</span>
+                <span>{m.strata[lightboxPlate.id].name}</span>
                 <span className="text-xs font-normal opacity-60">
-                  · {m.layers6[lightboxPlate.id].description}
+                  · {m.strata[lightboxPlate.id].description}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -3063,7 +3086,7 @@ export function DeconstructView({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={lightboxPlate.dataUrl}
-                alt={m.layers6[lightboxPlate.id].name}
+                alt={m.strata[lightboxPlate.id].name}
                 className="h-full w-full rounded-lg object-contain"
               />
             </div>
@@ -3322,7 +3345,7 @@ export function DeconstructView({
                   </div>
                 )}
 
-                {/* 2-Column 6-Layer Toggle Grid (06 Streets down to 01 Terrain, aligned to reference) */}
+                {/* 2-column section toggle grid, top stratum → 01 Underground */}
                 <div className="grid grid-cols-2 gap-1.5">
                   {[...plates].reverse().map((pl) => {
                     const checked = visibleLayers[pl.id];
@@ -3351,7 +3374,7 @@ export function DeconstructView({
                         <span className="font-mono text-[10px] opacity-55">
                           {pl.index}
                         </span>
-                        <span className="truncate">{m.layers6[pl.id].shortName}</span>
+                        <span className="truncate">{m.strata[pl.id].shortName}</span>
                       </button>
                     );
                   })}
