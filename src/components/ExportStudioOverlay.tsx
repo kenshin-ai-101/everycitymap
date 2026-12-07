@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -41,6 +42,7 @@ import {
 import { getTheme } from '@/lib/themes';
 import { HolidayCardOverlay } from './HolidayCardOverlay';
 import { ShareModal } from './ShareModal';
+import { FormatCompareModal } from './FormatCompareModal';
 import type {
   AtmosphereState,
   CameraState,
@@ -130,6 +132,7 @@ export function ExportStudioOverlay({
 
   // Post-download auto-Share & confirmation toast
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
   const [postDownloadBanner, setPostDownloadBanner] = useState<{
     message: string;
@@ -175,20 +178,29 @@ export function ExportStudioOverlay({
   const baseH = swappedOrientation ? preset.width : preset.height;
   const aspect = baseW / Math.max(1, baseH);
 
-  const targetDims = useMemo(() => {
+  const tierDims = useMemo(() => {
     const nativeMax = Math.max(1, baseW, baseH);
-    const desiredLong =
-      quality === '1080p'
-        ? 1600
-        : quality === 'print'
-          ? Math.max(4000, Math.min(6000, nativeMax))
-          : 8000;
-    const scale = desiredLong / nativeMax;
+    const s1080 = 1600 / nativeMax;
+    const printLong = nativeMax >= 2000 ? Math.min(8000, nativeMax) : 3000;
+    const sPrint = printLong / nativeMax;
+    const s8k = 8000 / nativeMax;
     return {
-      width: Math.round(baseW * scale),
-      height: Math.round(baseH * scale),
+      '1080p': {
+        width: Math.round(baseW * s1080),
+        height: Math.round(baseH * s1080),
+      },
+      print: {
+        width: Math.round(baseW * sPrint),
+        height: Math.round(baseH * sPrint),
+      },
+      '8k': {
+        width: Math.round(baseW * s8k),
+        height: Math.round(baseH * s8k),
+      },
     };
-  }, [baseW, baseH, quality]);
+  }, [baseW, baseH]);
+
+  const targetDims = tierDims[quality];
 
   const handleCategoryChange = (cat: ExportCategory) => {
     setCategory(cat);
@@ -216,7 +228,9 @@ export function ExportStudioOverlay({
   };
 
   const generatePreview = useCallback(
-    async (nextStyle = posterStyle) => {
+    async (nextStyle = posterStyle, withSignature?: boolean) => {
+      const includeSig =
+        withSignature !== undefined ? withSignature : quality === '1080p';
       setRendering(true);
       setProgress(12);
       setStatusText('Preparing preview…');
@@ -242,6 +256,7 @@ export function ExportStudioOverlay({
           giftMark,
           holidayFrame,
           holidayGreeting,
+          includeSignature: includeSig,
           onProgress: (p, msg) => {
             setProgress(p);
             setStatusText(msg);
@@ -253,6 +268,7 @@ export function ExportStudioOverlay({
       }
     },
     [
+      quality,
       posterStyle,
       baseW,
       baseH,
@@ -274,13 +290,22 @@ export function ExportStudioOverlay({
     ]
   );
 
+  const isFlat1080p = quality === '1080p';
+  useEffect(() => {
+    if (step !== 2) return;
+    const t = setTimeout(() => {
+      void generatePreview(posterStyle, isFlat1080p);
+    }, 50);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFlat1080p, step]);
+
   const handleContinue = () => {
     setFormatMenuOpen(false);
     setSizeDropdownOpen(false);
     setHolidayMenuOpen(false);
     setPreviewUrl(null);
     setStep(2);
-    void generatePreview();
   };
 
   const handleExportDownload = async () => {
@@ -307,6 +332,7 @@ export function ExportStudioOverlay({
         giftMark,
         holidayFrame,
         holidayGreeting,
+        includeSignature: quality === '1080p',
         onProgress: (p, msg) => {
           setProgress(p);
           setStatusText(msg);
@@ -1034,100 +1060,87 @@ export function ExportStudioOverlay({
                     </span>
                   </div>
 
-                  {(() => {
-                    const nativeMax = Math.max(1, baseW, baseH);
-                    const w1080 = Math.round(baseW * (1600 / nativeMax));
-                    const h1080 = Math.round(baseH * (1600 / nativeMax));
-                    const printLong = Math.max(4000, Math.min(6000, nativeMax));
-                    const wPrint = Math.round(baseW * (printLong / nativeMax));
-                    const hPrint = Math.round(baseH * (printLong / nativeMax));
-                    const w8k = Math.round(baseW * (8000 / nativeMax));
-                    const h8k = Math.round(baseH * (8000 / nativeMax));
-
-                    return (
-                      <div className="space-y-2.5">
-                        <button
-                          type="button"
-                          disabled={rendering}
-                          onClick={() => setQuality('1080p')}
-                          className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
-                            quality === '1080p'
-                              ? 'border-2 border-neutral-950 bg-white'
-                              : 'border-black/12 bg-white hover:border-black/28'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[15px] font-bold tracking-tight text-neutral-950">
-                              Social Preview · 1080p
-                            </span>
-                            <span className="rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-800">
-                              Free
-                            </span>
-                          </div>
-                          <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                            {preset.name} ({w1080} × {h1080}px) · Ready to share · Instant local render.
-                          </p>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={rendering}
-                          onClick={() => setQuality('print')}
-                          className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
-                            quality === 'print'
-                              ? 'border-2 border-neutral-950 bg-white'
-                              : 'border-black/12 bg-white hover:border-black/28'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[15px] font-bold tracking-tight text-neutral-950">
-                              Single City · HD Print
-                            </span>
-                            <div className="flex shrink-0 items-center gap-2">
-                              <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
-                                No account needed
-                              </span>
-                              <span className="text-sm font-bold text-neutral-950">
-                                Free
-                              </span>
-                            </div>
-                          </div>
-                          <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                            Unlimited {cityName} exports · {preset.name} ({wPrint} × {hPrint}px) + flat 8K maps · Instant download.
-                          </p>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={rendering}
-                          onClick={() => setQuality('8k')}
-                          className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
-                            quality === '8k'
-                              ? 'border-2 border-neutral-950 bg-white'
-                              : 'border-black/12 bg-white hover:border-black/28'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-neutral-950">
-                              <Sparkles className="h-4 w-4 shrink-0 text-neutral-800" />
-                              <span>Studio Ultra HD · 8K</span>
-                            </span>
-                            <div className="flex shrink-0 items-center gap-2">
-                              <span className="rounded-full bg-neutral-950 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                                Best detail
-                              </span>
-                              <span className="text-sm font-bold text-neutral-950">
-                                Free
-                              </span>
-                            </div>
-                          </div>
-                          <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                            Up to 8000px archival master ({w8k} × {h8k}px) · Unlimited exports · 8K prints &amp; Holiday frames.
-                          </p>
-                        </button>
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      disabled={rendering}
+                      onClick={() => setQuality('1080p')}
+                      className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
+                        quality === '1080p'
+                          ? 'border-2 border-neutral-950 bg-white'
+                          : 'border-black/12 bg-white hover:border-black/28'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[15px] font-bold tracking-tight text-neutral-950">
+                          Social Preview · 1080p
+                        </span>
+                        <span className="rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-800">
+                          Free
+                        </span>
                       </div>
-                    );
-                  })()}
+                      <p className="m-0 text-xs leading-relaxed text-neutral-500">
+                        {preset.name} ({tierDims['1080p'].width} × {tierDims['1080p'].height}px) · Ready to share · Subtle everycitymap.com signature.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={rendering}
+                      onClick={() => setQuality('print')}
+                      className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
+                        quality === 'print'
+                          ? 'border-2 border-neutral-950 bg-white'
+                          : 'border-black/12 bg-white hover:border-black/28'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[15px] font-bold tracking-tight text-neutral-950">
+                          Single City · 300 DPI HD
+                        </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
+                            No account needed
+                          </span>
+                          <span className="text-sm font-bold text-neutral-950">
+                            Free
+                          </span>
+                        </div>
+                      </div>
+                      <p className="m-0 text-xs leading-relaxed text-neutral-500">
+                        Unlimited {cityName} exports · {preset.name} ({tierDims.print.width} × {tierDims.print.height}px) + flat 8K maps · Watermark-free.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={rendering}
+                      onClick={() => setQuality('8k')}
+                      className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
+                        quality === '8k'
+                          ? 'border-2 border-neutral-950 bg-white'
+                          : 'border-black/12 bg-white hover:border-black/28'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-neutral-950">
+                          <Sparkles className="h-4 w-4 shrink-0 text-neutral-800" />
+                          <span>City Pass · 8K Master</span>
+                        </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="rounded-full bg-neutral-950 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                            Best for 8K prints
+                          </span>
+                          <span className="text-sm font-bold text-neutral-950">
+                            Free
+                          </span>
+                        </div>
+                      </div>
+                      <p className="m-0 text-xs leading-relaxed text-neutral-500">
+                        All cities &amp; 8K formats ({tierDims['8k'].width} × {tierDims['8k'].height}px) · Unlimited exports · 8K prints &amp; Holiday frames.
+                      </p>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-3 pt-1">
@@ -1139,8 +1152,12 @@ export function ExportStudioOverlay({
                   >
                     {rendering ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
+                    ) : quality === '1080p' ? (
                       <Download className="h-4 w-4" />
+                    ) : quality === 'print' ? (
+                      <Check className="h-4 w-4" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" />
                     )}
                     <span>
                       {rendering
@@ -1148,13 +1165,22 @@ export function ExportStudioOverlay({
                         : quality === '1080p'
                           ? 'Download Free 1080p PNG'
                           : quality === 'print'
-                            ? 'Download Free HD Print PNG'
-                            : 'Download Free 8K PNG'}
+                            ? 'Download 300 DPI PNG · Free'
+                            : 'Download 8K Master PNG · Free'}
                     </span>
                   </button>
-                  <p className="m-0 text-center text-xs text-neutral-500">
-                    100% free local render · No watermark · © OpenStreetMap contributors
-                  </p>
+                  <div className="flex items-center justify-between px-1 text-xs text-neutral-500">
+                    <span>No payment · No subscription</span>
+                    <button
+                      type="button"
+                      disabled={rendering}
+                      onClick={() => setCompareModalOpen(true)}
+                      className="inline-flex items-center gap-1 font-medium text-neutral-600 transition hover:text-neutral-950 disabled:opacity-50"
+                    >
+                      <span>Compare all plans</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1171,6 +1197,19 @@ export function ExportStudioOverlay({
           </div>
         </div>
       )}
+
+      {/* Compare All Export Formats Modal */}
+      <FormatCompareModal
+        open={compareModalOpen}
+        onClose={() => setCompareModalOpen(false)}
+        cityName={cityName}
+        presetName={preset.name}
+        dims1080={`${tierDims['1080p'].width} × ${tierDims['1080p'].height} px`}
+        dimsPrint={`${tierDims.print.width} × ${tierDims.print.height} px`}
+        dims8k={`${tierDims['8k'].width} × ${tierDims['8k'].height} px`}
+        selectedQuality={quality}
+        onSelectQuality={(q) => setQuality(q)}
+      />
 
       {/* Post-Download Auto Share Modal */}
       <ShareModal

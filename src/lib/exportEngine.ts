@@ -292,6 +292,7 @@ export interface RenderPosterOptions {
   giftMark?: GiftMarkId;
   holidayFrame?: HolidayFrameId;
   holidayGreeting?: string;
+  includeSignature?: boolean;
   onProgress?: (pct: number, status: string) => void;
 }
 
@@ -321,6 +322,7 @@ async function renderHighResPosterCanvas(
     giftMark = 'none',
     holidayFrame = 'none',
     holidayGreeting = 'Merry Christmas 2026',
+    includeSignature = false,
     onProgress,
   } = opts;
 
@@ -568,6 +570,7 @@ async function renderHighResPosterCanvas(
         coordinatesText: coordsStr,
         showCoordinates: showCoords,
         giftMark,
+        includeSignature,
       });
     } else if (posterStyle === 'editorial') {
       // Soft gradient fade at bottom-left for readability

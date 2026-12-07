@@ -509,6 +509,7 @@ export function drawHolidayPosterOrnamentsAndFooter(
     coordinatesText: string;
     showCoordinates: boolean;
     giftMark: GiftMarkId;
+    includeSignature?: boolean;
   }
 ): void {
   const {
@@ -522,6 +523,7 @@ export function drawHolidayPosterOrnamentsAndFooter(
     coordinatesText,
     showCoordinates,
     giftMark,
+    includeSignature = false,
   } = opts;
   const theme = HOLIDAY_THEMES[frameId];
   const scale = Math.min(width, height) / 1080;
@@ -602,6 +604,14 @@ export function drawHolidayPosterOrnamentsAndFooter(
     ctx.fillStyle = theme.mutedColor;
     ctx.font = `500 ${Math.round(11.5 * scale)}px "Fira Mono", monospace`;
     ctx.fillText(coordinatesText.trim(), cx, curY);
+  }
+
+  if (includeSignature) {
+    ctx.fillStyle = theme.mutedColor;
+    ctx.globalAlpha = 0.65;
+    ctx.font = `500 ${Math.round(10 * scale)}px "Open Sans", sans-serif`;
+    ctx.fillText('everycitymap.com', cx, height - Math.round(11 * scale));
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }

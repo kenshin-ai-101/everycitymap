@@ -66,6 +66,7 @@ import {
 } from '@/lib/holidayFrames';
 import { HolidayCardOverlay } from './HolidayCardOverlay';
 import { ShareModal } from './ShareModal';
+import { FormatCompareModal } from './FormatCompareModal';
 import type {
   DeconstructLayerId,
   DeconstructLayout,
@@ -393,6 +394,7 @@ export function DeconstructView({
   const [titleEditorOpen, setTitleEditorOpen] = useState(false);
   const [holidayMenuOpen, setHolidayMenuOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [exportCategory, setExportCategory] = useState<ExportCategory>('print');
   const [exportPresetId, setExportPresetId] = useState<string>('print-square-18');
   const [swapOrient, setSwapOrient] = useState(false);
@@ -505,20 +507,29 @@ export function DeconstructView({
   const presetBaseH = swapOrient ? activePreset.width : activePreset.height;
   const presetAspect = presetBaseW / Math.max(1, presetBaseH);
 
-  const exportTargetDims = useMemo(() => {
-    const nativeMax = Math.max(presetBaseW, presetBaseH);
-    const desiredLong =
-      exportQuality === '1080p'
-        ? 1600
-        : exportQuality === 'print'
-          ? Math.max(4000, Math.min(6000, nativeMax))
-          : 8000;
-    const scale = desiredLong / Math.max(1, nativeMax);
+  const exportTierDims = useMemo(() => {
+    const nativeMax = Math.max(1, presetBaseW, presetBaseH);
+    const s1080 = 1600 / nativeMax;
+    const printLong = nativeMax >= 2000 ? Math.min(8000, nativeMax) : 3000;
+    const sPrint = printLong / nativeMax;
+    const s8k = 8000 / nativeMax;
     return {
-      width: Math.round(presetBaseW * scale),
-      height: Math.round(presetBaseH * scale),
+      '1080p': {
+        width: Math.round(presetBaseW * s1080),
+        height: Math.round(presetBaseH * s1080),
+      },
+      print: {
+        width: Math.round(presetBaseW * sPrint),
+        height: Math.round(presetBaseH * sPrint),
+      },
+      '8k': {
+        width: Math.round(presetBaseW * s8k),
+        height: Math.round(presetBaseH * s8k),
+      },
     };
-  }, [presetBaseW, presetBaseH, exportQuality]);
+  }, [presetBaseW, presetBaseH]);
+
+  const exportTargetDims = exportTierDims[exportQuality];
 
   const frameBoxStyle = useMemo(() => {
     if (presetAspect >= 1) {
@@ -1201,95 +1212,114 @@ export function DeconstructView({
     return 0.74;
   }, []);
 
-  const generateDeconstructPosterPreview = useCallback(async () => {
-    const previewMax = 1100;
-    const scale = previewMax / Math.max(presetBaseW, presetBaseH);
-    const pw = Math.round(presetBaseW * scale);
-    const ph = Math.round(presetBaseH * scale);
+  const generateDeconstructPosterPreview = useCallback(
+    async (withSignature?: boolean) => {
+      const includeSig =
+        withSignature !== undefined ? withSignature : exportQuality === '1080p';
+      const previewMax = 1100;
+      const scale = previewMax / Math.max(presetBaseW, presetBaseH);
+      const pw = Math.round(presetBaseW * scale);
+      const ph = Math.round(presetBaseH * scale);
 
-    if (layout === 'unfold') {
-      const canvas = await renderUnfoldedDeconstructPosterCanvas({
-        plates,
-        visibleLayers,
-        mask,
-        themeId,
-        cardBgHex: activeColors[0],
-        width: pw,
-        height: ph,
-        title: posterTitle,
-        showCityName,
-        subtitle: posterSubtitle,
-        lat,
-        lng,
-        showCoords: showPosterCoords,
-        showCallouts: showPosterCallouts,
-        showBorder: showPosterBorder,
-        giftMark,
-        holidayFrame,
-        holidayGreeting,
-      });
-      setExportPreviewUrl(canvas.toDataURL('image/png'));
-      return;
-    }
+      if (layout === 'unfold') {
+        const canvas = await renderUnfoldedDeconstructPosterCanvas({
+          plates,
+          visibleLayers,
+          mask,
+          themeId,
+          cardBgHex: activeColors[0],
+          width: pw,
+          height: ph,
+          title: posterTitle,
+          showCityName,
+          subtitle: posterSubtitle,
+          lat,
+          lng,
+          showCoords: showPosterCoords,
+          showCallouts: showPosterCallouts,
+          showBorder: showPosterBorder,
+          giftMark,
+          holidayFrame,
+          holidayGreeting,
+          includeSignature: includeSig,
+        });
+        setExportPreviewUrl(canvas.toDataURL('image/png'));
+        return;
+      }
 
-    const renderer = rendererRef.current;
-    const scene = sceneRef.current;
-    const camera = cameraRef.current;
-    if (!renderer || !scene || !camera) return;
+      const renderer = rendererRef.current;
+      const scene = sceneRef.current;
+      const camera = cameraRef.current;
+      if (!renderer || !scene || !camera) return;
 
-    exportingLockRef.current = true;
-    try {
-      const canvas = await renderTiledDeconstructPosterCanvas({
-        renderer,
-        scene,
-        camera,
-        meshes: meshesRef.current,
-        plates,
-        visibleLayers,
-        mask,
-        layout: layout === 'cascade' ? 'cascade' : 'stack',
-        themeId,
-        width: pw,
-        height: ph,
-        frameHeightRatio: getFrameHeightRatio(),
-        title: posterTitle,
-        showCityName,
-        subtitle: posterSubtitle,
-        lat,
-        lng,
-        showCoords: showPosterCoords,
-        showCallouts: showPosterCallouts,
-        showBorder: showPosterBorder,
-        giftMark,
-        holidayFrame,
-        holidayGreeting,
-      });
-      setExportPreviewUrl(canvas.toDataURL('image/png'));
-    } finally {
-      exportingLockRef.current = false;
-    }
-  }, [
-    presetBaseW,
-    presetBaseH,
-    plates,
-    visibleLayers,
-    mask,
-    layout,
-    themeId,
-    activeColors,
-    getFrameHeightRatio,
-    posterTitle,
-    showCityName,
-    posterSubtitle,
-    lat,
-    lng,
-    showPosterCoords,
-    showPosterCallouts,
-    showPosterBorder,
-    giftMark,
-    holidayFrame,
-    holidayGreeting,
-  ]);
+      exportingLockRef.current = true;
+      try {
+        const canvas = await renderTiledDeconstructPosterCanvas({
+          renderer,
+          scene,
+          camera,
+          meshes: meshesRef.current,
+          plates,
+          visibleLayers,
+          mask,
+          layout: layout === 'cascade' ? 'cascade' : 'stack',
+          themeId,
+          width: pw,
+          height: ph,
+          frameHeightRatio: getFrameHeightRatio(),
+          title: posterTitle,
+          showCityName,
+          subtitle: posterSubtitle,
+          lat,
+          lng,
+          showCoords: showPosterCoords,
+          showCallouts: showPosterCallouts,
+          showBorder: showPosterBorder,
+          giftMark,
+          holidayFrame,
+          holidayGreeting,
+          includeSignature: includeSig,
+        });
+        setExportPreviewUrl(canvas.toDataURL('image/png'));
+      } finally {
+        exportingLockRef.current = false;
+      }
+    },
+    [
+      exportQuality,
+      presetBaseW,
+      presetBaseH,
+      plates,
+      visibleLayers,
+      mask,
+      layout,
+      themeId,
+      activeColors,
+      getFrameHeightRatio,
+      posterTitle,
+      showCityName,
+      posterSubtitle,
+      lat,
+      lng,
+      showPosterCoords,
+      showPosterCallouts,
+      showPosterBorder,
+      giftMark,
+      holidayFrame,
+      holidayGreeting,
+    ]
+  );
+
+  // Live update Step 2 left preview on open and when toggling 1080p (subtle signature) vs HD/8K (watermark-free)
+  const is1080pSelected = exportQuality === '1080p';
+  useEffect(() => {
+    if (exportStep !== 2) return;
+    const t = setTimeout(() => {
+      void generateDeconstructPosterPreview(is1080pSelected);
+    }, 50);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [is1080pSelected, exportStep]);
 
   const handleOpenDownloadFraming = () => {
     setLayersMenuOpen(false);
@@ -1327,9 +1357,6 @@ export function DeconstructView({
     setHolidayMenuOpen(false);
     setExportPreviewUrl(null);
     setExportStep(2);
-    setTimeout(() => {
-      void generateDeconstructPosterPreview();
-    }, 60);
   };
 
   const handleDownloadHighResPoster = async () => {
@@ -1361,6 +1388,7 @@ export function DeconstructView({
           giftMark,
           holidayFrame,
           holidayGreeting,
+          includeSignature: exportQuality === '1080p',
           onProgress: (pct, msg) => {
             setExportProgress(pct);
             setExportStatus(msg);
@@ -1396,6 +1424,7 @@ export function DeconstructView({
           giftMark,
           holidayFrame,
           holidayGreeting,
+          includeSignature: exportQuality === '1080p',
           onProgress: (pct, msg) => {
             setExportProgress(pct);
             setExportStatus(msg);
@@ -2797,104 +2826,91 @@ export function DeconstructView({
                         </span>
                       </div>
 
-                      {/* 3 Export Resolution Cards (aligned to Image #1 card rhythm & typography!) */}
-                      {(() => {
-                        const nativeMax = Math.max(1, presetBaseW, presetBaseH);
-                        const w1080 = Math.round(presetBaseW * (1600 / nativeMax));
-                        const h1080 = Math.round(presetBaseH * (1600 / nativeMax));
-                        const printLong = Math.max(4000, Math.min(6000, nativeMax));
-                        const wPrint = Math.round(presetBaseW * (printLong / nativeMax));
-                        const hPrint = Math.round(presetBaseH * (printLong / nativeMax));
-                        const w8k = Math.round(presetBaseW * (8000 / nativeMax));
-                        const h8k = Math.round(presetBaseH * (8000 / nativeMax));
-
-                        return (
-                          <div className="space-y-2.5">
-                            {/* Card 1: Social Preview · 1080p */}
-                            <button
-                              type="button"
-                              disabled={exportingHd}
-                              onClick={() => setExportQuality('1080p')}
-                              className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
-                                exportQuality === '1080p'
-                                  ? 'border-2 border-neutral-950 bg-white'
-                                  : 'border-black/12 bg-white hover:border-black/28'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[15px] font-bold tracking-tight text-neutral-950">
-                                  Social Preview · 1080p
-                                </span>
-                                <span className="rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-800">
-                                  Free
-                                </span>
-                              </div>
-                              <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                                {activePreset.name} ({w1080} × {h1080}px) · Ready to share · Instant local render.
-                              </p>
-                            </button>
-
-                            {/* Card 2: Single City · HD Print */}
-                            <button
-                              type="button"
-                              disabled={exportingHd}
-                              onClick={() => setExportQuality('print')}
-                              className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
-                                exportQuality === 'print'
-                                  ? 'border-2 border-neutral-950 bg-white'
-                                  : 'border-black/12 bg-white hover:border-black/28'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[15px] font-bold tracking-tight text-neutral-950">
-                                  Single City · HD Print
-                                </span>
-                                <div className="flex shrink-0 items-center gap-2">
-                                  <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
-                                    No account needed
-                                  </span>
-                                  <span className="text-sm font-bold text-neutral-950">
-                                    Free
-                                  </span>
-                                </div>
-                              </div>
-                              <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                                Unlimited {cityName} exports · {activePreset.name} ({wPrint} × {hPrint}px) + flat 8K maps · Instant download.
-                              </p>
-                            </button>
-
-                            {/* Card 3: Studio Ultra HD · 8K */}
-                            <button
-                              type="button"
-                              disabled={exportingHd}
-                              onClick={() => setExportQuality('8k')}
-                              className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
-                                exportQuality === '8k'
-                                  ? 'border-2 border-neutral-950 bg-white'
-                                  : 'border-black/12 bg-white hover:border-black/28'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-neutral-950">
-                                  <Sparkles className="h-4 w-4 shrink-0 text-neutral-800" />
-                                  <span>Studio Ultra HD · 8K</span>
-                                </span>
-                                <div className="flex shrink-0 items-center gap-2">
-                                  <span className="rounded-full bg-neutral-950 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                                    Best detail
-                                  </span>
-                                  <span className="text-sm font-bold text-neutral-950">
-                                    Free
-                                  </span>
-                                </div>
-                              </div>
-                              <p className="m-0 text-xs leading-relaxed text-neutral-500">
-                                Up to 8000px archival master ({w8k} × {h8k}px) · Unlimited exports · 8K prints, 6-layer posters &amp; Holiday frames.
-                              </p>
-                            </button>
+                      {/* 3 Export Resolution Cards (1:1 aligned to reference Step 2 wording & native 300 DPI dims, 100% Free!) */}
+                      <div className="space-y-2.5">
+                        {/* Card 1: Social Preview · 1080p */}
+                        <button
+                          type="button"
+                          disabled={exportingHd}
+                          onClick={() => setExportQuality('1080p')}
+                          className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
+                            exportQuality === '1080p'
+                              ? 'border-2 border-neutral-950 bg-white'
+                              : 'border-black/12 bg-white hover:border-black/28'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[15px] font-bold tracking-tight text-neutral-950">
+                              Social Preview · 1080p
+                            </span>
+                            <span className="rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-800">
+                              Free
+                            </span>
                           </div>
-                        );
-                      })()}
+                          <p className="m-0 text-xs leading-relaxed text-neutral-500">
+                            {activePreset.name} ({exportTierDims['1080p'].width} × {exportTierDims['1080p'].height}px) · Ready to share · Subtle everycitymap.com signature.
+                          </p>
+                        </button>
+
+                        {/* Card 2: Single City · 300 DPI HD (Exact Native Print Resolution, Watermark-Free!) */}
+                        <button
+                          type="button"
+                          disabled={exportingHd}
+                          onClick={() => setExportQuality('print')}
+                          className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
+                            exportQuality === 'print'
+                              ? 'border-2 border-neutral-950 bg-white'
+                              : 'border-black/12 bg-white hover:border-black/28'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[15px] font-bold tracking-tight text-neutral-950">
+                              Single City · 300 DPI HD
+                            </span>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
+                                No account needed
+                              </span>
+                              <span className="text-sm font-bold text-neutral-950">
+                                Free
+                              </span>
+                            </div>
+                          </div>
+                          <p className="m-0 text-xs leading-relaxed text-neutral-500">
+                            Unlimited {cityName} exports · {activePreset.name} ({exportTierDims.print.width} × {exportTierDims.print.height}px) + flat 8K maps · Watermark-free.
+                          </p>
+                        </button>
+
+                        {/* Card 3: City Pass · 8K Master (True Tiled 8000px Archival Render!) */}
+                        <button
+                          type="button"
+                          disabled={exportingHd}
+                          onClick={() => setExportQuality('8k')}
+                          className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
+                            exportQuality === '8k'
+                              ? 'border-2 border-neutral-950 bg-white'
+                              : 'border-black/12 bg-white hover:border-black/28'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-neutral-950">
+                              <Sparkles className="h-4 w-4 shrink-0 text-neutral-800" />
+                              <span>City Pass · 8K Master</span>
+                            </span>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className="rounded-full bg-neutral-950 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                                Best for 8K prints
+                              </span>
+                              <span className="text-sm font-bold text-neutral-950">
+                                Free
+                              </span>
+                            </div>
+                          </div>
+                          <p className="m-0 text-xs leading-relaxed text-neutral-500">
+                            All cities &amp; 8K formats ({exportTierDims['8k'].width} × {exportTierDims['8k'].height}px) · Unlimited exports · 8K prints, 6-layer posters &amp; Holiday frames.
+                          </p>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Primary CTA + Helper Row + Full-Width 6 Transparent PNG Layers (.ZIP) Card */}
@@ -2907,8 +2923,12 @@ export function DeconstructView({
                       >
                         {exportingHd ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
+                        ) : exportQuality === '1080p' ? (
                           <Download className="h-4 w-4" />
+                        ) : exportQuality === 'print' ? (
+                          <Check className="h-4 w-4" />
+                        ) : (
+                          <Sparkles className="h-4 w-4" />
                         )}
                         <span>
                           {exportingHd
@@ -2916,26 +2936,26 @@ export function DeconstructView({
                             : exportQuality === '1080p'
                               ? 'Download Free 1080p PNG'
                               : exportQuality === 'print'
-                                ? `Download Free 300 DPI PNG`
-                                : `Download Free 8K PNG`}
+                                ? `Download 300 DPI PNG · Free`
+                                : `Download 8K Master PNG · Free`}
                         </span>
                       </button>
 
-                      {/* Clean metadata & Unfolded 2×3 link row */}
+                      {/* Reference-aligned metadata & Compare all plans ↗ link row */}
                       <div className="flex items-center justify-between px-1 text-xs text-neutral-500">
-                        <span>100% free local render · No watermark</span>
+                        <span>No payment · No subscription</span>
                         <button
                           type="button"
                           disabled={exportingHd}
-                          onClick={() => void handleDownloadUnfoldedPng()}
+                          onClick={() => setCompareModalOpen(true)}
                           className="inline-flex items-center gap-1 font-medium text-neutral-600 transition hover:text-neutral-950 disabled:opacity-50"
                         >
-                          <span>Unfolded 2×3 PNG</span>
+                          <span>Compare all plans</span>
                           <ArrowUpRight className="h-3.5 w-3.5" />
                         </button>
                       </div>
 
-                      {/* Full-Width Secondary Pack Card matching Image #1 */}
+                      {/* Full-Width Secondary Pack Card matching reference Image #1 */}
                       <button
                         type="button"
                         disabled={downloadingZip || exportingHd}
@@ -2951,7 +2971,7 @@ export function DeconstructView({
                           <span>6 Transparent PNG Layers (.ZIP)</span>
                         </span>
                         <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
-                          Free
+                          Free · Studio Pack
                         </span>
                       </button>
                     </div>
@@ -3375,6 +3395,21 @@ export function DeconstructView({
           </div>
         </div>
       )}
+
+      {/* Compare All Export Formats Modal (opened by "Compare all plans ↗") */}
+      <FormatCompareModal
+        open={compareModalOpen}
+        onClose={() => setCompareModalOpen(false)}
+        cityName={cityName}
+        presetName={activePreset.name}
+        dims1080={`${exportTierDims['1080p'].width} × ${exportTierDims['1080p'].height} px`}
+        dimsPrint={`${exportTierDims.print.width} × ${exportTierDims.print.height} px`}
+        dims8k={`${exportTierDims['8k'].width} × ${exportTierDims['8k'].height} px`}
+        selectedQuality={exportQuality}
+        onSelectQuality={(q) => setExportQuality(q)}
+        onDownloadZip={() => void handleDownloadZip()}
+        onDownloadUnfolded={() => void handleDownloadUnfoldedPng()}
+      />
 
       {/* 3D Deconstruct Share Modal (1:1 aligned to everycitymap.com Share this map) */}
       <ShareModal

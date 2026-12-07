@@ -39,6 +39,7 @@ export interface DeconstructPosterOptions {
   giftMark?: GiftMarkId;
   holidayFrame?: HolidayFrameId;
   holidayGreeting?: string;
+  includeSignature?: boolean;
   onProgress?: (pct: number, status: string) => void;
 }
 
@@ -75,6 +76,7 @@ export async function renderTiledDeconstructPosterCanvas(
     giftMark = 'none',
     holidayFrame = 'none',
     holidayGreeting = 'Merry Christmas 2026',
+    includeSignature = false,
     onProgress,
   } = opts;
 
@@ -319,6 +321,7 @@ export async function renderTiledDeconstructPosterCanvas(
       coordinatesText: coordsStr,
       showCoordinates: showCoords,
       giftMark,
+      includeSignature,
     });
   } else {
     const hasTitle = showCityName && Boolean(title.trim());
@@ -349,6 +352,7 @@ export async function renderTiledDeconstructPosterCanvas(
 
       const subParts: string[] = [];
       if (subtitle.trim()) subParts.push(subtitle.trim());
+      else if (hasTitle) subParts.push('6-LAYER URBAN ANATOMY');
       if (showCoords) subParts.push(coordsStr);
       if (subParts.length > 0) {
         ctx.fillStyle = mutedInk;
@@ -359,6 +363,16 @@ export async function renderTiledDeconstructPosterCanvas(
           hasTitle ? titleY + Math.round(24 * baseScale) : titleY
         );
       }
+      ctx.restore();
+    }
+
+    if (includeSignature) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = mutedInk;
+      ctx.globalAlpha = 0.6;
+      ctx.font = `500 ${Math.round(10.5 * baseScale)}px "Open Sans", sans-serif`;
+      ctx.fillText('everycitymap.com', width / 2, artY + artH - Math.round(10 * baseScale));
       ctx.restore();
     }
   }
@@ -400,6 +414,7 @@ export interface UnfoldedPosterOptions {
   giftMark?: GiftMarkId;
   holidayFrame?: HolidayFrameId;
   holidayGreeting?: string;
+  includeSignature?: boolean;
   onProgress?: (pct: number, status: string) => void;
 }
 
@@ -430,6 +445,7 @@ export async function renderUnfoldedDeconstructPosterCanvas(
     giftMark = 'none',
     holidayFrame = 'none',
     holidayGreeting = 'Merry Christmas 2026',
+    includeSignature = false,
     onProgress,
   } = opts;
 
@@ -692,7 +708,16 @@ export async function renderUnfoldedDeconstructPosterCanvas(
       coordinatesText: coordsStr,
       showCoordinates: showCoords,
       giftMark,
+      includeSignature,
     });
+  } else if (includeSignature) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = mutedInk;
+    ctx.globalAlpha = 0.6;
+    ctx.font = `500 ${Math.round(10.5 * baseScale)}px "Open Sans", sans-serif`;
+    ctx.fillText('everycitymap.com', width / 2, artY + artH - Math.round(12 * baseScale));
+    ctx.restore();
   }
 
   onProgress?.(98, 'Encoding PNG…');
