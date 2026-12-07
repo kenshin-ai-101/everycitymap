@@ -4,6 +4,7 @@ import type {
   LayerGroupId,
   MapLayerVisibility,
   ThemeCategory,
+  ThemeColorTriplet,
   ThemeId,
 } from './types';
 
@@ -42,6 +43,7 @@ export interface ThemePalette {
   labelRoadHalo: string;
   labelPoi: string;
   deconstructBg: string;
+  deconstructBgInner: string;
 }
 
 export interface ThemeDefinition {
@@ -62,7 +64,7 @@ export const THEMES: ThemeDefinition[] = [
     subtitle: 'Modern color geography',
     category: 'EDITORIAL & PRINT',
     isDarkUi: false,
-    swatchColors: ['#f8f8f5', '#7ea1c6', '#21262d'],
+    swatchColors: ['#ffffff', '#7fa2d4', '#f0b45b'],
     textureMode: 'none',
     palette: {
       background: '#f8f8f5',
@@ -98,7 +100,8 @@ export const THEMES: ThemeDefinition[] = [
       labelRoad: '#38404c',
       labelRoadHalo: '#ffffff',
       labelPoi: '#596370',
-      deconstructBg: '#eff2f6',
+      deconstructBg: '#e6ebf2',
+      deconstructBgInner: '#f7f9fc',
     },
   },
   {
@@ -107,43 +110,44 @@ export const THEMES: ThemeDefinition[] = [
     subtitle: 'Warm archival parchment',
     category: 'EDITORIAL & PRINT',
     isDarkUi: false,
-    swatchColors: ['#f2eadc', '#d5c7ae', '#4a3a2b'],
+    swatchColors: ['#f7f1e5', '#b2c4c4', '#c79252'],
     textureMode: 'paper',
     palette: {
-      background: '#f2eadc',
-      hillshadeShadow: '#9e8b70',
-      hillshadeHighlight: '#fbf6ec',
-      hillshadeAccent: '#cbbba0',
-      water: '#dcd0b8',
-      waterStroke: '#baa88c',
-      waterway: '#d0c2a7',
-      park: '#e2dec8',
-      wood: '#d6d2b8',
-      grass: '#eae5d2',
-      zoneCommercial: '#ebe0cc',
-      zoneIndustrial: '#e6dbc7',
-      zoneResidential: '#eee5d5',
-      zoneInstitutional: '#e3d5bd',
-      aerowayFill: '#e5d9c3',
-      aerowayLine: '#a4937b',
-      buildingFill: '#e1d6c1',
-      buildingMid: '#d2c4aa',
-      buildingTall: '#bcab8e',
-      buildingStroke: '#c7b89c',
-      roadMotorway: '#3a2d22',
-      roadMotorwayCasing: '#f6efe3',
-      roadPrimary: '#594838',
-      roadSecondary: '#816f5d',
-      roadMinor: '#ad9d8a',
-      roadService: '#cfc2b0',
-      rail: '#746352',
+      background: '#f7f1e5',
+      hillshadeShadow: '#9a8970',
+      hillshadeHighlight: '#fcf8ef',
+      hillshadeAccent: '#cfc0a6',
+      water: '#a8bcbc',
+      waterStroke: '#839999',
+      waterway: '#bdd0cf',
+      park: '#c6ccb0',
+      wood: '#9eaa86',
+      grass: '#dce0ca',
+      zoneCommercial: '#e6d3b5',
+      zoneIndustrial: '#dfd2bc',
+      zoneResidential: '#f2eadb',
+      zoneInstitutional: '#ddd4cf',
+      aerowayFill: '#e3d8c5',
+      aerowayLine: '#9e8d77',
+      buildingFill: '#dfd5c3',
+      buildingMid: '#cfc2ad',
+      buildingTall: '#b8a890',
+      buildingStroke: '#c4b69e',
+      roadMotorway: '#4a382c',
+      roadMotorwayCasing: '#f8f2e7',
+      roadPrimary: '#665042',
+      roadSecondary: '#8f7968',
+      roadMinor: '#baa695',
+      roadService: '#d6c8b8',
+      rail: '#8f3e2b',
       boundary: '#b3a189',
       labelPlace: '#302419',
-      labelPlaceHalo: '#f5eee1',
+      labelPlaceHalo: '#f7f1e5',
       labelRoad: '#5c4b3b',
-      labelRoadHalo: '#f5eee1',
+      labelRoadHalo: '#f7f1e5',
       labelPoi: '#796754',
-      deconstructBg: '#efe9dd',
+      deconstructBg: '#e2d7c7',
+      deconstructBgInner: '#f2ebe0',
     },
   },
   {
@@ -152,43 +156,44 @@ export const THEMES: ThemeDefinition[] = [
     subtitle: 'Crisp monochrome print',
     category: 'EDITORIAL & PRINT',
     isDarkUi: false,
-    swatchColors: ['#f7f6f2', '#deded9', '#111111'],
+    swatchColors: ['#faf9f6', '#c7ccd4', '#363940'],
     textureMode: 'paper',
     palette: {
-      background: '#f7f6f2',
+      background: '#faf9f6',
       hillshadeShadow: '#858580',
       hillshadeHighlight: '#ffffff',
       hillshadeAccent: '#c4c4be',
-      water: '#e3e3de',
-      waterStroke: '#a9a9a2',
-      waterway: '#d2d2cc',
-      park: '#ebebea',
-      wood: '#e2e2de',
-      grass: '#f0f0ec',
-      zoneCommercial: '#efefeb',
-      zoneIndustrial: '#e8e8e4',
-      zoneResidential: '#f4f4f0',
-      zoneInstitutional: '#e6e6e1',
-      aerowayFill: '#eaeae5',
-      aerowayLine: '#888882',
-      buildingFill: '#deded9',
-      buildingMid: '#cacac4',
-      buildingTall: '#aeaea7',
-      buildingStroke: '#bcbcb5',
-      roadMotorway: '#0a0a0a',
-      roadMotorwayCasing: '#f7f6f2',
-      roadPrimary: '#1d1d1d',
-      roadSecondary: '#474747',
-      roadMinor: '#848484',
-      roadService: '#bcbcb8',
-      rail: '#3d3d3d',
-      boundary: '#999993',
-      labelPlace: '#0d0d0d',
-      labelPlaceHalo: '#f9f9f6',
-      labelRoad: '#2b2b2b',
-      labelRoadHalo: '#f9f9f6',
-      labelPoi: '#525252',
-      deconstructBg: '#f0f0ed',
+      water: '#c7ccd4',
+      waterStroke: '#8d949e',
+      waterway: '#d8dce2',
+      park: '#d6d9dc',
+      wood: '#bfc4c9',
+      grass: '#e8eaec',
+      zoneCommercial: '#e2e4e7',
+      zoneIndustrial: '#dadce0',
+      zoneResidential: '#f3f3f0',
+      zoneInstitutional: '#d4d7dc',
+      aerowayFill: '#e4e6e9',
+      aerowayLine: '#7d828a',
+      buildingFill: '#d8dadc',
+      buildingMid: '#bfc2c7',
+      buildingTall: '#9da1a8',
+      buildingStroke: '#b2b6bc',
+      roadMotorway: '#111317',
+      roadMotorwayCasing: '#faf9f6',
+      roadPrimary: '#262930',
+      roadSecondary: '#555961',
+      roadMinor: '#92969e',
+      roadService: '#c6c9ce',
+      rail: '#111317',
+      boundary: '#94989f',
+      labelPlace: '#0d0f12',
+      labelPlaceHalo: '#faf9f6',
+      labelRoad: '#2b2e35',
+      labelRoadHalo: '#faf9f6',
+      labelPoi: '#52565e',
+      deconstructBg: '#e3e2dc',
+      deconstructBgInner: '#f2f1ed',
     },
   },
   {
@@ -197,43 +202,44 @@ export const THEMES: ThemeDefinition[] = [
     subtitle: 'Lush botanical & turquoise wash',
     category: 'ARTISTIC',
     isDarkUi: false,
-    swatchColors: ['#f6f2e8', '#68c3d0', '#96ca8c'],
+    swatchColors: ['#f5f3ed', '#86d3e3', '#e6c188'],
     textureMode: 'watercolor',
     palette: {
-      background: '#f6f2e8',
+      background: '#f5f3ed',
       hillshadeShadow: '#8ea39d',
-      hillshadeHighlight: '#fdfaf2',
-      hillshadeAccent: '#cad5cc',
-      water: '#6ec3d1',
-      waterStroke: '#469eae',
-      waterway: '#84d0dc',
-      park: '#a8d59b',
-      wood: '#8dc181',
-      grass: '#c2e2b6',
-      zoneCommercial: '#f1dfc8',
-      zoneIndustrial: '#e9dfd0',
-      zoneResidential: '#f4ede0',
-      zoneInstitutional: '#ecd4be',
-      aerowayFill: '#eadfce',
-      aerowayLine: '#8c9c9e',
-      buildingFill: '#e7dcc9',
-      buildingMid: '#d9c9b1',
-      buildingTall: '#c4b195',
-      buildingStroke: '#cfbfa6',
-      roadMotorway: '#394b52',
-      roadMotorwayCasing: '#faf6ed',
-      roadPrimary: '#52676f',
-      roadSecondary: '#7b8f96',
-      roadMinor: '#adb9bc',
-      roadService: '#d0d7d6',
-      rail: '#5d737a',
-      boundary: '#97a9ad',
-      labelPlace: '#27383f',
-      labelPlaceHalo: '#faf6ee',
-      labelRoad: '#4d6168',
-      labelRoadHalo: '#faf6ee',
-      labelPoi: '#5b7075',
-      deconstructBg: '#edf3f1',
+      hillshadeHighlight: '#fcfaf4',
+      hillshadeAccent: '#ccd6cc',
+      water: '#78c7db',
+      waterStroke: '#489fb8',
+      waterway: '#94d7e6',
+      park: '#b4dc9b',
+      wood: '#88c48c',
+      grass: '#d8e8b6',
+      zoneCommercial: '#f0dec0',
+      zoneIndustrial: '#e8decb',
+      zoneResidential: '#f3efe6',
+      zoneInstitutional: '#e6dff0',
+      aerowayFill: '#eae4d8',
+      aerowayLine: '#83a4b0',
+      buildingFill: '#e8e3d7',
+      buildingMid: '#dbd4c5',
+      buildingTall: '#c7beab',
+      buildingStroke: '#d0c8b8',
+      roadMotorway: '#3589b3',
+      roadMotorwayCasing: '#f8f6f0',
+      roadPrimary: '#52a3c7',
+      roadSecondary: '#7fc0db',
+      roadMinor: '#b4d9e6',
+      roadService: '#d4e6ec',
+      rail: '#d99345',
+      boundary: '#97aeb5',
+      labelPlace: '#24414f',
+      labelPlaceHalo: '#f8f6f0',
+      labelRoad: '#3d697d',
+      labelRoadHalo: '#f8f6f0',
+      labelPoi: '#527380',
+      deconstructBg: '#e7e4d9',
+      deconstructBgInner: '#f5f3ec',
     },
   },
   {
@@ -242,43 +248,44 @@ export const THEMES: ThemeDefinition[] = [
     subtitle: 'Cerulean watercolor & ink',
     category: 'ARTISTIC',
     isDarkUi: false,
-    swatchColors: ['#efede7', '#89adbd', '#2a3339'],
+    swatchColors: ['#fcf7ec', '#82cfe6', '#f0a868'],
     textureMode: 'watercolor',
     palette: {
-      background: '#efede7',
-      hillshadeShadow: '#7d8a8e',
-      hillshadeHighlight: '#f9f8f4',
-      hillshadeAccent: '#bfc8c9',
-      water: '#8eb1c1',
-      waterStroke: '#618596',
-      waterway: '#a3c1ce',
-      park: '#c3cfc1',
-      wood: '#aebfae',
-      grass: '#d3ddd0',
-      zoneCommercial: '#e4e1d8',
-      zoneIndustrial: '#dddad2',
-      zoneResidential: '#ebe8e1',
-      zoneInstitutional: '#d8dad4',
-      aerowayFill: '#e1ded6',
-      aerowayLine: '#859094',
-      buildingFill: '#d4d5cf',
-      buildingMid: '#bfc2bc',
-      buildingTall: '#a2a7a2',
-      buildingStroke: '#b5b8b2',
-      roadMotorway: '#1e262c',
-      roadMotorwayCasing: '#f1efe9',
-      roadPrimary: '#38434a',
-      roadSecondary: '#69747b',
-      roadMinor: '#9ca4a8',
-      roadService: '#c4c9cb',
-      rail: '#4b5861',
-      boundary: '#96a0a5',
-      labelPlace: '#1c2429',
-      labelPlaceHalo: '#f2f0ea',
-      labelRoad: '#3d4951',
-      labelRoadHalo: '#f2f0ea',
-      labelPoi: '#5b676e',
-      deconstructBg: '#eaece9',
+      background: '#fcf7ec',
+      hillshadeShadow: '#828a8c',
+      hillshadeHighlight: '#fefbf4',
+      hillshadeAccent: '#c9c8c0',
+      water: '#7cc4dc',
+      waterStroke: '#4c9ab8',
+      waterway: '#9cd7e8',
+      park: '#b6dfc6',
+      wood: '#8bc7a6',
+      grass: '#d4ecdc',
+      zoneCommercial: '#f6d4b2',
+      zoneIndustrial: '#edd6be',
+      zoneResidential: '#f7f1e5',
+      zoneInstitutional: '#e2dce8',
+      aerowayFill: '#ece5d8',
+      aerowayLine: '#889296',
+      buildingFill: '#ddd8cd',
+      buildingMid: '#ccc6b9',
+      buildingTall: '#b3aca0',
+      buildingStroke: '#c4beb2',
+      roadMotorway: '#2b2726',
+      roadMotorwayCasing: '#fcf7ec',
+      roadPrimary: '#45403d',
+      roadSecondary: '#736c68',
+      roadMinor: '#a8a09b',
+      roadService: '#cfc8c2',
+      rail: '#a63428',
+      boundary: '#9e9992',
+      labelPlace: '#231f1e',
+      labelPlaceHalo: '#fcf7ec',
+      labelRoad: '#47423e',
+      labelRoadHalo: '#fcf7ec',
+      labelPoi: '#66605c',
+      deconstructBg: '#e8e1d4',
+      deconstructBgInner: '#f7f3eb',
     },
   },
   {
@@ -287,43 +294,44 @@ export const THEMES: ThemeDefinition[] = [
     subtitle: 'Transit & rail arteries',
     category: 'TRANSIT & ARCHITECTURAL',
     isDarkUi: false,
-    swatchColors: ['#f5f1e8', '#c9382b', '#22262b'],
+    swatchColors: ['#f7f4ed', '#bdd0dc', '#e08448'],
     textureMode: 'none',
     palette: {
-      background: '#f5f1e8',
+      background: '#f7f4ed',
       hillshadeShadow: '#9a968c',
       hillshadeHighlight: '#fcfaf5',
       hillshadeAccent: '#d6d1c6',
-      water: '#c5d6e1',
-      waterStroke: '#9cb5c5',
-      waterway: '#d0dfe8',
-      park: '#dbe5d4',
-      wood: '#cad8c1',
-      grass: '#e5ece0',
-      zoneCommercial: '#ece6da',
-      zoneIndustrial: '#e6e0d5',
-      zoneResidential: '#f2ede3',
-      zoneInstitutional: '#e6dfd3',
-      aerowayFill: '#e8e2d6',
+      water: '#b5cad6',
+      waterStroke: '#8ca9ba',
+      waterway: '#c7d8e2',
+      park: '#cedcc8',
+      wood: '#b4c9ae',
+      grass: '#dfe8da',
+      zoneCommercial: '#f0cdb2',
+      zoneIndustrial: '#e8d7c5',
+      zoneResidential: '#f3efe6',
+      zoneInstitutional: '#dfdce6',
+      aerowayFill: '#e8e4da',
       aerowayLine: '#8d9299',
-      buildingFill: '#e3ddd2',
-      buildingMid: '#d5cec1',
-      buildingTall: '#c0b8a9',
-      buildingStroke: '#cdc6b9',
-      roadMotorway: '#c9382b',
+      buildingFill: '#e0ddd4',
+      buildingMid: '#cfccc3',
+      buildingTall: '#b8b4ab',
+      buildingStroke: '#c9c5bc',
+      roadMotorway: '#d9382c',
       roadMotorwayCasing: '#f8f5ee',
-      roadPrimary: '#24282e',
-      roadSecondary: '#666c75',
-      roadMinor: '#aaa79f',
-      roadService: '#d2cec5',
-      rail: '#c9382b',
+      roadPrimary: '#3a3d42',
+      roadSecondary: '#6c7078',
+      roadMinor: '#a8abb0',
+      roadService: '#d0d2d4',
+      rail: '#d9382c',
       boundary: '#a3a098',
       labelPlace: '#1b1e23',
-      labelPlaceHalo: '#f7f4ec',
+      labelPlaceHalo: '#f7f4ed',
       labelRoad: '#3a3f47',
-      labelRoadHalo: '#f7f4ec',
+      labelRoadHalo: '#f7f4ed',
       labelPoi: '#636870',
-      deconstructBg: '#f0ede6',
+      deconstructBg: '#e5dfd5',
+      deconstructBgInner: '#f4f0e9',
     },
   },
   {
@@ -332,43 +340,44 @@ export const THEMES: ThemeDefinition[] = [
     subtitle: 'Prussian cyanotype CAD',
     category: 'TRANSIT & ARCHITECTURAL',
     isDarkUi: true,
-    swatchColors: ['#133456', '#3c83ba', '#eaf6ff'],
+    swatchColors: ['#13294b', '#1b5894', '#3b7bc2'],
     textureMode: 'blueprint',
     palette: {
-      background: '#123354',
-      hillshadeShadow: '#081b2e',
-      hillshadeHighlight: '#2c6596',
-      hillshadeAccent: '#1c4d7a',
-      water: '#0a2139',
-      waterStroke: '#57a8e0',
-      waterway: '#102e4d',
-      park: '#184068',
-      wood: '#1b4773',
-      grass: '#153a5f',
-      zoneCommercial: '#194570',
-      zoneIndustrial: '#173f67',
-      zoneResidential: '#14385c',
-      zoneInstitutional: '#1e4e7d',
-      aerowayFill: '#19456e',
-      aerowayLine: '#72b8eb',
-      buildingFill: '#1d4d7c',
-      buildingMid: '#255f96',
-      buildingTall: '#3176b5',
-      buildingStroke: '#5ea9de',
+      background: '#13294b',
+      hillshadeShadow: '#08162b',
+      hillshadeHighlight: '#2f6aa8',
+      hillshadeAccent: '#1c4478',
+      water: '#0c1e3a',
+      waterStroke: '#4a98dc',
+      waterway: '#163763',
+      park: '#1b4378',
+      wood: '#21518f',
+      grass: '#173966',
+      zoneCommercial: '#245896',
+      zoneIndustrial: '#1d487d',
+      zoneResidential: '#173763',
+      zoneInstitutional: '#2a64a8',
+      aerowayFill: '#1e4b82',
+      aerowayLine: '#6eb4eb',
+      buildingFill: '#1e467a',
+      buildingMid: '#2a5f9e',
+      buildingTall: '#3c7cc2',
+      buildingStroke: '#63aae0',
       roadMotorway: '#ffffff',
-      roadMotorwayCasing: '#0d2640',
-      roadPrimary: '#d5eeff',
-      roadSecondary: '#86c2eb',
-      roadMinor: '#4d8bb9',
-      roadService: '#2d628d',
-      rail: '#9ad4ff',
-      boundary: '#5293c4',
+      roadMotorwayCasing: '#0f2240',
+      roadPrimary: '#d8eeff',
+      roadSecondary: '#86c2f0',
+      roadMinor: '#4b8ac4',
+      roadService: '#2b5e94',
+      rail: '#ffffff',
+      boundary: '#5293cc',
       labelPlace: '#f0f8ff',
-      labelPlaceHalo: '#0d2742',
+      labelPlaceHalo: '#0d2240',
       labelRoad: '#c5e6ff',
-      labelRoadHalo: '#0d2742',
+      labelRoadHalo: '#0d2240',
       labelPoi: '#8ec7f0',
-      deconstructBg: '#0c2238',
+      deconstructBg: '#081529',
+      deconstructBgInner: '#122848',
     },
   },
   {
@@ -377,49 +386,167 @@ export const THEMES: ThemeDefinition[] = [
     subtitle: 'Dark nocturnal charcoal',
     category: 'TRANSIT & ARCHITECTURAL',
     isDarkUi: true,
-    swatchColors: ['#0d1015', '#1d2430', '#f0eee8'],
+    swatchColors: ['#1c1e22', '#1b4659', '#e59a28'],
     textureMode: 'none',
     palette: {
-      background: '#0d1015',
-      hillshadeShadow: '#050709',
-      hillshadeHighlight: '#242c38',
-      hillshadeAccent: '#171c24',
-      water: '#06080c',
-      waterStroke: '#222d3d',
-      waterway: '#0a0e16',
-      park: '#111a16',
-      wood: '#0f1713',
-      grass: '#131d19',
-      zoneCommercial: '#141922',
-      zoneIndustrial: '#12161e',
-      zoneResidential: '#10141b',
-      zoneInstitutional: '#181e29',
-      aerowayFill: '#151a22',
-      aerowayLine: '#4a5568',
-      buildingFill: '#171c24',
-      buildingMid: '#202836',
-      buildingTall: '#2d394c',
-      buildingStroke: '#2a3342',
-      roadMotorway: '#f5f2e9',
-      roadMotorwayCasing: '#090b0f',
-      roadPrimary: '#c6cbd4',
-      roadSecondary: '#737c8c',
-      roadMinor: '#3c4452',
-      roadService: '#232933',
-      rail: '#9ca3af',
-      boundary: '#3a4250',
+      background: '#1c1e22',
+      hillshadeShadow: '#0a0b0d',
+      hillshadeHighlight: '#32363d',
+      hillshadeAccent: '#23262b',
+      water: '#132f3d',
+      waterStroke: '#2d6880',
+      waterway: '#1b4659',
+      park: '#1d362c',
+      wood: '#183026',
+      grass: '#223d32',
+      zoneCommercial: '#30291c',
+      zoneIndustrial: '#262420',
+      zoneResidential: '#212328',
+      zoneInstitutional: '#262933',
+      aerowayFill: '#24272d',
+      aerowayLine: '#5a6370',
+      buildingFill: '#25282e',
+      buildingMid: '#30343c',
+      buildingTall: '#424752',
+      buildingStroke: '#3a3f47',
+      roadMotorway: '#eb7f36',
+      roadMotorwayCasing: '#15171a',
+      roadPrimary: '#b8bec7',
+      roadSecondary: '#707680',
+      roadMinor: '#454a52',
+      roadService: '#2c3036',
+      rail: '#f59a42',
+      boundary: '#424750',
       labelPlace: '#f3f4f6',
-      labelPlaceHalo: '#0a0c10',
+      labelPlaceHalo: '#14161a',
       labelRoad: '#b8c0cc',
-      labelRoadHalo: '#0a0c10',
+      labelRoadHalo: '#14161a',
       labelPoi: '#8b95a5',
-      deconstructBg: '#090c11',
+      deconstructBg: '#0d0e11',
+      deconstructBgInner: '#1a1c20',
     },
   },
 ];
 
 export function getTheme(id: ThemeId): ThemeDefinition {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];
+}
+
+/** Reference top-left dropdown theme order matching everycitymap.com */
+export const DECONSTRUCT_THEME_ORDER: ThemeId[] = [
+  'atlas',
+  'watercolor',
+  'wash',
+  'paper',
+  'ink',
+  'metro',
+  'blueprint',
+  'night',
+];
+
+export const THEME_SHORT_NAMES: Record<ThemeId, string> = {
+  atlas: 'Atlas',
+  watercolor: 'Watercolor',
+  wash: 'Ink Wash',
+  paper: 'Paper',
+  ink: 'Ink',
+  metro: 'Metro',
+  blueprint: 'Blueprint',
+  night: 'Night',
+};
+
+export const THEME_COLOR_SLOTS: ReadonlyArray<{
+  index: 0 | 1 | 2;
+  key: 'base' | 'water' | 'accent';
+  label: string;
+}> = [
+  { index: 0, key: 'base', label: 'Base' },
+  { index: 1, key: 'water', label: 'Water' },
+  { index: 2, key: 'accent', label: 'Accent' },
+];
+
+/** Curated harmonious swatch choices per theme & slot for instant 1-click color customization */
+export const THEME_COLOR_SWATCH_PRESETS: Record<
+  ThemeId,
+  [string[], string[], string[]]
+> = {
+  atlas: [
+    ['#ffffff', '#f8f7f2', '#eef2f6', '#f4efe6'],
+    ['#7fa2d4', '#5b92c9', '#6ab7c9', '#8ea6b8'],
+    ['#f0b45b', '#e08448', '#c95c48', '#7d78c9'],
+  ],
+  watercolor: [
+    ['#f5f3ed', '#faf6ec', '#eef6f3', '#f7efe6'],
+    ['#86d3e3', '#52b8cc', '#6ea9d6', '#72c2b2'],
+    ['#e6c188', '#df9b62', '#cf7a6e', '#94b572'],
+  ],
+  wash: [
+    ['#fcf7ec', '#f5f2ea', '#eef2f3', '#f9f0e4'],
+    ['#82cfe6', '#6da7bd', '#558fa8', '#98bac7'],
+    ['#f0a868', '#d97a54', '#c99352', '#708491'],
+  ],
+  paper: [
+    ['#f7f1e5', '#f2e8d4', '#ebe2ce', '#f8f4eb'],
+    ['#b2c4c4', '#8ea8a8', '#9eb5c7', '#c7baa2'],
+    ['#c79252', '#b06b42', '#8c7a5b', '#6d8259'],
+  ],
+  ink: [
+    ['#faf9f6', '#f2f1ed', '#e8e8e3', '#ffffff'],
+    ['#c7ccd4', '#aeb5c0', '#d5d8dd', '#9098a3'],
+    ['#363940', '#181a1f', '#5c6069', '#8a4a3a'],
+  ],
+  metro: [
+    ['#f7f4ed', '#ffffff', '#efece4', '#f2f4f7'],
+    ['#bdd0dc', '#8fb5cc', '#a4c4bd', '#c7cfd6'],
+    ['#e08448', '#d43528', '#d9a036', '#2e6db4'],
+  ],
+  blueprint: [
+    ['#13294b', '#0d1f3c', '#18365e', '#102438'],
+    ['#1b5894', '#134273', '#246da8', '#155269'],
+    ['#3b7bc2', '#60b5f5', '#f0b85b', '#52d1c4'],
+  ],
+  night: [
+    ['#1c1e22', '#0d1015', '#171923', '#1a181c'],
+    ['#1b4659', '#162d47', '#133d3c', '#263445'],
+    ['#e59a28', '#f2784b', '#60a5fa', '#a78bfa'],
+  ],
+};
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const num = parseInt(full, 16);
+  if (Number.isNaN(num)) return [128, 128, 128];
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+export function mixHex(hexA: string, hexB: string, ratioB: number): string {
+  const [r1, g1, b1] = parseHexRgb(hexA);
+  const [r2, g2, b2] = parseHexRgb(hexB);
+  const t = Math.max(0, Math.min(1, ratioB));
+  const r = Math.round(r1 + (r2 - r1) * t);
+  const g = Math.round(g1 + (g2 - g1) * t);
+  const b = Math.round(b1 + (b2 - b1) * t);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+export function getEffectiveThemeColors(
+  themeId: ThemeId,
+  customColors?: ThemeColorTriplet
+): ThemeColorTriplet {
+  const def = getTheme(themeId).swatchColors;
+  if (!customColors) return [def[0], def[1], def[2]];
+  return [
+    customColors[0] || def[0],
+    customColors[1] || def[1],
+    customColors[2] || def[2],
+  ];
 }
 
 export interface DeconstructLayerMeta {
@@ -495,6 +622,7 @@ export interface BuildStyleOptions {
   isolatedLayer?: LayerGroupId;
   transparentBackground?: boolean;
   includeTerrainDem?: boolean;
+  customColors?: ThemeColorTriplet;
 }
 
 const OPENFREEMAP_TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -545,7 +673,7 @@ export function buildMapStyle(
 ): StyleSpecification {
   const iso = options.isolatedLayer ?? 'all';
   if (iso !== 'all') {
-    const decStyle = buildDeconstructStyle(themeId);
+    const decStyle = buildDeconstructStyle(themeId, options.customColors);
     const groupPrefixes: Record<DeconstructLayerId, string> = {
       terrain: 'dec-topo-',
       water: 'dec-water',
@@ -556,6 +684,7 @@ export function buildMapStyle(
     };
     const prefix = groupPrefixes[iso];
     const theme = getTheme(themeId);
+    const [effBase] = getEffectiveThemeColors(themeId, options.customColors);
     const filteredLayers = decStyle.layers.filter((l) => l.id.startsWith(prefix));
     const usedSources = new Set<string>();
     for (const l of filteredLayers) {
@@ -579,11 +708,7 @@ export function buildMapStyle(
           paint: {
             'background-color': options.transparentBackground
               ? 'rgba(0,0,0,0)'
-              : theme.isDarkUi
-                ? theme.palette.background
-                : themeId === 'paper'
-                  ? '#f5efe3'
-                  : '#ffffff',
+              : effBase,
           },
         },
         ...filteredLayers,
@@ -592,7 +717,21 @@ export function buildMapStyle(
   }
 
   const theme = getTheme(themeId);
-  const p = theme.palette;
+  const [cBase, cWater, cAccent] = getEffectiveThemeColors(themeId, options.customColors);
+  const hasCustom = Boolean(options.customColors);
+  const p: ThemePalette = hasCustom
+    ? {
+        ...theme.palette,
+        background: cBase,
+        water: cWater,
+        waterStroke: mixHex(cWater, theme.isDarkUi ? '#ffffff' : '#102030', theme.isDarkUi ? 0.35 : 0.28),
+        waterway: mixHex(cWater, cBase, 0.25),
+        zoneCommercial: mixHex(cAccent, cBase, theme.isDarkUi ? 0.52 : 0.66),
+        zoneIndustrial: mixHex(cAccent, cBase, theme.isDarkUi ? 0.65 : 0.78),
+        zoneResidential: mixHex(cBase, theme.isDarkUi ? '#ffffff' : '#1a1a1a', 0.035),
+        rail: theme.isDarkUi ? mixHex(cAccent, '#ffffff', 0.25) : mixHex(cAccent, '#2a1a14', 0.28),
+      }
+    : theme.palette;
   const showAnyLabels = !options.layers.hideAllLabels;
   const showPlace = showAnyLabels && options.layers.showPlaceLabels;
   const showRoad = showAnyLabels && options.layers.showRoadLabels;
@@ -1123,177 +1262,163 @@ export function buildMapStyle(
  * Designed for 2× supersampled 2400×1800 rendering at (zoom + 1.0), streaming 4× higher-resolution
  * OSM vector tiles (z13/z14 buildings, micro-canals, pocket parks, residential alleys, rail & runways).
  */
-export function buildDeconstructStyle(themeId: ThemeId): StyleSpecification {
+export function buildDeconstructStyle(
+  themeId: ThemeId,
+  customColors?: ThemeColorTriplet
+): StyleSpecification {
   const theme = getTheme(themeId);
   const p = theme.palette;
   const dark = theme.isDarkUi;
+  const [cBase, cWater, cAccent] = getEffectiveThemeColors(themeId, customColors);
 
-  // 01 Topography — pure white/parchment/dark landmass + alpha-masked Mapterhorn 3D relief + pale basin
-  const topoLand = dark ? p.background : themeId === 'paper' ? '#f6f0e4' : '#ffffff';
+  // 01 Topography — authentic per-theme ground driven by Color 1 (Base) + alpha-masked Mapterhorn 3D relief
+  const topoLand = cBase;
   const topoReliefVariant = dark
     ? 'topo-dark'
-    : themeId === 'paper'
+    : themeId === 'paper' || themeId === 'wash'
       ? 'topo-warm'
       : 'topo';
-  const topoBasin = dark
-    ? themeId === 'blueprint'
-      ? '#0d2640'
-      : '#070a0f'
-    : themeId === 'paper'
-      ? '#ebe2ce'
-      : '#e3ecf6';
-  const topoCoast = dark
-    ? themeId === 'blueprint'
-      ? '#559cd1'
-      : '#3b485c'
-    : '#aebac7';
-  const topoDrainage = dark ? 'rgba(148,184,224,0.28)' : '#c5cfd9';
-  const topoBorder = dark ? 'rgba(255,255,255,0.26)' : '#bcc5cf';
-  const topoSand = dark ? 'rgba(255,255,255,0.06)' : '#f2efe7';
+  const topoBasin = mixHex(cBase, cWater, dark ? 0.32 : 0.24);
+  const topoCoast = mixHex(cBase, cWater, dark ? 0.58 : 0.46);
+  const topoDrainage = mixHex(cBase, cWater, dark ? 0.40 : 0.34);
+  const topoBorder = dark
+    ? mixHex(cBase, '#ffffff', 0.24)
+    : mixHex(cBase, '#334155', 0.24);
+  const topoSand = dark
+    ? mixHex(cBase, '#ffffff', 0.06)
+    : mixHex(cBase, '#d6ccb8', 0.28);
 
-  // 02 Hydrology — two-tone ocean/river cobalt + crisp canal/stream filigree
-  const hydroFill =
-    themeId === 'atlas'
-      ? '#7b9ec9'
-      : themeId === 'watercolor'
-        ? '#58bdd2'
-        : themeId === 'wash'
-          ? '#7ba3b8'
-          : themeId === 'blueprint'
-            ? '#1d5a91'
-            : themeId === 'night'
-              ? '#1e3e66'
-              : p.water;
-  const hydroShallow =
-    themeId === 'atlas'
-      ? '#a8c6e0'
-      : themeId === 'watercolor'
-        ? '#97dce6'
-        : themeId === 'blueprint'
-          ? '#2a75b3'
-          : themeId === 'night'
-            ? '#2a5385'
-            : p.waterway;
-  const hydroStroke =
-    themeId === 'blueprint'
-      ? '#73c7ff'
-      : themeId === 'night'
-        ? '#457db8'
-        : themeId === 'ink'
-          ? '#70706a'
-          : '#4a73a8';
-  const hydroWay =
-    themeId === 'blueprint'
-      ? '#62b8f2'
-      : themeId === 'night'
-        ? '#3f73ab'
-        : themeId === 'ink'
-          ? '#82827c'
-          : themeId === 'paper'
-            ? '#a69375'
-            : '#547fb8';
+  // 02 Hydrology — driven directly by Color 2 (Water) with harmonious deep/shallow/stroke derivation
+  const hydroFill = cWater;
+  const hydroShallow = mixHex(cWater, cBase, dark ? 0.28 : 0.34);
+  const hydroStroke = dark
+    ? mixHex(cWater, '#ffffff', 0.42)
+    : mixHex(cWater, '#162638', 0.34);
+  const hydroWay = dark
+    ? mixHex(cWater, '#ffffff', 0.30)
+    : mixHex(cWater, '#1f364d', 0.26);
 
-  // 03 Green Canopy — rich multi-tiered botanical emerald, forest, park & wetland wash
-  const greenWood =
-    themeId === 'ink'
-      ? '#8a8a84'
-      : themeId === 'paper'
-        ? '#83916a'
-        : themeId === 'blueprint'
-          ? '#298f7c'
-          : themeId === 'night'
-            ? '#1f8058'
-            : '#348d5d';
-  const greenPark =
-    themeId === 'ink'
-      ? '#b0b0aa'
-      : themeId === 'paper'
-        ? '#a5b28c'
-        : themeId === 'blueprint'
-          ? '#3db09a'
-          : themeId === 'night'
-            ? '#2da171'
-            : '#5db982';
-  const greenGrass =
-    themeId === 'ink'
-      ? '#cccccc'
-      : themeId === 'paper'
-        ? '#c3cbb0'
-        : themeId === 'blueprint'
-          ? '#247569'
-          : themeId === 'night'
-            ? '#1a6144'
-            : '#9cd9b0';
+  // 03 Green Canopy — pixel-sampled reference signatures per each of the 8 visual styles
+  const greenMap: Record<ThemeId, [string, string, string]> = {
+    atlas: ['#3c9c74', '#5db982', '#acdcbc'],
+    watercolor: ['#5cac8c', '#8bc776', '#d4e49c'],
+    wash: ['#449c74', '#74bd96', '#ace4c4'],
+    paper: ['#5c7454', '#849474', '#bcc4a4'],
+    ink: ['#2c3438', '#525a60', '#a8aeb4'],
+    metro: ['#5c7c5c', '#849c7c', '#c2d0bc'],
+    blueprint: ['#347cc4', '#4a94db', '#214f85'],
+    night: ['#2c7c5c', '#3aa374', '#1d523e'],
+  };
+  const [greenWood, greenPark, greenGrass] = greenMap[themeId];
 
-  // 04 Urban Zones — crisp multi-hued functional planning mosaic
-  const zoneCommercial =
-    themeId === 'ink'
-      ? '#666660'
-      : themeId === 'blueprint'
-        ? '#f5bd6c'
-        : themeId === 'night'
-          ? '#e0a040'
-          : '#dda03e';
-  const zoneCommercialEdge =
-    themeId === 'ink'
-      ? '#444440'
-      : themeId === 'blueprint'
-        ? '#ffd699'
-        : '#bd8326';
+  // 04 Urban Zones — driven directly by Color 3 (Accent) + exact reference industrial & institutional harmony
+  const zoneCommercial = cAccent;
+  const zoneCommercialEdge = dark
+    ? mixHex(cAccent, '#ffffff', 0.24)
+    : mixHex(cAccent, '#2a1c0a', 0.20);
   const zoneIndustrial =
     themeId === 'ink'
-      ? '#94948e'
+      ? mixHex(cAccent, cBase, 0.28)
       : themeId === 'blueprint'
-        ? '#cfa07a'
+        ? mixHex(cAccent, cBase, 0.30)
         : themeId === 'night'
-          ? '#b88b68'
-          : '#cca06e';
+          ? mixHex(cAccent, '#6b4a14', 0.28)
+          : mixHex(cAccent, '#b89674', 0.26);
   const zoneInstitutional =
     themeId === 'ink'
-      ? '#7c7c76'
+      ? mixHex(cAccent, cBase, 0.42)
       : themeId === 'blueprint'
-        ? '#a494eb'
+        ? mixHex(cAccent, '#9bd0ff', 0.42)
         : themeId === 'night'
-          ? '#9280de'
-          : '#9c86cc';
+          ? '#6e7a8c'
+          : themeId === 'paper'
+            ? '#a99fa8'
+            : themeId === 'metro'
+              ? '#a5a7ba'
+              : themeId === 'watercolor'
+                ? '#c4bdd4'
+                : '#b8afd4';
   const zoneAero =
-    themeId === 'blueprint' ? '#8dbce8' : themeId === 'night' ? '#7b88a8' : '#a799cc';
+    themeId === 'ink'
+      ? '#92979f'
+      : themeId === 'blueprint'
+        ? '#6ba8e5'
+        : themeId === 'night'
+          ? '#647082'
+          : mixHex(zoneInstitutional, cWater, 0.18);
 
-  // 05 Built-up Areas — continuous metropolitan built-up silhouette + dense z13/z14 building footprints
-  const builtFabric =
-    themeId === 'blueprint'
-      ? '#3872a6'
-      : themeId === 'night'
-        ? '#334054'
-        : themeId === 'paper'
-          ? '#cac0ad'
-          : '#c3c8cf';
-  const builtFootprint =
-    themeId === 'blueprint'
-      ? '#6bb3eb'
-      : themeId === 'night'
-        ? '#64748b'
-        : themeId === 'paper'
-          ? '#98886e'
-          : '#78828f';
-  const builtTall =
-    themeId === 'blueprint'
-      ? '#bae3ff'
-      : themeId === 'night'
-        ? '#a0aec0'
-        : themeId === 'paper'
-          ? '#64523c'
-          : '#38414f';
+  // 05 Built-up Areas — exact reference silhouette density per theme
+  const builtMap: Record<ThemeId, [string, string, string]> = {
+    atlas: ['#c8ccd0', '#78828f', '#38414f'],
+    watercolor: ['#e5e1d5', '#b3ad9e', '#7d776a'],
+    wash: ['#ccc8bc', '#8a867a', '#4a4740'],
+    paper: ['#c7bcb0', '#8e8275', '#594d42'],
+    ink: ['#c4c6ca', '#7a7e85', '#2e3138'],
+    metro: ['#ccc8c0', '#86837c', '#474540'],
+    blueprint: ['#224373', '#4a82bd', '#8ec4f5'],
+    night: ['#2e3238', '#4d535c', '#7c8490'],
+  };
+  const [builtFabric, builtFootprint, builtTall] = builtMap[themeId];
 
-  // 06 Streets & Rail — copperplate hairline road web + signature crimson transit/rail/runways
+  // 06 Streets & Rail — exact reference road web & rail accent per theme (adapts smoothly to custom colors!)
+  const hasCustom = Boolean(customColors);
+  const streetMotorway =
+    themeId === 'watercolor' && hasCustom
+      ? mixHex(cWater, '#18445c', 0.42)
+      : themeId === 'metro' && hasCustom
+        ? mixHex(cAccent, '#d9382c', 0.52)
+        : themeId === 'night' && hasCustom
+          ? cAccent
+          : p.roadMotorway;
+  const streetPrimary =
+    themeId === 'watercolor' && hasCustom
+      ? mixHex(cWater, '#205570', 0.25)
+      : p.roadPrimary;
+  const streetSecondary =
+    themeId === 'watercolor' && hasCustom
+      ? mixHex(cWater, cBase, 0.16)
+      : p.roadSecondary;
+  const streetMinor =
+    themeId === 'watercolor' && hasCustom
+      ? mixHex(cWater, cBase, 0.44)
+      : p.roadMinor;
+  const streetService =
+    themeId === 'watercolor' && hasCustom
+      ? mixHex(cWater, cBase, 0.66)
+      : p.roadService;
+
   const railAccent =
     themeId === 'blueprint'
-      ? '#7dd3fc'
+      ? hasCustom
+        ? mixHex(cAccent, '#ffffff', 0.62)
+        : '#ffffff'
       : themeId === 'night'
-        ? '#fb923c'
-        : themeId === 'ink'
-          ? '#1a1a1a'
-          : '#c9412e';
+        ? hasCustom
+          ? cAccent
+          : '#eb7f36'
+        : themeId === 'watercolor'
+          ? hasCustom
+            ? mixHex(cAccent, '#c97c2e', 0.42)
+            : '#d99345'
+          : themeId === 'ink'
+            ? hasCustom
+              ? cAccent
+              : '#111317'
+            : themeId === 'paper'
+              ? hasCustom
+                ? mixHex(cAccent, '#8f3e2b', 0.55)
+                : '#8f3e2b'
+              : themeId === 'wash'
+                ? hasCustom
+                  ? mixHex(cAccent, '#a63428', 0.55)
+                  : '#a63428'
+                : themeId === 'metro'
+                  ? hasCustom
+                    ? mixHex(cAccent, '#d9382c', 0.55)
+                    : '#d9382c'
+                  : hasCustom
+                    ? mixHex(cAccent, '#c93b2b', 0.55)
+                    : '#c93b2b';
 
   return {
     version: 8,
@@ -1613,7 +1738,7 @@ export function buildDeconstructStyle(themeId: ThemeId): StyleSpecification {
         'source-layer': 'transportation',
         filter: ['==', ['get', 'class'], 'ferry'],
         paint: {
-          'line-color': p.roadMinor,
+          'line-color': streetMinor,
           'line-width': 1.0,
           'line-dasharray': [4, 4],
           'line-opacity': 0.65,
@@ -1627,7 +1752,7 @@ export function buildDeconstructStyle(themeId: ThemeId): StyleSpecification {
         filter: ['in', ['get', 'class'], ['literal', ['service', 'path', 'track', 'pier']]],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': p.roadService,
+          'line-color': streetService,
           'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.35, 14, 0.6, 16, 1.15],
           'line-opacity': 0.72,
         },
@@ -1640,7 +1765,7 @@ export function buildDeconstructStyle(themeId: ThemeId): StyleSpecification {
         filter: ['in', ['get', 'class'], ['literal', ['minor', 'residential', 'living_street', 'unclassified']]],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': p.roadMinor,
+          'line-color': streetMinor,
           'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.45, 13, 0.8, 15, 1.45],
           'line-opacity': 0.88,
         },
@@ -1653,7 +1778,7 @@ export function buildDeconstructStyle(themeId: ThemeId): StyleSpecification {
         filter: ['==', ['get', 'class'], 'tertiary'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': p.roadSecondary,
+          'line-color': streetSecondary,
           'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.45, 10, 0.72, 12, 1.0, 15, 2.0],
           'line-opacity': 0.9,
         },
@@ -1666,7 +1791,7 @@ export function buildDeconstructStyle(themeId: ThemeId): StyleSpecification {
         filter: ['==', ['get', 'class'], 'secondary'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': p.roadSecondary,
+          'line-color': streetSecondary,
           'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.65, 10, 0.95, 12, 1.3, 15, 2.5],
           'line-opacity': 0.95,
         },
@@ -1679,7 +1804,7 @@ export function buildDeconstructStyle(themeId: ThemeId): StyleSpecification {
         filter: ['in', ['get', 'class'], ['literal', ['primary', 'trunk']]],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': p.roadPrimary,
+          'line-color': streetPrimary,
           'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.95, 10, 1.35, 12, 1.85, 15, 3.2],
           'line-opacity': 0.98,
         },
@@ -1692,7 +1817,7 @@ export function buildDeconstructStyle(themeId: ThemeId): StyleSpecification {
         filter: ['==', ['get', 'class'], 'motorway'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': p.roadMotorway,
+          'line-color': streetMotorway,
           'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.35, 10, 1.9, 12, 2.55, 15, 4.2],
         },
       },

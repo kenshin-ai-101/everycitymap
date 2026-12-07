@@ -18,6 +18,7 @@ import type {
   GpxRoute,
   MapLayerVisibility,
   PosterOverlayStyle,
+  ThemeColorTriplet,
   ThemeId,
 } from './types';
 import { computeSolarInfo, getAtmosphereVisuals } from './atmosphere';
@@ -100,7 +101,10 @@ export type DeconstructAreaSpan = 'metro' | 'current' | 'detail';
 export interface CaptureDeconstructOptions {
   camera: CameraState;
   themeId: ThemeId;
+  customColors?: ThemeColorTriplet;
   areaSpan?: DeconstructAreaSpan;
+  /** Exact user box-selected geographic area [west, south, east, north] from Area Crop mode */
+  customAreaBbox?: BBox;
   viewportWidth?: number;
   viewportHeight?: number;
   cityBbox?: BBox;
@@ -121,7 +125,9 @@ export async function captureSixDeconstructPlates(
   const {
     camera,
     themeId,
+    customColors,
     areaSpan = 'current',
+    customAreaBbox,
     viewportWidth = 1440,
     cityBbox,
     onProgress,
@@ -151,7 +157,7 @@ export async function captureSixDeconstructPlates(
     Math.min(15.5, camera.zoom + viewportScaleZoomOffset + pitchComp + spanOffset)
   );
 
-  const style = buildDeconstructStyle(themeId);
+  const style = buildDeconstructStyle(themeId, customColors);
 
   let map: maplibregl.Map | null = null;
   try {
@@ -178,8 +184,22 @@ export async function captureSixDeconstructPlates(
       },
     });
 
-    // When Full City ('metro') is selected and a city bbox exists, fit the exact metropolitan bbox!
-    if (areaSpan === 'metro' && cityBbox) {
+    // Priority 1: Exact user box-selected geographic Area from interactive Area Crop mode!
+    if (customAreaBbox) {
+      map.fitBounds(
+        [
+          [customAreaBbox[0], customAreaBbox[1]],
+          [customAreaBbox[2], customAreaBbox[3]],
+        ],
+        {
+          padding: 0,
+          bearing: camera.bearing,
+          pitch: 0,
+          duration: 0,
+          maxZoom: 16.5,
+        }
+      );
+    } else if (areaSpan === 'metro' && cityBbox) {
       map.fitBounds(
         [
           [cityBbox[0], cityBbox[1]],
@@ -250,6 +270,7 @@ export interface RenderPosterOptions {
   height: number;
   camera: CameraState;
   themeId: ThemeId;
+  customColors?: ThemeColorTriplet;
   mode: '2d' | '3d';
   layers: MapLayerVisibility;
   atmosphere: AtmosphereState;
@@ -263,17 +284,18 @@ export interface RenderPosterOptions {
 }
 
 /**
- * Renders a high-resolution map PNG (1080p, 4K, or up to 8000px!) directly in the browser.
- * Uses an offscreen MapLibre instance sized safely to GPU limits, with crisp vector typography compositing.
+ * Renders a high-resolution map poster canvas (1080p, 4K, or true tiled 8000 × 8000px!)
+ * directly in the browser with crisp vector typography & framing.
  */
-export async function renderHighResPoster(
+async function renderHighResPosterCanvas(
   opts: RenderPosterOptions
-): Promise<string> {
+): Promise<HTMLCanvasElement> {
   const {
     width,
     height,
     camera,
     themeId,
+    customColors,
     mode,
     layers,
     atmosphere,
@@ -287,9 +309,8 @@ export async function renderHighResPoster(
   } = opts;
 
   const theme = getTheme(themeId);
-  onProgress?.(10, 'Preparing high-resolution viewport…');
+  onProgress?.(8, 'Preparing high-resolution viewport…');
 
-  // Calculate inner map area depending on posterStyle
   const isGallery = posterStyle === 'gallery';
   const isSwiss = posterStyle === 'swiss';
 
@@ -304,13 +325,21 @@ export async function renderHighResPoster(
   const mapDestW = width - padX * 2;
   const mapDestH = height - padTop - padBottom;
 
-  // Determine safe offscreen WebGL canvas size (up to 2800px long edge at DPR 1.5 -> ~4200px crisp raster,
-  // tiled seamlessly if larger isn't needed or drawn crisp to target canvas)
-  const maxRenderEdge = 2400;
-  const scaleDown = Math.min(1, maxRenderEdge / Math.max(mapDestW, mapDestH));
-  const renderW = Math.max(320, Math.round(mapDestW * scaleDown));
-  const renderH = Math.max(320, Math.round(mapDestH * scaleDown));
-  const desiredPixelRatio = Math.min(2, Math.max(1, Math.min(width, 4096) / Math.max(renderW, renderH)));
+  const isFlat = mode === '2d' || camera.pitch < 4;
+  // Use true 2×2 tiled MapLibre rendering for ultra-HD flat posters (>3600px, up to 8000×8000px!)
+  const useTiled2x2 = isFlat && Math.max(mapDestW, mapDestH) > 3600;
+
+  const tileDestW = useTiled2x2 ? Math.ceil(mapDestW / 2) : mapDestW;
+  const tileDestH = useTiled2x2 ? Math.ceil(mapDestH / 2) : mapDestH;
+
+  const maxCssEdge = 2000;
+  const scaleDown = Math.min(1, maxCssEdge / Math.max(tileDestW, tileDestH));
+  const renderW = Math.max(320, Math.round(tileDestW * scaleDown));
+  const renderH = Math.max(320, Math.round(tileDestH * scaleDown));
+  const desiredPixelRatio = Math.min(
+    2,
+    Math.max(1, Math.min(Math.max(tileDestW, tileDestH), 4000) / Math.max(renderW, renderH))
+  );
 
   const container = document.createElement('div');
   container.style.position = 'fixed';
@@ -327,10 +356,14 @@ export async function renderHighResPoster(
     layers,
     isolatedLayer: 'all',
     includeTerrainDem: true,
+    customColors,
   });
 
-  // Zoom compensation if render container differs in scale from a ~900px screen viewport
-  const zoomAdjust = Math.log2(Math.min(renderW, renderH) / 760);
+  // Zoom compensation matching the virtual full-poster width vs ~900px screen viewport
+  const fullCssW = useTiled2x2 ? renderW * 2 : renderW;
+  const fullCssH = useTiled2x2 ? renderH * 2 : renderH;
+  const zoomAdjust = Math.log2(Math.min(fullCssW, fullCssH) / 760);
+  const targetZoom = Math.max(1, camera.zoom + zoomAdjust * 0.45);
 
   let map: maplibregl.Map | null = null;
   try {
@@ -342,7 +375,7 @@ export async function renderHighResPoster(
       container,
       style,
       center: [camera.lng, camera.lat],
-      zoom: Math.max(1, camera.zoom + zoomAdjust * 0.45),
+      zoom: targetZoom,
       bearing: camera.bearing,
       pitch: mode === '3d' ? camera.pitch : 0,
       interactive: false,
@@ -355,7 +388,7 @@ export async function renderHighResPoster(
       },
     });
 
-    onProgress?.(35, 'Streaming vector tiles & 3D geometry…');
+    onProgress?.(25, 'Streaming vector tiles & 3D geometry…');
     await waitForMapIdle(map, 18000);
 
     // Apply solar directional light
@@ -417,8 +450,6 @@ export async function renderHighResPoster(
       await waitForMapIdle(map, 4000);
     }
 
-    onProgress?.(75, 'Compositing poster typography & frame…');
-
     const outCanvas = document.createElement('canvas');
     outCanvas.width = width;
     outCanvas.height = height;
@@ -435,9 +466,50 @@ export async function renderHighResPoster(
     ctx.fillStyle = matBg;
     ctx.fillRect(0, 0, width, height);
 
-    // Draw map canvas
-    const srcCanvas = map.getCanvas();
-    ctx.drawImage(srcCanvas, padX, padTop, mapDestW, mapDestH);
+    if (useTiled2x2) {
+      // Precompute exact 4 quadrant centers while centered at [camera.lng, camera.lat]
+      const quadCoords: Array<{ col: number; row: number; lng: number; lat: number }> = [];
+      for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < 2; col++) {
+          const dx = (col === 0 ? -0.5 : 0.5) * renderW;
+          const dy = (row === 0 ? -0.5 : 0.5) * renderH;
+          const ll = map.unproject([renderW / 2 + dx, renderH / 2 + dy]);
+          quadCoords.push({ col, row, lng: ll.lng, lat: ll.lat });
+        }
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padX, padTop, mapDestW, mapDestH);
+      ctx.clip();
+      for (let qi = 0; qi < quadCoords.length; qi++) {
+        const q = quadCoords[qi];
+        onProgress?.(
+          32 + Math.round((qi / 4) * 44),
+          `Rendering Ultra HD quadrant ${qi + 1}/4 (${width}×${height}px)…`
+        );
+        map.jumpTo({
+          center: [q.lng, q.lat],
+          zoom: targetZoom,
+          bearing: camera.bearing,
+          pitch: 0,
+        });
+        await waitTwoFrames();
+        await waitForMapIdle(map, 14000);
+        ctx.drawImage(
+          map.getCanvas(),
+          padX + q.col * tileDestW,
+          padTop + q.row * tileDestH,
+          tileDestW,
+          tileDestH
+        );
+      }
+      ctx.restore();
+    } else {
+      onProgress?.(72, 'Compositing poster typography & frame…');
+      ctx.drawImage(map.getCanvas(), padX, padTop, mapDestW, mapDestH);
+    }
+
+    onProgress?.(82, 'Compositing poster typography & frame…');
 
     // Subtle atmosphere wash if dawn/golden/dusk/night on light theme
     if (!theme.isDarkUi && solar.phase !== 'day') {
@@ -566,12 +638,35 @@ export async function renderHighResPoster(
       ctx.fillText('© OpenStreetMap contributors', width - margin, height - margin);
     }
 
-    onProgress?.(100, 'Ready!');
-    return outCanvas.toDataURL('image/png');
+    onProgress?.(94, 'Encoding high-resolution PNG…');
+    return outCanvas;
   } finally {
     if (map) map.remove();
     container.remove();
   }
+}
+
+export async function renderHighResPoster(
+  opts: RenderPosterOptions
+): Promise<string> {
+  const canvas = await renderHighResPosterCanvas(opts);
+  opts.onProgress?.(100, 'Ready!');
+  return canvas.toDataURL('image/png');
+}
+
+/** Memory-safe Blob exporter for Ultra HD up to 8000 × 8000px posters */
+export async function renderHighResPosterBlob(
+  opts: RenderPosterOptions
+): Promise<Blob> {
+  const canvas = await renderHighResPosterCanvas(opts);
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => {
+      if (b) resolve(b);
+      else reject(new Error('PNG encoding failed'));
+    }, 'image/png');
+  });
+  opts.onProgress?.(100, 'Ready!');
+  return blob;
 }
 
 /** Render a crisp 1080×1080 or 1200×900 social share card from the live map canvas */
@@ -684,12 +779,12 @@ export async function renderUnfoldedSixSheetPng(
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = theme.isDarkUi ? '#0c1017' : '#f5f5f2';
+  ctx.fillStyle = theme.palette.deconstructBg;
   ctx.fillRect(0, 0, w, h);
 
   const ink = theme.isDarkUi ? '#f3f5f8' : '#15181e';
   const muted = theme.isDarkUi ? 'rgba(243,245,248,0.6)' : 'rgba(21,24,30,0.55)';
-  const cardBg = theme.isDarkUi ? '#131922' : '#ffffff';
+  const cardBg = theme.swatchColors[0];
   const borderCol = theme.isDarkUi ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)';
 
   // Header
@@ -747,7 +842,7 @@ export async function renderUnfoldedSixSheetPng(
     ctx.beginPath();
     ctx.roundRect(x, y, cardW, cardH, 14);
     ctx.clip();
-    ctx.fillStyle = theme.isDarkUi ? theme.palette.background : '#ffffff';
+    ctx.fillStyle = cardBg;
     ctx.fillRect(x, y, cardW, cardH);
     ctx.drawImage(images[i], x, y, cardW, cardH);
     ctx.restore();

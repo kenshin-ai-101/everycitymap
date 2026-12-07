@@ -21,6 +21,7 @@ import type {
   GpxRoute,
   LayerGroupId,
   MapLayerVisibility,
+  ThemeColorTriplet,
   ThemeId,
 } from '@/lib/types';
 
@@ -33,6 +34,12 @@ export interface MapCanvasHandle {
   rotateBy: (deltaDeg: number) => void;
   getCamera: () => CameraState;
   getViewportSize: () => { width: number; height: number };
+  unprojectRectToBbox: (rect: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  }) => BBox | null;
   getCanvasElement: () => HTMLCanvasElement | null;
   fitRoute: (route: GpxRoute) => void;
   captureThumbnail: () => string | undefined;
@@ -42,6 +49,7 @@ interface MapCanvasProps {
   initialCamera: CameraState;
   initialBbox?: BBox;
   themeId: ThemeId;
+  customColors?: ThemeColorTriplet;
   mode: '2d' | '3d';
   layers: MapLayerVisibility;
   isolatedLayer: LayerGroupId;
@@ -61,6 +69,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       initialCamera,
       initialBbox,
       themeId,
+      customColors,
       mode,
       layers,
       isolatedLayer,
@@ -116,6 +125,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         layers,
         isolatedLayer,
         includeTerrainDem: true,
+        customColors,
       });
 
       const map = new maplibregl.Map({
@@ -201,8 +211,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Update style when theme, mode, layers, or isolatedLayer changes
+    // Update style when theme, customColors, mode, layers, or isolatedLayer changes
     const firstRenderRef = useRef(true);
+    const customColorKey = customColors ? customColors.join('|') : '';
     useEffect(() => {
       if (firstRenderRef.current) {
         firstRenderRef.current = false;
@@ -216,11 +227,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         layers,
         isolatedLayer,
         includeTerrainDem: true,
+        customColors,
       });
 
       styleLoadedRef.current = false;
       map.setStyle(nextStyle, { diff: true });
-    }, [themeId, mode, layers, isolatedLayer]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [themeId, customColorKey, mode, layers, isolatedLayer]);
 
     // Update directional light smoothly when atmosphere changes
     useEffect(() => {
@@ -417,6 +430,27 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           width: el?.clientWidth || 1440,
           height: el?.clientHeight || 900,
         };
+      },
+      unprojectRectToBbox: (rect) => {
+        const map = mapRef.current;
+        const el = containerRef.current;
+        if (!map || !el) return null;
+        const cRect = el.getBoundingClientRect();
+        const pts: [number, number][] = [
+          [rect.left - cRect.left, rect.top - cRect.top],
+          [rect.right - cRect.left, rect.top - cRect.top],
+          [rect.left - cRect.left, rect.bottom - cRect.top],
+          [rect.right - cRect.left, rect.bottom - cRect.top],
+        ];
+        const lngLats = pts.map(([x, y]) => map.unproject([x, y]));
+        const lngs = lngLats.map((p) => p.lng);
+        const lats = lngLats.map((p) => p.lat);
+        return [
+          Math.min(...lngs),
+          Math.min(...lats),
+          Math.max(...lngs),
+          Math.max(...lats),
+        ];
       },
       getCanvasElement: () => mapRef.current?.getCanvas() ?? null,
       fitRoute: (r) => {

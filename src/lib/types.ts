@@ -8,6 +8,10 @@ export type ThemeId =
   | 'blueprint'
   | 'night';
 
+/** Three customizable signature colors per theme: [Base/Land, Water, Accent/Zones] */
+export type ThemeColorTriplet = [string, string, string];
+export type ThemeColorOverrides = Partial<Record<ThemeId, ThemeColorTriplet>>;
+
 export type ThemeCategory =
   | 'EDITORIAL & PRINT'
   | 'ARTISTIC'

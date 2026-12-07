@@ -46,6 +46,16 @@ export const EXPORT_PRESETS: ExportPreset[] = [
     dpi: 300,
   },
   {
+    id: 'print-square-8k',
+    category: 'print',
+    name: 'Gallery Square 8K',
+    subtitle: '8000 × 8000 px · Ultra HD',
+    width: 8000,
+    height: 8000,
+    printLabel: '26.7 × 26.7 in · 67.7 × 67.7 cm',
+    dpi: 300,
+  },
+  {
     id: 'print-a4',
     category: 'print',
     name: 'A4 Poster',

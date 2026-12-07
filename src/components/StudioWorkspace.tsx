@@ -42,8 +42,16 @@ import { CitySearchModal } from './CitySearchModal';
 import { ExportStudioOverlay } from './ExportStudioOverlay';
 import { ShareModal } from './ShareModal';
 import { DeconstructView } from './DeconstructView';
+import { AreaCropOverlay, type ScreenSelectionRect } from './AreaCropOverlay';
 import { getCityBySlug } from '@/lib/cities';
-import { DECONSTRUCT_LAYERS, getTheme, THEMES } from '@/lib/themes';
+import {
+  DECONSTRUCT_LAYERS,
+  getEffectiveThemeColors,
+  getTheme,
+  THEME_COLOR_SLOTS,
+  THEME_COLOR_SWATCH_PRESETS,
+  THEMES,
+} from '@/lib/themes';
 import {
   computeSolarInfo,
   formatMinutesHHMM,
@@ -57,10 +65,7 @@ import {
   persistSavedMaps,
 } from '@/lib/artworkz';
 import { parseGpxXml, SAMPLE_ROUTES } from '@/lib/gpx';
-import {
-  captureSixDeconstructPlates,
-  type DeconstructAreaSpan,
-} from '@/lib/exportEngine';
+import { captureSixDeconstructPlates } from '@/lib/exportEngine';
 import type {
   AtmosphereState,
   BBox,
@@ -73,6 +78,8 @@ import type {
   SavedMap,
   StudioState,
   ThemeCategory,
+  ThemeColorOverrides,
+  ThemeColorTriplet,
   ThemeId,
   WeatherType,
 } from '@/lib/types';
@@ -138,6 +145,8 @@ export function StudioWorkspace({
   const [timezone, setTimezone] = useState(defaultTz);
   const [cityBbox, setCityBbox] = useState<BBox | undefined>(curated?.bbox);
   const [themeId, setThemeId] = useState<ThemeId>(initialTheme);
+  const [themeColorOverrides, setThemeColorOverrides] = useState<ThemeColorOverrides>({});
+  const [activeStudioColorSlot, setActiveStudioColorSlot] = useState<0 | 1 | 2>(0);
   const [mode, setMode] = useState<'2d' | '3d'>(initialMode);
   const [camera, setCamera] = useState<CameraState>({
     lng: defaultLng,
@@ -186,14 +195,18 @@ export function StudioWorkspace({
   const [routePlaying, setRoutePlaying] = useState(false);
   const [routeProgress, setRouteProgress] = useState(1);
 
-  // Deconstruct 6-Layer state
+  // Deconstruct 6-Layer + Interactive Area Box Selection state
   const [splitting, setSplitting] = useState(false);
   const [splitProgressText, setSplitProgressText] = useState('Splitting…');
-  const [deconstructAreaSpan, setDeconstructAreaSpan] =
-    useState<DeconstructAreaSpan>('current');
+  const [areaPickerOpen, setAreaPickerOpen] = useState(false);
+  const [customDeconstructBbox, setCustomDeconstructBbox] = useState<BBox | undefined>(
+    undefined
+  );
   const [deconstructPlates, setDeconstructPlates] = useState<DeconstructPlate[] | null>(
     null
   );
+  const savedPitchBeforeAreaRef = useRef<number | null>(null);
+  const colorRebuildTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mapRef = useRef<MapCanvasHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -231,12 +244,25 @@ export function StudioWorkspace({
   // Auto-open Deconstruct if ?deconstruct=1 was passed
   const autoDeconstructRan = useRef(false);
   const handleStartDeconstruct = useCallback(
-    async (overrideTheme?: ThemeId, overrideSpan?: DeconstructAreaSpan) => {
+    async (
+      overrideTheme?: ThemeId,
+      overrideColors?: ThemeColorTriplet | null,
+      overrideBbox?: BBox | null
+    ) => {
       if (splitting) return;
       const targetTheme = overrideTheme ?? themeId;
-      const targetSpan = overrideSpan ?? deconstructAreaSpan;
+      const targetColors =
+        overrideColors === null
+          ? undefined
+          : overrideColors ?? themeColorOverrides[targetTheme];
+      const targetBbox =
+        overrideBbox === null
+          ? undefined
+          : overrideBbox ?? customDeconstructBbox;
       if (overrideTheme) setThemeId(overrideTheme);
-      if (overrideSpan) setDeconstructAreaSpan(overrideSpan);
+      if (overrideBbox !== undefined) {
+        setCustomDeconstructBbox(overrideBbox ?? undefined);
+      }
       setActivePanel(null);
       setExportOpen(false);
       setSplitting(true);
@@ -247,20 +273,84 @@ export function StudioWorkspace({
         const plates = await captureSixDeconstructPlates({
           camera: cam,
           themeId: targetTheme,
-          areaSpan: targetSpan,
+          customColors: targetColors,
+          customAreaBbox: targetBbox,
           viewportWidth: vp.width,
           viewportHeight: vp.height,
           cityBbox,
           onProgress: (_idx, msg) => setSplitProgressText(msg),
         });
         setDeconstructPlates(plates);
+        setAreaPickerOpen(false);
       } catch {
         showToast('Could not split map layers — please try again.');
       } finally {
         setSplitting(false);
       }
     },
-    [splitting, camera, themeId, deconstructAreaSpan, cityBbox, showToast]
+    [splitting, camera, themeId, themeColorOverrides, customDeconstructBbox, cityBbox, showToast]
+  );
+
+  const handleChangeThemeColors = useCallback(
+    (tId: ThemeId, nextColors?: ThemeColorTriplet) => {
+      setThemeColorOverrides((prev) => {
+        const updated = { ...prev };
+        if (nextColors) {
+          updated[tId] = nextColors;
+        } else {
+          delete updated[tId];
+        }
+        return updated;
+      });
+      if (deconstructPlates !== null) {
+        if (colorRebuildTimerRef.current) {
+          clearTimeout(colorRebuildTimerRef.current);
+        }
+        colorRebuildTimerRef.current = setTimeout(() => {
+          void handleStartDeconstruct(
+            tId,
+            nextColors ?? null,
+            customDeconstructBbox ?? null
+          );
+        }, 180);
+      }
+    },
+    [deconstructPlates, handleStartDeconstruct, customDeconstructBbox]
+  );
+
+  const handleOpenAreaPicker = useCallback(() => {
+    const curCam = mapRef.current?.getCamera() ?? camera;
+    savedPitchBeforeAreaRef.current = curCam.pitch;
+    setIsolatedLayer('all');
+    setAreaPickerOpen(true);
+    // Flatten pitch to top-down 0° during region box-selection so the box matches 6-layer projection 1:1
+    if (curCam.pitch > 1) {
+      mapRef.current?.flyTo({ pitch: 0 }, 360);
+    }
+  }, [camera]);
+
+  const handleCancelAreaPicker = useCallback(() => {
+    setAreaPickerOpen(false);
+    if (savedPitchBeforeAreaRef.current !== null && mode === '3d') {
+      mapRef.current?.flyTo({ pitch: savedPitchBeforeAreaRef.current }, 360);
+    }
+    savedPitchBeforeAreaRef.current = null;
+  }, [mode]);
+
+  const handleApplyAreaCrop = useCallback(
+    async (rect: ScreenSelectionRect) => {
+      const bbox = mapRef.current?.unprojectRectToBbox(rect);
+      if (!bbox) {
+        showToast('Could not determine selected map area.');
+        return;
+      }
+      await handleStartDeconstruct(themeId, themeColorOverrides[themeId], bbox);
+      if (savedPitchBeforeAreaRef.current !== null && mode === '3d') {
+        mapRef.current?.jumpTo({ pitch: savedPitchBeforeAreaRef.current });
+      }
+      savedPitchBeforeAreaRef.current = null;
+    },
+    [handleStartDeconstruct, themeId, themeColorOverrides, mode, showToast]
   );
 
   const handleMapReady = useCallback(() => {
@@ -432,6 +522,7 @@ export function StudioWorkspace({
     setCountry(place.country);
     setTimezone(nextTz);
     setCityBbox(nextBbox);
+    setCustomDeconstructBbox(undefined);
     setCamera(nextCam);
     if (nextBbox) {
       mapRef.current?.fitBbox(nextBbox, mode === '3d' ? 35 : 0, 1300);
@@ -580,6 +671,7 @@ export function StudioWorkspace({
         initialCamera={camera}
         initialBbox={initialBbox}
         themeId={themeId}
+        customColors={themeColorOverrides[themeId]}
         mode={mode}
         layers={layers}
         isolatedLayer={isolatedLayer}
@@ -751,29 +843,149 @@ export function StudioWorkspace({
                     <div className="space-y-1">
                       {THEMES.filter((t) => t.category === cat).map((t) => {
                         const active = t.id === themeId;
+                        const dots = getEffectiveThemeColors(t.id, themeColorOverrides[t.id]);
+                        const hasOverride = Boolean(themeColorOverrides[t.id]);
                         return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => setThemeId(t.id)}
-                            className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
-                              active
-                                ? theme.isDarkUi
-                                  ? 'bg-white/14'
-                                  : 'bg-black/7'
-                                : 'hover:bg-current/5'
-                            }`}
-                          >
-                            <ThemeSwatch themeId={t.id} size="sm" />
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-semibold leading-tight">
-                                {t.name}
+                          <div key={t.id}>
+                            <button
+                              type="button"
+                              onClick={() => setThemeId(t.id)}
+                              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                                active
+                                  ? theme.isDarkUi
+                                    ? 'bg-white/14'
+                                    : 'bg-black/7'
+                                  : 'hover:bg-current/5'
+                              }`}
+                            >
+                              <ThemeSwatch themeId={t.id} size="sm" />
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-semibold leading-tight">
+                                  {t.name}
+                                </div>
+                                <div className="truncate text-[11px] opacity-60">
+                                  {t.subtitle}
+                                </div>
                               </div>
-                              <div className="truncate text-[11px] opacity-60">
-                                {t.subtitle}
+                              <span className="flex shrink-0 items-center gap-1">
+                                {dots.map((hex, dIdx) => (
+                                  <span
+                                    key={dIdx}
+                                    className="h-2.5 w-2.5 rounded-full ring-1 ring-black/18"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                ))}
+                              </span>
+                            </button>
+
+                            {active && (
+                              <div
+                                className={`mx-1 my-1.5 rounded-xl border p-2 ${
+                                  theme.isDarkUi
+                                    ? 'border-white/10 bg-white/[0.04]'
+                                    : 'border-black/8 bg-black/[0.025]'
+                                }`}
+                              >
+                                <div className="mb-1.5 flex items-center justify-between">
+                                  <span className="text-[10px] font-semibold tracking-wider uppercase opacity-55">
+                                    3 Color Settings
+                                  </span>
+                                  {hasOverride && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleChangeThemeColors(t.id, undefined)}
+                                      className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium opacity-70 hover:bg-current/10 hover:opacity-100"
+                                    >
+                                      <RotateCcw className="h-2.5 w-2.5" />
+                                      Reset
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="grid grid-cols-3 gap-1">
+                                  {THEME_COLOR_SLOTS.map((slot) => {
+                                    const selected = activeStudioColorSlot === slot.index;
+                                    return (
+                                      <button
+                                        key={slot.key}
+                                        type="button"
+                                        onClick={() => setActiveStudioColorSlot(slot.index)}
+                                        className={`flex flex-col items-center gap-1 rounded-lg px-1.5 py-1.5 text-[10px] transition ${
+                                          selected
+                                            ? theme.isDarkUi
+                                              ? 'bg-white/16 font-semibold text-white'
+                                              : 'bg-white font-semibold text-neutral-950 shadow-xs ring-1 ring-black/10'
+                                            : 'opacity-75 hover:bg-current/6 hover:opacity-100'
+                                        }`}
+                                      >
+                                        <span
+                                          className="h-3.5 w-3.5 rounded-full ring-1 ring-black/20"
+                                          style={{ backgroundColor: dots[slot.index] }}
+                                        />
+                                        <span>{slot.label}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                <div className="mt-2 flex items-center justify-between gap-1.5">
+                                  <div className="flex items-center gap-1.5">
+                                    {THEME_COLOR_SWATCH_PRESETS[t.id][
+                                      activeStudioColorSlot
+                                    ].map((presetHex) => {
+                                      const isPicked =
+                                        dots[activeStudioColorSlot].toLowerCase() ===
+                                        presetHex.toLowerCase();
+                                      return (
+                                        <button
+                                          key={presetHex}
+                                          type="button"
+                                          title={`${THEME_COLOR_SLOTS[activeStudioColorSlot].label}: ${presetHex}`}
+                                          onClick={() => {
+                                            const next: ThemeColorTriplet = [
+                                              dots[0],
+                                              dots[1],
+                                              dots[2],
+                                            ];
+                                            next[activeStudioColorSlot] = presetHex;
+                                            handleChangeThemeColors(t.id, next);
+                                          }}
+                                          className={`h-5 w-5 rounded-full transition hover:scale-110 ${
+                                            isPicked
+                                              ? 'ring-2 ring-blue-500 ring-offset-1'
+                                              : 'ring-1 ring-black/20'
+                                          }`}
+                                          style={{ backgroundColor: presetHex }}
+                                        />
+                                      );
+                                    })}
+                                  </div>
+                                  <label
+                                    title="Pick custom color"
+                                    className={`relative flex h-5 cursor-pointer items-center rounded-full border px-1.5 font-mono text-[9px] ${
+                                      theme.isDarkUi
+                                        ? 'border-white/20 bg-white/10'
+                                        : 'border-black/12 bg-white'
+                                    }`}
+                                  >
+                                    <span>{dots[activeStudioColorSlot].toUpperCase()}</span>
+                                    <input
+                                      type="color"
+                                      value={dots[activeStudioColorSlot]}
+                                      onChange={(e) => {
+                                        const next: ThemeColorTriplet = [
+                                          dots[0],
+                                          dots[1],
+                                          dots[2],
+                                        ];
+                                        next[activeStudioColorSlot] = e.target.value;
+                                        handleChangeThemeColors(t.id, next);
+                                      }}
+                                      className="absolute inset-0 cursor-pointer opacity-0"
+                                    />
+                                  </label>
+                                </div>
                               </div>
-                            </div>
-                          </button>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
@@ -1391,7 +1603,7 @@ export function StudioWorkspace({
       </aside>
 
       {/* BOTTOM-CENTER FLOATING LAYER ISOLATION & DECONSTRUCT BAR */}
-      {!exportOpen && (
+      {!exportOpen && !areaPickerOpen && (
         <div className="pointer-events-none fixed bottom-5 left-1/2 z-20 max-w-[calc(100vw-1.5rem)] -translate-x-1/2">
           <div
             className={`pointer-events-auto flex items-center gap-0.5 overflow-x-auto rounded-full p-1.5 text-xs ${dockClass}`}
@@ -1439,7 +1651,7 @@ export function StudioWorkspace({
             <button
               type="button"
               disabled={splitting}
-              onClick={() => void handleStartDeconstruct()}
+              onClick={() => void handleStartDeconstruct(undefined, undefined, null)}
               className={`ml-1 inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 font-semibold transition ${
                 theme.isDarkUi
                   ? 'bg-white text-neutral-950 hover:bg-neutral-200'
@@ -1484,6 +1696,16 @@ export function StudioWorkspace({
         shareUrl={shareUrl}
       />
 
+      {/* INTERACTIVE MAP AREA BOX-SELECTION OVERLAY FOR 6 LAYERS */}
+      {areaPickerOpen && (
+        <AreaCropOverlay
+          applying={splitting}
+          progressText={splitProgressText}
+          onCancel={handleCancelAreaPicker}
+          onApply={(rect) => void handleApplyAreaCrop(rect)}
+        />
+      )}
+
       {/* EXPORT / FRAME & POSTER OVERLAY */}
       {exportOpen && (
         <ExportStudioOverlay
@@ -1492,34 +1714,45 @@ export function StudioWorkspace({
           country={country}
           camera={mapRef.current?.getCamera() ?? camera}
           themeId={themeId}
+          customColors={themeColorOverrides[themeId]}
           mode={mode}
           layers={layers}
           atmosphere={atmosphere}
           timezone={timezone}
           route={activeRoute}
           onClose={() => setExportOpen(false)}
-          onOpenDeconstruct={() => void handleStartDeconstruct()}
+          onOpenDeconstruct={() => void handleStartDeconstruct(undefined, undefined, null)}
         />
       )}
 
-      {/* INTERACTIVE 6-LAYER 3D DECONSTRUCT STUDIO */}
-      {deconstructPlates && (
+      {/* INTERACTIVE 6-LAYER 3D DECONSTRUCT STUDIO (hidden while picking custom Area on live map) */}
+      {deconstructPlates && !areaPickerOpen && (
         <DeconstructView
           citySlug={citySlug}
           cityName={cityName}
           themeId={themeId}
+          themeColorOverrides={themeColorOverrides}
           lat={camera.lat}
           lng={camera.lng}
           plates={deconstructPlates}
-          areaSpan={deconstructAreaSpan}
           reloading={splitting}
           onChangeTheme={(nextTheme) =>
-            void handleStartDeconstruct(nextTheme, deconstructAreaSpan)
+            void handleStartDeconstruct(
+              nextTheme,
+              themeColorOverrides[nextTheme] ?? null,
+              customDeconstructBbox ?? null
+            )
           }
-          onChangeAreaSpan={(nextSpan) =>
-            void handleStartDeconstruct(themeId, nextSpan)
-          }
-          onClose={() => setDeconstructPlates(null)}
+          onChangeThemeColors={handleChangeThemeColors}
+          onOpenAreaPicker={handleOpenAreaPicker}
+          onSwitchToFlatExport={() => {
+            setDeconstructPlates(null);
+            setExportOpen(true);
+          }}
+          onClose={() => {
+            setDeconstructPlates(null);
+            setCustomDeconstructBbox(undefined);
+          }}
         />
       )}
     </div>

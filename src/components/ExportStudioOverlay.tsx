@@ -19,7 +19,8 @@ import { EXPORT_PRESETS } from '@/lib/exportPresets';
 import {
   formatCoordinates,
   renderHighResPoster,
-  triggerDataUrlDownload,
+  renderHighResPosterBlob,
+  triggerBlobDownload,
 } from '@/lib/exportEngine';
 import { getTheme } from '@/lib/themes';
 import type {
@@ -29,6 +30,7 @@ import type {
   GpxRoute,
   MapLayerVisibility,
   PosterOverlayStyle,
+  ThemeColorTriplet,
   ThemeId,
 } from '@/lib/types';
 
@@ -38,6 +40,7 @@ interface ExportStudioOverlayProps {
   country: string;
   camera: CameraState;
   themeId: ThemeId;
+  customColors?: ThemeColorTriplet;
   mode: '2d' | '3d';
   layers: MapLayerVisibility;
   atmosphere: AtmosphereState;
@@ -55,6 +58,7 @@ export function ExportStudioOverlay({
   country,
   camera,
   themeId,
+  customColors,
   mode,
   layers,
   atmosphere,
@@ -98,11 +102,11 @@ export function ExportStudioOverlay({
   const targetDims = useMemo(() => {
     const maxLong =
       quality === '1080p'
-        ? 1440
+        ? 1600
         : quality === '4k'
-          ? 3840
-          : Math.min(8000, Math.max(baseW, baseH));
-    const scale = Math.min(1, maxLong / Math.max(baseW, baseH));
+          ? 4000
+          : 8000;
+    const scale = maxLong / Math.max(baseW, baseH);
     return {
       width: Math.round(baseW * scale),
       height: Math.round(baseH * scale),
@@ -135,6 +139,7 @@ export function ExportStudioOverlay({
         height: Math.round(baseH * s),
         camera,
         themeId,
+        customColors,
         mode,
         layers,
         atmosphere,
@@ -165,11 +170,12 @@ export function ExportStudioOverlay({
     setProgress(8);
     setStatusText(`Rendering ${targetDims.width} × ${targetDims.height}px PNG…`);
     try {
-      const dataUrl = await renderHighResPoster({
+      const blob = await renderHighResPosterBlob({
         width: targetDims.width,
         height: targetDims.height,
         camera,
         themeId,
+        customColors,
         mode,
         layers,
         atmosphere,
@@ -184,9 +190,8 @@ export function ExportStudioOverlay({
           setStatusText(msg);
         },
       });
-      setPreviewUrl(dataUrl);
-      triggerDataUrlDownload(
-        dataUrl,
+      triggerBlobDownload(
+        blob,
         `everycitymap-${citySlug}-${themeId}-${targetDims.width}x${targetDims.height}.png`
       );
     } finally {
@@ -508,18 +513,18 @@ export function ExportStudioOverlay({
                         [
                           [
                             '1080p',
-                            'Social HD · 1440px',
-                            'Fast render for social posts & decks',
+                            'Social Preview · 1080p',
+                            'Fast 1600px render ready to share',
                           ],
                           [
                             '4k',
-                            'Ultra HD · 4K (3840px)',
-                            'Crisp desktop wallpapers & A4/A3 prints',
+                            'Print Studio · 4K (4000px)',
+                            'Crisp 300 DPI wall print & desktop display',
                           ],
                           [
                             'full',
-                            `Master Print · up to ${Math.min(8000, Math.max(baseW, baseH))}px`,
-                            'Full 300 DPI gallery poster dimensions',
+                            'Ultra HD Gallery · 8000px',
+                            'Up to 8000 × 8000px true tiled HD master PNG',
                           ],
                         ] as const
                       ).map(([qId, qTitle, qDesc]) => (
