@@ -5,25 +5,29 @@ import * as THREE from 'three';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Crop,
   Download,
   FileArchive,
-  Grid2x2,
+  Frame,
+  Gift,
   Layers,
   Loader2,
   Maximize2,
   Monitor,
   Move,
-  Printer,
   RefreshCw,
   Rotate3d,
   RotateCcw,
   RotateCw,
   Share2,
   SlidersHorizontal,
+  Sparkles,
+  TreePine,
   X,
   ZoomIn,
   ZoomOut,
@@ -39,6 +43,7 @@ import {
 import { EXPORT_PRESETS } from '@/lib/exportPresets';
 import {
   downloadDeconstructZipPack,
+  formatCoordinates,
   renderUnfoldedSixSheetPng,
   triggerBlobDownload,
   triggerDataUrlDownload,
@@ -46,7 +51,21 @@ import {
 import {
   renderTiledDeconstructPosterBlob,
   renderTiledDeconstructPosterCanvas,
+  renderUnfoldedDeconstructPosterBlob,
+  renderUnfoldedDeconstructPosterCanvas,
 } from '@/lib/deconstructPoster';
+import {
+  GIFT_MARK_OPTIONS,
+  GIFT_NOTE_PRESETS,
+  getGiftMarkSymbol,
+  HOLIDAY_GREETING_PRESETS,
+  HOLIDAY_THEME_LIST,
+  HOLIDAY_THEMES,
+  type GiftMarkId,
+  type HolidayFrameId,
+} from '@/lib/holidayFrames';
+import { HolidayCardOverlay } from './HolidayCardOverlay';
+import { ShareModal } from './ShareModal';
 import type {
   DeconstructLayerId,
   DeconstructLayout,
@@ -61,16 +80,21 @@ import type {
 interface DeconstructViewProps {
   citySlug: string;
   cityName: string;
+  country?: string;
   themeId: ThemeId;
   themeColorOverrides: ThemeColorOverrides;
   lat: number;
   lng: number;
+  shareUrl?: string;
   plates: DeconstructPlate[];
   reloading?: boolean;
   onChangeTheme?: (nextTheme: ThemeId) => void;
   onChangeThemeColors?: (tId: ThemeId, nextColors?: ThemeColorTriplet) => void;
   onOpenAreaPicker?: () => void;
-  onSwitchToFlatExport?: () => void;
+  onSwitchToFlatExport?: (opts?: {
+    holidayFrame?: HolidayFrameId;
+    holidayGreeting?: string;
+  }) => void;
   onClose: () => void;
 }
 
@@ -313,10 +337,12 @@ interface ProjectedLabel {
 export function DeconstructView({
   citySlug,
   cityName,
+  country = '',
   themeId,
   themeColorOverrides,
   lat,
   lng,
+  shareUrl,
   plates,
   reloading = false,
   onChangeTheme,
@@ -355,21 +381,68 @@ export function DeconstructView({
   const [exportStep, setExportStep] = useState<0 | 1 | 2>(0);
   const [frameTool, setFrameTool] = useState<'rotate' | 'move'>('rotate');
   const [zoomPercent, setZoomPercent] = useState(100);
+  const [unfoldZoom, setUnfoldZoom] = useState(1);
+  const [unfoldPan, setUnfoldPan] = useState({ x: 0, y: 0 });
+  const unfoldDragRef = useRef<{ active: boolean; lastX: number; lastY: number }>({
+    active: false,
+    lastX: 0,
+    lastY: 0,
+  });
   const [formatMenuOpen, setFormatMenuOpen] = useState(false);
+  const [sizeDropdownOpen, setSizeDropdownOpen] = useState(false);
   const [titleEditorOpen, setTitleEditorOpen] = useState(false);
+  const [holidayMenuOpen, setHolidayMenuOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [exportCategory, setExportCategory] = useState<ExportCategory>('print');
   const [exportPresetId, setExportPresetId] = useState<string>('print-square-18');
   const [swapOrient, setSwapOrient] = useState(false);
-  const [exportQuality, setExportQuality] = useState<'1080p' | 'print' | '8k'>('8k');
+  const [exportQuality, setExportQuality] = useState<'1080p' | 'print' | '8k'>('1080p');
+  const [showCityName, setShowCityName] = useState(true);
   const [posterTitle, setPosterTitle] = useState(cityName);
-  const [posterSubtitle, setPosterSubtitle] = useState('6-Layer Urban Anatomy');
+  const [posterSubtitle, setPosterSubtitle] = useState('');
   const [showPosterCoords, setShowPosterCoords] = useState(true);
   const [showPosterCallouts, setShowPosterCallouts] = useState(true);
   const [showPosterBorder, setShowPosterBorder] = useState(true);
+  const [giftMark, setGiftMark] = useState<GiftMarkId>('none');
+  const [holidayFrame, setHolidayFrame] = useState<HolidayFrameId>('none');
+  const [holidayGreeting, setHolidayGreeting] = useState('Merry Christmas 2026');
   const [exportPreviewUrl, setExportPreviewUrl] = useState<string | null>(null);
   const [exportingHd, setExportingHd] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportStatus, setExportStatus] = useState('');
+  const [downloadToast, setDownloadToast] = useState<string | null>(null);
+  const [sharePosterDataUrl, setSharePosterDataUrl] = useState<string | null>(null);
+  const [postDownloadBanner, setPostDownloadBanner] = useState<{
+    message: string;
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showDownloadToast = useCallback((msg: string) => {
+    setDownloadToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setDownloadToast(null);
+    }, 4500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const resolvedShareUrl = useMemo(() => {
+    if (shareUrl) return shareUrl;
+    if (typeof window !== 'undefined') return window.location.href;
+    return `https://everycitymap.com/studio/${citySlug}`;
+  }, [shareUrl, citySlug]);
+
+  const coordinatesFormatted = useMemo(
+    () => formatCoordinates(lat, lng),
+    [lat, lng]
+  );
 
   useEffect(() => {
     setPosterTitle(cityName);
@@ -1090,6 +1163,11 @@ export function DeconstructView({
   };
 
   const resetOrbit = () => {
+    if (layout === 'unfold') {
+      setUnfoldZoom(1);
+      setUnfoldPan({ x: 0, y: 0 });
+      return;
+    }
     cameraOrbitRef.current.targetYaw = layout === 'cascade' ? Math.PI * 0.14 : Math.PI * 0.21;
     cameraOrbitRef.current.targetPitch = layout === 'cascade' ? 0.56 : 0.52;
     cameraOrbitRef.current.targetDistance = layout === 'cascade' ? 8.9 : 8.65;
@@ -1102,6 +1180,12 @@ export function DeconstructView({
   };
 
   const zoomStack = (delta: number) => {
+    if (layout === 'unfold') {
+      setUnfoldZoom((z) =>
+        Math.max(0.55, Math.min(1.85, Number((z - delta * 0.14).toFixed(2))))
+      );
+      return;
+    }
     cameraOrbitRef.current.targetDistance = Math.max(
       4.4,
       Math.min(13.5, cameraOrbitRef.current.targetDistance + delta)
@@ -1118,15 +1202,40 @@ export function DeconstructView({
   }, []);
 
   const generateDeconstructPosterPreview = useCallback(async () => {
-    const renderer = rendererRef.current;
-    const scene = sceneRef.current;
-    const camera = cameraRef.current;
-    if (!renderer || !scene || !camera) return;
-
     const previewMax = 1100;
     const scale = previewMax / Math.max(presetBaseW, presetBaseH);
     const pw = Math.round(presetBaseW * scale);
     const ph = Math.round(presetBaseH * scale);
+
+    if (layout === 'unfold') {
+      const canvas = await renderUnfoldedDeconstructPosterCanvas({
+        plates,
+        visibleLayers,
+        mask,
+        themeId,
+        cardBgHex: activeColors[0],
+        width: pw,
+        height: ph,
+        title: posterTitle,
+        showCityName,
+        subtitle: posterSubtitle,
+        lat,
+        lng,
+        showCoords: showPosterCoords,
+        showCallouts: showPosterCallouts,
+        showBorder: showPosterBorder,
+        giftMark,
+        holidayFrame,
+        holidayGreeting,
+      });
+      setExportPreviewUrl(canvas.toDataURL('image/png'));
+      return;
+    }
+
+    const renderer = rendererRef.current;
+    const scene = sceneRef.current;
+    const camera = cameraRef.current;
+    if (!renderer || !scene || !camera) return;
 
     exportingLockRef.current = true;
     try {
@@ -1144,12 +1253,16 @@ export function DeconstructView({
         height: ph,
         frameHeightRatio: getFrameHeightRatio(),
         title: posterTitle,
+        showCityName,
         subtitle: posterSubtitle,
         lat,
         lng,
         showCoords: showPosterCoords,
         showCallouts: showPosterCallouts,
         showBorder: showPosterBorder,
+        giftMark,
+        holidayFrame,
+        holidayGreeting,
       });
       setExportPreviewUrl(canvas.toDataURL('image/png'));
     } finally {
@@ -1163,31 +1276,55 @@ export function DeconstructView({
     mask,
     layout,
     themeId,
+    activeColors,
     getFrameHeightRatio,
     posterTitle,
+    showCityName,
     posterSubtitle,
     lat,
     lng,
     showPosterCoords,
     showPosterCallouts,
     showPosterBorder,
+    giftMark,
+    holidayFrame,
+    holidayGreeting,
   ]);
 
   const handleOpenDownloadFraming = () => {
     setLayersMenuOpen(false);
     setThemeMenuOpen(false);
+    setShareModalOpen(false);
     setSpinning(false);
     setHoveredLayer(null);
     setPinnedLayer(null);
-    if (layout === 'unfold') {
-      setLayout('stack');
-    }
     setFormatMenuOpen(false);
+    setSizeDropdownOpen(false);
+    setHolidayMenuOpen(false);
     setExportStep(1);
+  };
+
+  const handleToggleHolidayMenu = () => {
+    setFormatMenuOpen(false);
+    setSizeDropdownOpen(false);
+    if (holidayFrame === 'none') {
+      setHolidayFrame('pure-gold');
+      // Match reference behavior: default to portrait A4 Paper greeting card proportions if currently square/landscape
+      if (presetAspect >= 0.95) {
+        setExportCategory('print');
+        setExportPresetId('print-a4');
+        setSwapOrient(false);
+      }
+      setHolidayMenuOpen(true);
+    } else {
+      setHolidayMenuOpen((v) => !v);
+    }
   };
 
   const handleContinueToDownloadStep2 = () => {
     setFormatMenuOpen(false);
+    setSizeDropdownOpen(false);
+    setHolidayMenuOpen(false);
     setExportPreviewUrl(null);
     setExportStep(2);
     setTimeout(() => {
@@ -1196,11 +1333,6 @@ export function DeconstructView({
   };
 
   const handleDownloadHighResPoster = async () => {
-    const renderer = rendererRef.current;
-    const scene = sceneRef.current;
-    const camera = cameraRef.current;
-    if (!renderer || !scene || !camera) return;
-
     setExportingHd(true);
     setExportProgress(5);
     setExportStatus(
@@ -1208,40 +1340,176 @@ export function DeconstructView({
     );
     exportingLockRef.current = true;
     try {
-      const blob = await renderTiledDeconstructPosterBlob({
-        renderer,
-        scene,
-        camera,
-        meshes: meshesRef.current,
-        plates,
-        visibleLayers,
-        mask,
-        layout: layout === 'cascade' ? 'cascade' : 'stack',
-        themeId,
-        width: exportTargetDims.width,
-        height: exportTargetDims.height,
-        frameHeightRatio: getFrameHeightRatio(),
-        title: posterTitle,
-        subtitle: posterSubtitle,
-        lat,
-        lng,
-        showCoords: showPosterCoords,
-        showCallouts: showPosterCallouts,
-        showBorder: showPosterBorder,
-        onProgress: (pct, msg) => {
-          setExportProgress(pct);
-          setExportStatus(msg);
-        },
-      });
+      let blob: Blob;
+      if (layout === 'unfold') {
+        blob = await renderUnfoldedDeconstructPosterBlob({
+          plates,
+          visibleLayers,
+          mask,
+          themeId,
+          cardBgHex: activeColors[0],
+          width: exportTargetDims.width,
+          height: exportTargetDims.height,
+          title: posterTitle,
+          showCityName,
+          subtitle: posterSubtitle,
+          lat,
+          lng,
+          showCoords: showPosterCoords,
+          showCallouts: showPosterCallouts,
+          showBorder: showPosterBorder,
+          giftMark,
+          holidayFrame,
+          holidayGreeting,
+          onProgress: (pct, msg) => {
+            setExportProgress(pct);
+            setExportStatus(msg);
+          },
+        });
+      } else {
+        const renderer = rendererRef.current;
+        const scene = sceneRef.current;
+        const camera = cameraRef.current;
+        if (!renderer || !scene || !camera) return;
+
+        blob = await renderTiledDeconstructPosterBlob({
+          renderer,
+          scene,
+          camera,
+          meshes: meshesRef.current,
+          plates,
+          visibleLayers,
+          mask,
+          layout: layout === 'cascade' ? 'cascade' : 'stack',
+          themeId,
+          width: exportTargetDims.width,
+          height: exportTargetDims.height,
+          frameHeightRatio: getFrameHeightRatio(),
+          title: posterTitle,
+          showCityName,
+          subtitle: posterSubtitle,
+          lat,
+          lng,
+          showCoords: showPosterCoords,
+          showCallouts: showPosterCallouts,
+          showBorder: showPosterBorder,
+          giftMark,
+          holidayFrame,
+          holidayGreeting,
+          onProgress: (pct, msg) => {
+            setExportProgress(pct);
+            setExportStatus(msg);
+          },
+        });
+      }
+      const layoutTag =
+        layout === 'unfold' ? 'unfold-6' : layout === 'cascade' ? 'cascade' : '6-layers';
+      const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
       triggerBlobDownload(
         blob,
-        `everycitymap-${citySlug}-${themeId}-6-layers-${exportTargetDims.width}x${exportTargetDims.height}.png`
+        `everycitymap-${citySlug}-${themeId}-${layoutTag}${holidaySuffix}-${exportTargetDims.width}x${exportTargetDims.height}.png`
       );
+
+      // Align with everycitymap.com: show confirmation toast & automatically pop open Share this map!
+      const tierLabel =
+        exportQuality === '1080p'
+          ? '1080p'
+          : exportQuality === 'print'
+            ? '300 DPI Print'
+            : '8K Ultra HD';
+      showDownloadToast(
+        `Downloaded ${activePreset.name} (${exportTargetDims.width}×${exportTargetDims.height})`
+      );
+      setSharePosterDataUrl(holidayFrame === 'none' ? exportPreviewUrl : null);
+      setPostDownloadBanner({
+        message: `${tierLabel} PNG saved for ${cityName}! Share your card with QR & avatar below.`,
+        actionLabel:
+          exportQuality === '8k' ? 'Export another size' : 'Download free 8K HD',
+        onAction: () => {
+          setShareModalOpen(false);
+          setPostDownloadBanner(null);
+          setSharePosterDataUrl(null);
+          if (exportQuality === '8k') {
+            setExportStep(1);
+          } else {
+            setExportQuality('8k');
+            setExportStep(2);
+          }
+        },
+      });
+      setExportStep(1);
+      setShareModalOpen(true);
     } finally {
       exportingLockRef.current = false;
       setExportingHd(false);
     }
   };
+
+  const captureShareArtworkSource = useCallback(async (): Promise<
+    HTMLCanvasElement | HTMLImageElement | null
+  > => {
+    if (sharePosterDataUrl) {
+      return await new Promise<HTMLImageElement | null>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = sharePosterDataUrl;
+      });
+    }
+
+    if (layout === 'unfold') {
+      const sheetDataUrl = await renderUnfoldedSixSheetPng(
+        plates,
+        cityName,
+        themeId,
+        lat,
+        lng
+      );
+      return await new Promise<HTMLImageElement | null>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = sheetDataUrl;
+      });
+    }
+
+    const r = rendererRef.current;
+    const sc = sceneRef.current;
+    const cam = cameraRef.current;
+    if (!r || !sc || !cam) return null;
+
+    // Render one clean crisp frame right before snapshotting
+    r.render(sc, cam);
+    const src = r.domElement;
+    const out = document.createElement('canvas');
+    out.width = src.width;
+    out.height = src.height;
+    const ctx = out.getContext('2d')!;
+    const bg = ctx.createRadialGradient(
+      out.width * 0.5,
+      out.height * 0.46,
+      20,
+      out.width * 0.5,
+      out.height * 0.5,
+      Math.max(out.width, out.height) * 0.72
+    );
+    bg.addColorStop(0, theme.palette.deconstructBgInner);
+    bg.addColorStop(1, theme.palette.deconstructBg);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(src, 0, 0);
+    return out;
+  }, [
+    sharePosterDataUrl,
+    layout,
+    plates,
+    cityName,
+    themeId,
+    lat,
+    lng,
+    theme.palette.deconstructBg,
+    theme.palette.deconstructBgInner,
+  ]);
 
   const captureStackSnapshot = useCallback((): string | undefined => {
     const r = rendererRef.current;
@@ -1280,6 +1548,22 @@ export function DeconstructView({
         lng,
         stackSnapshotDataUrl: snap,
       });
+      showDownloadToast(`Downloaded ${cityName} 6 Transparent PNG Layers (.ZIP)`);
+      if (exportStep === 2) {
+        setSharePosterDataUrl(exportPreviewUrl);
+        setPostDownloadBanner({
+          message: `6 Transparent PNG Layers (.ZIP) saved for ${cityName}! Share your card with QR & avatar below.`,
+          actionLabel: 'Back to downloads',
+          onAction: () => {
+            setShareModalOpen(false);
+            setPostDownloadBanner(null);
+            setSharePosterDataUrl(null);
+            setExportStep(2);
+          },
+        });
+        setExportStep(1);
+        setShareModalOpen(true);
+      }
     } finally {
       setDownloadingZip(false);
     }
@@ -1291,6 +1575,7 @@ export function DeconstructView({
       url,
       `everycitymap-${citySlug}-${themeId}-unfolded-6.png`
     );
+    showDownloadToast(`Downloaded ${cityName} Unfolded 2×3 PNG`);
   };
 
   const handleExportCategoryChange = (cat: ExportCategory) => {
@@ -1609,26 +1894,165 @@ export function DeconstructView({
             })}
           </div>
           )}
+        </div>
+      ) : (
+        /* Unfold 6 — Clean Gallery 2x3 Floating Architectural Sheets (interactive pan/zoom in Framing, respects mask & visibleLayers!) */
+        <div
+          key="stage-unfold"
+          onPointerDown={(e) => {
+            if (exportStep !== 1) return;
+            unfoldDragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
+            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (!unfoldDragRef.current.active) return;
+            const dx = e.clientX - unfoldDragRef.current.lastX;
+            const dy = e.clientY - unfoldDragRef.current.lastY;
+            unfoldDragRef.current.lastX = e.clientX;
+            unfoldDragRef.current.lastY = e.clientY;
+            setUnfoldPan((prev) => ({
+              x: Math.max(-360, Math.min(360, prev.x + dx)),
+              y: Math.max(-280, Math.min(280, prev.y + dy)),
+            }));
+          }}
+          onPointerUp={() => {
+            unfoldDragRef.current.active = false;
+          }}
+          onWheel={(e) => {
+            if (exportStep !== 1) return;
+            setUnfoldZoom((z) =>
+              Math.max(0.55, Math.min(1.85, Number((z - e.deltaY * 0.0008).toFixed(2))))
+            );
+          }}
+          className={`flex flex-1 items-center justify-center overflow-hidden px-6 pb-24 pt-2 sm:px-12 ${
+            exportStep === 1 ? 'cursor-grab active:cursor-grabbing' : 'overflow-y-auto'
+          }`}
+        >
+          <div
+            style={{
+              transform: `translate3d(${unfoldPan.x}px, ${unfoldPan.y}px, 0) scale(${unfoldZoom})`,
+              transformOrigin: 'center center',
+            }}
+            className="mx-auto grid w-full max-w-[1120px] grid-cols-1 gap-7 transition-transform duration-100 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            {plates
+              .filter((pl) => visibleLayers[pl.id])
+              .map((plate) => (
+                <div
+                  key={plate.id}
+                  onClick={() => {
+                    if (exportStep === 0) setLightboxPlate(plate);
+                  }}
+                  style={{
+                    backgroundColor: activeColors[0],
+                    ...(mask === 'organic'
+                      ? {
+                          WebkitMaskImage:
+                            'radial-gradient(ellipse 56% 52% at 50% 50%, #000 58%, rgba(0,0,0,0.4) 84%, transparent 100%)',
+                          maskImage:
+                            'radial-gradient(ellipse 56% 52% at 50% 50%, #000 58%, rgba(0,0,0,0.4) 84%, transparent 100%)',
+                        }
+                      : {}),
+                  }}
+                  className={`group relative overflow-hidden transition-all duration-300 ${
+                    exportStep === 0 ? 'cursor-pointer hover:-translate-y-1' : ''
+                  } ${
+                    mask === 'circle'
+                      ? 'mx-auto aspect-square w-[78%] rounded-full'
+                      : 'aspect-[4/3] rounded-xl'
+                  } ${
+                    theme.isDarkUi
+                      ? 'ring-1 ring-white/12 shadow-[0_18px_46px_rgba(0,0,0,0.48)] hover:shadow-[0_24px_56px_rgba(0,0,0,0.65)]'
+                      : 'ring-1 ring-black/6 shadow-[0_14px_38px_rgba(15,23,42,0.10)] hover:shadow-[0_22px_52px_rgba(15,23,42,0.16)]'
+                  }`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={plate.dataUrl}
+                    alt={`${cityName} ${plate.name}`}
+                    draggable={false}
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  />
 
-          {/* EXPORT STEP 1: Live Interactive 3D Poster Framing Overlay (aligned to everycitymap.com) */}
-          {exportStep === 1 && (
-            <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
-              {/* Bright Centered Aspect-Ratio Framing Cutout with Translucent Scrim */}
-              <div
-                ref={frameBoxRef}
-                style={{
-                  ...frameBoxStyle,
-                  boxShadow: '0 0 0 9999px rgba(10, 12, 16, 0.44)',
-                }}
-                className="pointer-events-none relative rounded-[2px] border border-white/80 transition-all duration-200"
-              >
-                {/* Top-left subtle guide text right above cutout */}
-                <div className="absolute -top-7 left-0 whitespace-nowrap text-xs font-medium text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
-                  Drag to rotate · Switch to Move (or Shift+drag) to reposition · Scroll to zoom
+                  {/* Tucked Bottom-Left Glass Caption Pill */}
+                  <div
+                    className={`absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold backdrop-blur-md ${
+                      mask === 'circle' ? 'left-1/2 -translate-x-1/2 bottom-3' : ''
+                    } ${
+                      theme.isDarkUi
+                        ? 'border border-white/15 bg-[#10151e]/80 text-white'
+                        : 'border border-black/8 bg-white/88 text-neutral-900 shadow-xs'
+                    }`}
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: plate.dotColor }}
+                    />
+                    <span className="font-mono text-[9px] opacity-55">
+                      {plate.index}
+                    </span>
+                    <span>{plate.name}</span>
+                  </div>
+
+                  {/* Hover Quick Actions (only outside Framing mode) */}
+                  {exportStep === 0 && (
+                    <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5 opacity-0 transition group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLightboxPlate(plate);
+                        }}
+                        title="Inspect layer full screen"
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-950/78 text-white backdrop-blur-md hover:bg-neutral-950"
+                      >
+                        <Maximize2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          triggerDataUrlDownload(
+                            plate.dataUrl,
+                            `everycitymap-${citySlug}-${themeId}-${plate.index}-${plate.id}.png`
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-neutral-950/82 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md hover:bg-neutral-950"
+                      >
+                        <Download className="h-3 w-3" />
+                        PNG
+                      </button>
+                    </div>
+                  )}
                 </div>
+              ))}
+          </div>
+        </div>
+      )}
 
-                {/* Top-center Rotate / Move / Zoom / Reset floating camera pill */}
-                <div className="pointer-events-auto absolute -top-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-black/10 bg-white/95 px-2 py-1 text-xs text-neutral-900 shadow-lg backdrop-blur-xl">
+      {/* EXPORT STEP 1: Live Interactive Poster Framing Overlay (works identically for 3D Stack, Cascade, AND Unfold 6!) */}
+      {exportStep === 1 && (
+        <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
+          {/* Bright Centered Aspect-Ratio Framing Cutout with Translucent Scrim */}
+          <div
+            ref={frameBoxRef}
+            style={{
+              ...frameBoxStyle,
+              boxShadow: '0 0 0 9999px rgba(10, 12, 16, 0.44)',
+            }}
+            className="pointer-events-none relative rounded-[2px] border border-white/80 transition-all duration-200"
+          >
+            {/* Top-left subtle guide text right above cutout */}
+            <div className="absolute -top-7 left-0 z-10 whitespace-nowrap text-xs font-medium text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
+              {layout === 'unfold'
+                ? 'Drag to move · Scroll or use - / + to zoom'
+                : 'Drag to rotate · Switch to Move (or Shift+drag) to reposition · Scroll to zoom'}
+            </div>
+
+            {/* Top-center Rotate/Move/Zoom/Reset floating camera pill */}
+            <div className="pointer-events-auto absolute -top-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-black/10 bg-white/95 px-2 py-1 text-xs text-neutral-900 shadow-lg backdrop-blur-xl">
+              {layout !== 'unfold' ? (
+                <>
                   <button
                     type="button"
                     onClick={() => setFrameTool('rotate')}
@@ -1653,63 +2077,106 @@ export function DeconstructView({
                     <Move className="h-3.5 w-3.5" />
                     <span>Move</span>
                   </button>
-                  <span className="mx-0.5 h-3.5 w-px bg-black/12" />
-                  <button
-                    type="button"
-                    onClick={() => zoomStack(0.8)}
-                    title="Zoom out"
-                    className="rounded-full p-1 text-neutral-600 hover:bg-black/6 hover:text-neutral-950"
-                  >
-                    <ZoomOut className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="min-w-[38px] text-center font-mono text-[11px] font-medium text-neutral-700">
-                    {zoomPercent}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => zoomStack(-0.8)}
-                    title="Zoom in"
-                    className="rounded-full p-1 text-neutral-600 hover:bg-black/6 hover:text-neutral-950"
-                  >
-                    <ZoomIn className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetOrbit}
-                    title="Reset angle & position"
-                    className="rounded-full p-1 text-neutral-600 hover:bg-black/6 hover:text-neutral-950"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+                </>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-neutral-900">
+                  <Move className="h-3.5 w-3.5" />
+                  <span>Move</span>
+                </span>
+              )}
+              <span className="mx-0.5 h-3.5 w-px bg-black/12" />
+              <button
+                type="button"
+                onClick={() => zoomStack(0.8)}
+                title="Zoom out"
+                className="rounded-full p-1 text-neutral-600 hover:bg-black/6 hover:text-neutral-950"
+              >
+                <ZoomOut className="h-3.5 w-3.5" />
+              </button>
+              <span className="min-w-[38px] text-center font-mono text-[11px] font-medium text-neutral-700">
+                {layout === 'unfold' ? Math.round(unfoldZoom * 100) : zoomPercent}%
+              </span>
+              <button
+                type="button"
+                onClick={() => zoomStack(-0.8)}
+                title="Zoom in"
+                className="rounded-full p-1 text-neutral-600 hover:bg-black/6 hover:text-neutral-950"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={resetOrbit}
+                title="Reset angle & position"
+                className="rounded-full p-1 text-neutral-600 hover:bg-black/6 hover:text-neutral-950"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            </div>
 
-                {/* Live bottom serif poster title preview inside frame */}
-                {posterTitle.trim() && (
-                  <div className="absolute bottom-4 left-0 right-0 text-center">
-                    <div
-                      className={`font-serif text-base font-bold tracking-[0.12em] uppercase ${
-                        theme.isDarkUi ? 'text-white/90' : 'text-neutral-900/90'
-                      }`}
-                    >
-                      {posterTitle}
+                {/* Live Holiday Card Frame OR Classic Poster Title Preview inside cutout */}
+                {holidayFrame !== 'none' ? (
+                  <HolidayCardOverlay
+                    frameId={holidayFrame}
+                    cityName={posterTitle}
+                    showCityName={showCityName}
+                    greeting={holidayGreeting || posterSubtitle}
+                    coordinatesText={coordinatesFormatted}
+                    showCoordinates={showPosterCoords}
+                    giftMark={giftMark}
+                  />
+                ) : (
+                  (showCityName && posterTitle.trim()) ||
+                  posterSubtitle.trim() ||
+                  showPosterCoords ||
+                  giftMark !== 'none' ? (
+                    <div className="absolute bottom-4 left-0 right-0 text-center">
+                      {giftMark !== 'none' && (
+                        <div
+                          className={`mb-0.5 text-xs ${
+                            giftMark === 'heart'
+                              ? 'text-rose-500'
+                              : giftMark === 'star'
+                                ? 'text-amber-500'
+                                : 'text-sky-400'
+                          }`}
+                        >
+                          {getGiftMarkSymbol(giftMark)}
+                        </div>
+                      )}
+                      {showCityName && posterTitle.trim() && (
+                        <div
+                          className={`font-serif text-base font-bold tracking-[0.12em] uppercase ${
+                            theme.isDarkUi ? 'text-white/90' : 'text-neutral-900/90'
+                          }`}
+                        >
+                          {posterTitle}
+                        </div>
+                      )}
+                      {(posterSubtitle.trim() || showPosterCoords) && (
+                        <div
+                          className={`font-mono text-[9px] tracking-wider ${
+                            theme.isDarkUi ? 'text-white/60' : 'text-neutral-600'
+                          }`}
+                        >
+                          {[
+                            posterSubtitle.trim(),
+                            showPosterCoords ? coordinatesFormatted : '',
+                          ]
+                            .filter(Boolean)
+                            .join('  ·  ')}
+                        </div>
+                      )}
                     </div>
-                    {posterSubtitle.trim() && (
-                      <div
-                        className={`font-mono text-[9px] tracking-wider uppercase ${
-                          theme.isDarkUi ? 'text-white/55' : 'text-neutral-600'
-                        }`}
-                      >
-                        {posterSubtitle}
-                      </div>
-                    )}
-                  </div>
+                  ) : null
                 )}
               </div>
 
-              {/* Bottom Floating Framing Controls Pill (matches 05a & 05c reference!) */}
-              <div className="pointer-events-auto fixed bottom-5 left-1/2 z-30 -translate-x-1/2">
+              {/* Bottom Floating Framing Controls Pill (1:1 aligned to everycitymap.com: Size | Holiday | Area | Continue -> | X) */}
+              <div className="pointer-events-auto fixed bottom-5 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center">
+                {/* POPOVER 1: Format, size & title */}
                 {formatMenuOpen && (
-                  <div className="mb-3 w-[340px] rounded-2xl border border-black/10 bg-white/98 p-3.5 text-neutral-900 shadow-2xl backdrop-blur-xl">
+                  <div className="mb-3 w-[368px] max-w-[calc(100vw-2rem)] rounded-2xl border border-black/10 bg-white/98 p-3.5 text-neutral-900 shadow-2xl backdrop-blur-xl">
                     <div className="mb-2.5 flex items-center justify-between">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                         <SlidersHorizontal className="h-3.5 w-3.5 opacity-70" />
@@ -1717,7 +2184,10 @@ export function DeconstructView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setFormatMenuOpen(false)}
+                        onClick={() => {
+                          setFormatMenuOpen(false);
+                          setSizeDropdownOpen(false);
+                        }}
                         className="rounded-full bg-neutral-950 px-3 py-1 text-[11px] font-semibold text-white hover:bg-neutral-800"
                       >
                         Done
@@ -1729,15 +2199,20 @@ export function DeconstructView({
                       {(
                         [
                           ['social', 'Social', Share2],
-                          ['print', 'Print', Printer],
+                          ['print', 'Print', Frame],
                           ['wallpaper', 'Wallpaper', Monitor],
                         ] as const
                       ).map(([catId, catLabel, Icon]) => (
                         <button
                           key={catId}
                           type="button"
-                          onClick={() => handleExportCategoryChange(catId)}
-                          className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 font-medium transition ${
+                          role="tab"
+                          aria-selected={exportCategory === catId}
+                          onClick={() => {
+                            handleExportCategoryChange(catId);
+                            setSizeDropdownOpen(false);
+                          }}
+                          className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-medium transition ${
                             exportCategory === catId
                               ? 'bg-neutral-950 text-white shadow-xs'
                               : 'text-neutral-600 hover:text-neutral-950'
@@ -1749,103 +2224,381 @@ export function DeconstructView({
                       ))}
                     </div>
 
-                    {/* Size preset selector + portrait/landscape swap */}
-                    <div className="mt-2.5 flex items-center gap-1.5">
-                      <select
-                        value={activePreset.id}
-                        onChange={(e) => {
-                          setExportPresetId(e.target.value);
-                          setSwapOrient(false);
-                        }}
-                        className="flex-1 rounded-xl border border-black/12 bg-white px-2.5 py-2 text-xs font-medium outline-none focus:border-neutral-950"
-                      >
-                        {categoryPresets.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} · {p.subtitle}
-                          </option>
-                        ))}
-                      </select>
+                    {/* Custom Output Size Preset Combobox + Orientation Swap */}
+                    <div className="relative mt-2.5 flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setSwapOrient((s) => !s)}
-                        title="Swap Portrait / Landscape"
-                        className="rounded-xl border border-black/12 p-2 text-neutral-700 hover:bg-neutral-100"
+                        role="combobox"
+                        aria-expanded={sizeDropdownOpen}
+                        aria-label="Output size preset"
+                        onClick={() => setSizeDropdownOpen((v) => !v)}
+                        className="flex flex-1 items-center justify-between gap-2 truncate rounded-xl border border-black/14 bg-white px-3 py-2 text-left text-xs font-medium text-neutral-900 transition hover:border-black/28"
                       >
-                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span className="truncate">
+                          {activePreset.name} · {activePreset.subtitle}
+                        </span>
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 shrink-0 opacity-55 transition-transform ${
+                            sizeDropdownOpen ? 'rotate-180' : ''
+                          }`}
+                        />
                       </button>
+
+                      {activePreset.width !== activePreset.height && (
+                        <button
+                          type="button"
+                          onClick={() => setSwapOrient((s) => !s)}
+                          title="Swap Portrait / Landscape"
+                          aria-label="Swap Portrait / Landscape"
+                          className={`rounded-xl border p-2 transition ${
+                            swapOrient
+                              ? 'border-neutral-950 bg-neutral-950 text-white'
+                              : 'border-black/14 text-neutral-700 hover:bg-neutral-100'
+                          }`}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+
+                      {sizeDropdownOpen && (
+                        <div
+                          role="listbox"
+                          className="absolute bottom-full left-0 right-0 z-50 mb-1.5 max-h-[260px] overflow-y-auto rounded-xl border border-black/12 bg-white p-1 shadow-2xl"
+                        >
+                          {categoryPresets.map((p) => {
+                            const isPicked = p.id === activePreset.id;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isPicked}
+                                onClick={() => {
+                                  setExportPresetId(p.id);
+                                  setSwapOrient(false);
+                                  setSizeDropdownOpen(false);
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                                  isPicked
+                                    ? 'bg-neutral-100 font-semibold text-neutral-950'
+                                    : 'text-neutral-700 hover:bg-neutral-50'
+                                }`}
+                              >
+                                <span className="truncate">
+                                  <span className="font-medium text-neutral-950">
+                                    {p.name}
+                                  </span>{' '}
+                                  <span className="text-neutral-500">· {p.subtitle}</span>
+                                </span>
+                                {isPicked && (
+                                  <Check className="h-3.5 w-3.5 shrink-0 text-neutral-950" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Expandable Title & Layout controls */}
-                    <button
-                      type="button"
-                      onClick={() => setTitleEditorOpen((v) => !v)}
-                      className="mt-2.5 flex w-full items-center justify-between rounded-xl border border-black/8 px-3 py-2 text-xs font-medium hover:bg-neutral-50"
-                    >
-                      <span>Title &amp; layout</span>
-                      <SlidersHorizontal className="h-3.5 w-3.5 opacity-60" />
-                    </button>
-
-                    {titleEditorOpen && (
-                      <div className="mt-2 space-y-2 rounded-xl bg-neutral-50 p-2.5 text-xs">
-                        <input
-                          type="text"
-                          value={posterTitle}
-                          onChange={(e) => setPosterTitle(e.target.value)}
-                          placeholder="City Title"
-                          className="w-full rounded-lg border border-black/12 bg-white px-2.5 py-1.5 text-xs font-medium outline-none focus:border-neutral-950"
-                        />
-                        <input
-                          type="text"
-                          value={posterSubtitle}
-                          onChange={(e) => setPosterSubtitle(e.target.value)}
-                          placeholder="Subtitle"
-                          className="w-full rounded-lg border border-black/12 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-neutral-950"
-                        />
-                        <div className="flex flex-wrap gap-3 pt-0.5 text-[11px]">
-                          <label className="flex cursor-pointer items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              checked={showPosterCallouts}
-                              onChange={(e) => setShowPosterCallouts(e.target.checked)}
-                              className="accent-neutral-950"
-                            />
-                            Layer callouts
-                          </label>
-                          <label className="flex cursor-pointer items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              checked={showPosterCoords}
-                              onChange={(e) => setShowPosterCoords(e.target.checked)}
-                              className="accent-neutral-950"
-                            />
-                            Coordinates
-                          </label>
-                          <label className="flex cursor-pointer items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              checked={showPosterBorder}
-                              onChange={(e) => setShowPosterBorder(e.target.checked)}
-                              className="accent-neutral-950"
-                            />
-                            Gallery border
-                          </label>
-                        </div>
+                    {/* Title & layout row (1:1 aligned to everycitymap.com) */}
+                    <div className="mt-3 border-t border-black/8 pt-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-neutral-600">
+                          Title &amp; layout
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Title & layout options"
+                          aria-expanded={titleEditorOpen}
+                          onClick={() => setTitleEditorOpen((v) => !v)}
+                          className={`flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+                            titleEditorOpen
+                              ? 'border-neutral-950 bg-neutral-950 text-white'
+                              : 'border-black/12 bg-white text-neutral-700 hover:bg-neutral-100'
+                          }`}
+                        >
+                          <SlidersHorizontal className="h-3.5 w-3.5" />
+                        </button>
                       </div>
-                    )}
 
-                    <div className="mt-2.5 text-[10px] text-neutral-500">
-                      {presetBaseW.toLocaleString()} × {presetBaseH.toLocaleString()} px · Free 1080p, 300 DPI &amp; up to 8000px HD PNG
+                      {titleEditorOpen && (
+                        <div className="mt-2.5 space-y-2.5 rounded-xl border border-black/10 bg-neutral-50/90 p-3 text-xs">
+                          {/* City name switch */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-neutral-800">City name</span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={showCityName}
+                              onClick={() => setShowCityName((v) => !v)}
+                              className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors ${
+                                showCityName ? 'bg-neutral-950' : 'bg-neutral-300'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                                  showCityName ? 'translate-x-[15px]' : 'translate-x-[2px]'
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          {showCityName && (
+                            <input
+                              type="text"
+                              value={posterTitle}
+                              onChange={(e) => setPosterTitle(e.target.value)}
+                              placeholder="City name"
+                              maxLength={40}
+                              className="w-full rounded-lg border border-black/12 bg-white px-2.5 py-1.5 text-xs font-medium outline-none focus:border-neutral-950"
+                            />
+                          )}
+
+                          {/* Coordinates switch */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-neutral-800">Coordinates</span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={showPosterCoords}
+                              onClick={() => setShowPosterCoords((v) => !v)}
+                              className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors ${
+                                showPosterCoords ? 'bg-neutral-950' : 'bg-neutral-300'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                                  showPosterCoords ? 'translate-x-[15px]' : 'translate-x-[2px]'
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          {/* Layer callouts + Gallery border compact switches */}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-neutral-800">Layer callouts</span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={showPosterCallouts}
+                              onClick={() => setShowPosterCallouts((v) => !v)}
+                              className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors ${
+                                showPosterCallouts ? 'bg-neutral-950' : 'bg-neutral-300'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                                  showPosterCallouts ? 'translate-x-[15px]' : 'translate-x-[2px]'
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          {/* Gift note / subtitle */}
+                          <div className="space-y-1.5 border-t border-black/8 pt-2.5">
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-900">
+                              <Gift className="h-3 w-3 text-rose-600" />
+                              <span>Gift note / subtitle</span>
+                            </span>
+                            <input
+                              type="text"
+                              value={posterSubtitle}
+                              onChange={(e) => setPosterSubtitle(e.target.value)}
+                              aria-label="Custom gift note or date subtitle"
+                              placeholder="Where we met · Dec 25, 2026"
+                              maxLength={60}
+                              className="w-full rounded-lg border border-black/12 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-neutral-950"
+                            />
+                            <div className="flex flex-wrap gap-1">
+                              {GIFT_NOTE_PRESETS.map((presetText) => (
+                                <button
+                                  key={presetText}
+                                  type="button"
+                                  onClick={() => setPosterSubtitle(presetText)}
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] transition ${
+                                    posterSubtitle === presetText
+                                      ? 'border-neutral-950 bg-neutral-950 text-white'
+                                      : 'border-black/12 bg-white text-neutral-700 hover:bg-neutral-100'
+                                  }`}
+                                >
+                                  {presetText}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Holiday / gift mark */}
+                          <div className="space-y-1 pt-0.5">
+                            <span className="text-[11px] font-medium text-neutral-500">
+                              Holiday / gift mark
+                            </span>
+                            <div
+                              className="grid grid-cols-4 gap-1"
+                              role="group"
+                              aria-label="Gift ornament"
+                            >
+                              {GIFT_MARK_OPTIONS.map((opt) => {
+                                const pressed = giftMark === opt.id;
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    aria-pressed={pressed}
+                                    onClick={() => setGiftMark(opt.id)}
+                                    className={`inline-flex h-7 items-center justify-center gap-1 rounded-md border px-1.5 text-[11px] font-medium transition ${
+                                      pressed
+                                        ? 'border-neutral-950 bg-neutral-950 text-white shadow-2xs'
+                                        : 'border-black/12 bg-white text-neutral-700 hover:bg-neutral-100'
+                                    }`}
+                                  >
+                                    <span aria-hidden="true">{opt.symbol}</span>
+                                    <span>{opt.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Live caption preview line */}
+                          <p className="m-0 truncate border-t border-black/8 pt-2 font-mono text-[10px] text-neutral-500">
+                            {[
+                              giftMark !== 'none' ? getGiftMarkSymbol(giftMark) : '',
+                              showCityName && posterTitle.trim()
+                                ? posterTitle.trim().toUpperCase()
+                                : '',
+                              posterSubtitle.trim(),
+                              showPosterCoords ? coordinatesFormatted : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || 'No title overlay'}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 text-[11px] text-neutral-500">
+                      {activePreset.subtitle} · Free 1080p &amp; HD up to 8000px
                     </div>
                   </div>
                 )}
 
+                {/* POPOVER 2: Holiday Card Frame (1:1 aligned to 05_ref_holiday_popover.png!) */}
+                {holidayMenuOpen && (
+                  <div className="mb-3 w-[368px] max-w-[calc(100vw-2rem)] rounded-2xl border border-black/10 bg-white/98 p-3.5 text-neutral-900 shadow-2xl backdrop-blur-xl">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <TreePine className="h-4 w-4 text-emerald-700" />
+                        <span className="text-xs font-bold text-neutral-950">
+                          Holiday Card Frame
+                        </span>
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100/90 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                          <Sparkles className="h-2.5 w-2.5" />
+                          Winter
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHolidayFrame('none');
+                            setHolidayMenuOpen(false);
+                          }}
+                          className="text-[11px] font-medium text-neutral-500 hover:text-neutral-950"
+                        >
+                          Turn off
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHolidayMenuOpen(false)}
+                          className="rounded-full bg-neutral-950 px-3 py-1 text-[11px] font-semibold text-white hover:bg-neutral-800"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 2×2 Holiday Theme Selector Grid */}
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {HOLIDAY_THEME_LIST.map((ht) => {
+                        const active = holidayFrame === ht.id;
+                        return (
+                          <button
+                            key={ht.id}
+                            type="button"
+                            onClick={() => setHolidayFrame(ht.id)}
+                            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                              active
+                                ? 'border-emerald-600 bg-white font-semibold text-neutral-950 shadow-2xs ring-1 ring-emerald-600/20'
+                                : 'border-black/10 bg-neutral-50/70 text-neutral-700 hover:border-black/25 hover:bg-white'
+                            }`}
+                          >
+                            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-black/12 bg-white">
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: ht.dotColor }}
+                              />
+                            </span>
+                            <span className="truncate">{ht.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Custom Holiday Greeting Input */}
+                    <div className="mt-2.5">
+                      <input
+                        type="text"
+                        value={holidayGreeting}
+                        onChange={(e) => setHolidayGreeting(e.target.value)}
+                        aria-label="Holiday card greeting"
+                        placeholder="Merry Christmas 2026"
+                        maxLength={48}
+                        className="w-full rounded-xl border border-black/12 bg-white px-3 py-2 text-xs font-medium text-neutral-900 outline-none focus:border-emerald-600"
+                      />
+                    </div>
+
+                    {/* 4 Quick Greeting Presets */}
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {HOLIDAY_GREETING_PRESETS.map((msg) => (
+                        <button
+                          key={msg}
+                          type="button"
+                          onClick={() => setHolidayGreeting(msg)}
+                          className={`rounded-full border px-2.5 py-1 text-[10px] transition ${
+                            holidayGreeting === msg
+                              ? 'border-neutral-950 bg-neutral-950 font-medium text-white'
+                              : 'border-black/10 bg-neutral-50 text-neutral-700 hover:bg-neutral-100'
+                          }`}
+                        >
+                          {msg}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Bottom Step 1 Framing Toolbar */}
                 <div className="flex items-center gap-1.5 rounded-full border border-black/10 bg-white/96 p-1.5 text-xs text-neutral-900 shadow-2xl backdrop-blur-xl">
                   <button
                     type="button"
-                    onClick={() => setFormatMenuOpen((v) => !v)}
-                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium hover:bg-black/6"
+                    onClick={() => {
+                      setHolidayMenuOpen(false);
+                      setSizeDropdownOpen(false);
+                      setFormatMenuOpen((v) => !v);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition ${
+                      formatMenuOpen
+                        ? 'bg-neutral-100 text-neutral-950'
+                        : 'hover:bg-black/6'
+                    }`}
                   >
-                    <Printer className="h-3.5 w-3.5 opacity-70" />
+                    {exportCategory === 'social' ? (
+                      <Share2 className="h-3.5 w-3.5 opacity-70" />
+                    ) : exportCategory === 'wallpaper' ? (
+                      <Monitor className="h-3.5 w-3.5 opacity-70" />
+                    ) : (
+                      <Frame className="h-3.5 w-3.5 opacity-70" />
+                    )}
                     <span>{activePreset.name}</span>
                     <ChevronUp
                       className={`h-3.5 w-3.5 opacity-55 transition-transform ${
@@ -1854,12 +2607,39 @@ export function DeconstructView({
                     />
                   </button>
 
+                  {/* Holiday Card Frame Button (1:1 aligned to everycitymap.com!) */}
+                  <button
+                    type="button"
+                    onClick={handleToggleHolidayMenu}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition ${
+                      holidayFrame !== 'none'
+                        ? 'border border-emerald-500/40 bg-emerald-50 text-emerald-900 hover:bg-emerald-100/80'
+                        : 'text-neutral-700 hover:bg-black/6 hover:text-neutral-950'
+                    }`}
+                  >
+                    <TreePine className="h-3.5 w-3.5 text-emerald-700" />
+                    {holidayFrame !== 'none' && (
+                      <span
+                        className="h-2.5 w-2.5 rounded-full ring-1 ring-black/15"
+                        style={{
+                          backgroundColor: HOLIDAY_THEMES[holidayFrame].dotColor,
+                        }}
+                      />
+                    )}
+                    <span>
+                      {holidayFrame !== 'none'
+                        ? HOLIDAY_THEMES[holidayFrame].name
+                        : 'Holiday'}
+                    </span>
+                  </button>
+
                   {onOpenAreaPicker && (
                     <button
                       type="button"
                       onClick={() => {
                         setExportStep(0);
                         setFormatMenuOpen(false);
+                        setHolidayMenuOpen(false);
                         onOpenAreaPicker();
                       }}
                       className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-3 py-1.5 font-medium text-neutral-800 hover:bg-neutral-200"
@@ -1883,8 +2663,11 @@ export function DeconstructView({
                     onClick={() => {
                       setExportStep(0);
                       setFormatMenuOpen(false);
+                      setSizeDropdownOpen(false);
+                      setHolidayMenuOpen(false);
                     }}
                     title="Exit framing mode"
+                    aria-label="Exit framing mode"
                     className="rounded-full p-1.5 text-neutral-500 hover:bg-black/6 hover:text-neutral-950"
                   >
                     <X className="h-4 w-4" />
@@ -1894,7 +2677,7 @@ export function DeconstructView({
             </div>
           )}
 
-          {/* EXPORT STEP 2: High-Resolution 8000px Download Modal (aligned to 05d reference, 100% free!) */}
+          {/* EXPORT STEP 2: High-Resolution 8000px Download Modal (1:1 aligned to reference Step 2 design, 100% Free!) */}
           {exportStep === 2 && (
             <div
               className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
@@ -1902,22 +2685,25 @@ export function DeconstructView({
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-black/10 bg-white text-neutral-950 shadow-2xl"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${cityName} 6 Layers Download`}
+                className="flex max-h-[92vh] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white text-neutral-950 shadow-2xl"
               >
-                {/* Breadcrumb Header */}
-                <div className="flex items-center justify-between border-b border-black/8 px-6 py-4">
+                {/* Borderless Breadcrumb Header */}
+                <div className="flex items-center justify-between px-7 pt-5 pb-2">
                   <div className="flex items-center gap-2 text-xs">
                     <button
                       type="button"
                       disabled={exportingHd}
                       onClick={() => setExportStep(1)}
-                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-black/12 bg-white px-3 py-1 font-medium text-neutral-600 transition hover:border-black/25 hover:bg-neutral-50 hover:text-neutral-950"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" />
                       <span>1. Frame ({activePreset.name})</span>
                     </button>
                     <span className="text-neutral-400">→</span>
-                    <span className="rounded-full bg-neutral-950 px-2.5 py-1 font-semibold text-white">
+                    <span className="rounded-full bg-neutral-950 px-3.5 py-1 font-semibold text-white">
                       2. Download
                     </span>
                   </div>
@@ -1926,32 +2712,33 @@ export function DeconstructView({
                     disabled={exportingHd}
                     onClick={() => setExportStep(0)}
                     aria-label="Close download modal"
-                    className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
+                    className="rounded-lg p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-950"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
 
-                {/* Title row */}
-                <div className="flex items-baseline justify-between px-6 pt-4">
-                  <h2 className="text-lg font-bold tracking-tight">
+                {/* Title Row — Bold City Title + Clean "Free" */}
+                <div className="flex items-baseline justify-between px-7 pt-2 pb-1">
+                  <h2 className="text-[22px] font-bold tracking-tight text-neutral-950">
                     {cityName} · 6 Layers
                   </h2>
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                    Free · Up to 8000 px
+                  <span className="text-xl font-bold tracking-tight text-neutral-950">
+                    Free
                   </span>
                 </div>
 
-                <div className="grid flex-1 grid-cols-1 gap-6 overflow-y-auto p-6 pt-4 md:grid-cols-12">
-                  {/* Left Live Framed Poster Preview */}
+                {/* Two-Column Body */}
+                <div className="grid flex-1 grid-cols-1 gap-7 overflow-y-auto px-7 pt-3 pb-7 md:grid-cols-12">
+                  {/* Left Column: Floating Framed Artwork Directly on Pure White Background */}
                   <div className="flex flex-col justify-between md:col-span-6">
-                    <div className="relative flex aspect-square max-h-[48vh] w-full items-center justify-center overflow-hidden rounded-xl border border-black/8 bg-neutral-100/70 p-3">
+                    <div className="relative flex min-h-[340px] flex-1 items-center justify-center py-2">
                       {exportPreviewUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={exportPreviewUrl}
                           alt={`${cityName} 6-layer poster preview`}
-                          className="max-h-full max-w-full rounded-md object-contain shadow-md"
+                          className="max-h-[54vh] max-w-full rounded-[3px] object-contain shadow-[0_12px_36px_rgba(15,23,42,0.14)] ring-1 ring-black/6"
                         />
                       ) : (
                         <div className="flex flex-col items-center gap-2 text-xs text-neutral-500">
@@ -1960,7 +2747,7 @@ export function DeconstructView({
                         </div>
                       )}
                       {exportingHd && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/80 p-4 text-center backdrop-blur-xs">
+                        <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-white/85 p-4 text-center backdrop-blur-xs">
                           <Loader2 className="h-6 w-6 animate-spin text-neutral-950" />
                           <div className="mt-2 text-xs font-semibold text-neutral-900">
                             {exportStatus}
@@ -1980,83 +2767,143 @@ export function DeconstructView({
                         type="button"
                         onClick={() => {
                           setExportStep(0);
-                          onSwitchToFlatExport();
+                          onSwitchToFlatExport({
+                            holidayFrame:
+                              holidayFrame !== 'none' ? holidayFrame : 'pure-gold',
+                            holidayGreeting,
+                          });
                         }}
-                        className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-neutral-600 hover:text-neutral-950"
+                        className="mt-4 inline-flex w-fit items-center gap-1 text-xs font-medium text-neutral-600 transition hover:text-neutral-950"
                       >
                         <span>Switch to flat map export →</span>
                       </button>
                     )}
                   </div>
 
-                  {/* Right Resolution Tiers & Pack Downloads */}
-                  <div className="flex flex-col justify-between gap-4 md:col-span-6">
-                    <div className="space-y-2.5">
-                      {(
-                        [
-                          {
-                            id: '1080p' as const,
-                            title: 'Social Preview · 1080p',
-                            badge: 'Fast',
-                            dims: `${Math.round(presetBaseW * (1600 / Math.max(presetBaseW, presetBaseH)))} × ${Math.round(presetBaseH * (1600 / Math.max(presetBaseW, presetBaseH)))} px`,
-                            desc: 'Ready to share on X, Threads & decks · Instant render.',
-                          },
-                          {
-                            id: 'print' as const,
-                            title: `Print Studio · ${activePreset.name}`,
-                            badge: '300 DPI',
-                            dims: `${Math.round(presetBaseW * (Math.max(4000, Math.min(6000, Math.max(presetBaseW, presetBaseH))) / Math.max(presetBaseW, presetBaseH)))} × ${Math.round(presetBaseH * (Math.max(4000, Math.min(6000, Math.max(presetBaseW, presetBaseH))) / Math.max(presetBaseW, presetBaseH)))} px`,
-                            desc: 'Museum wall print resolution with crisp vector callouts.',
-                          },
-                          {
-                            id: '8k' as const,
-                            title: 'Ultra HD Gallery · 8000px',
-                            badge: '8K Master',
-                            dims: `${Math.round(presetBaseW * (8000 / Math.max(presetBaseW, presetBaseH)))} × ${Math.round(presetBaseH * (8000 / Math.max(presetBaseW, presetBaseH)))} px`,
-                            desc: 'True tiled 8000px WebGL render · Maximum archival detail.',
-                          },
-                        ]
-                      ).map((tier) => {
-                        const selected = exportQuality === tier.id;
+                  {/* Right Column: Reference-Aligned Free Export Tiers + Primary Button + 6-Layer ZIP */}
+                  <div className="flex flex-col justify-between gap-3 md:col-span-6">
+                    <div className="space-y-3">
+                      {/* Top Festive Mint Highlight Banner (aligned to reference top pill, 100% Free!) */}
+                      <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200/90 bg-gradient-to-r from-emerald-50/85 via-teal-50/55 to-emerald-50/70 px-3.5 py-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-950">
+                          <TreePine className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                          <span className="truncate">
+                            Holiday &amp; New Year Edition · All 8K Unlocked
+                          </span>
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100/95 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                          <Sparkles className="h-3 w-3" />
+                          <span>100% Free</span>
+                        </span>
+                      </div>
+
+                      {/* 3 Export Resolution Cards (aligned to Image #1 card rhythm & typography!) */}
+                      {(() => {
+                        const nativeMax = Math.max(1, presetBaseW, presetBaseH);
+                        const w1080 = Math.round(presetBaseW * (1600 / nativeMax));
+                        const h1080 = Math.round(presetBaseH * (1600 / nativeMax));
+                        const printLong = Math.max(4000, Math.min(6000, nativeMax));
+                        const wPrint = Math.round(presetBaseW * (printLong / nativeMax));
+                        const hPrint = Math.round(presetBaseH * (printLong / nativeMax));
+                        const w8k = Math.round(presetBaseW * (8000 / nativeMax));
+                        const h8k = Math.round(presetBaseH * (8000 / nativeMax));
+
                         return (
-                          <button
-                            key={tier.id}
-                            type="button"
-                            disabled={exportingHd}
-                            onClick={() => setExportQuality(tier.id)}
-                            className={`flex w-full flex-col gap-1 rounded-xl border p-3.5 text-left transition ${
-                              selected
-                                ? 'border-neutral-950 bg-neutral-50/80 ring-1 ring-neutral-950'
-                                : 'border-black/12 hover:border-black/30'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold">{tier.title}</span>
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                  selected
-                                    ? 'bg-neutral-950 text-white'
-                                    : 'bg-neutral-100 text-neutral-700'
-                                }`}
-                              >
-                                {tier.badge}
-                              </span>
-                            </div>
-                            <div className="font-mono text-[11px] font-medium text-neutral-700">
-                              {tier.dims}
-                            </div>
-                            <div className="text-[11px] text-neutral-500">{tier.desc}</div>
-                          </button>
+                          <div className="space-y-2.5">
+                            {/* Card 1: Social Preview · 1080p */}
+                            <button
+                              type="button"
+                              disabled={exportingHd}
+                              onClick={() => setExportQuality('1080p')}
+                              className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
+                                exportQuality === '1080p'
+                                  ? 'border-2 border-neutral-950 bg-white'
+                                  : 'border-black/12 bg-white hover:border-black/28'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[15px] font-bold tracking-tight text-neutral-950">
+                                  Social Preview · 1080p
+                                </span>
+                                <span className="rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-800">
+                                  Free
+                                </span>
+                              </div>
+                              <p className="m-0 text-xs leading-relaxed text-neutral-500">
+                                {activePreset.name} ({w1080} × {h1080}px) · Ready to share · Instant local render.
+                              </p>
+                            </button>
+
+                            {/* Card 2: Single City · HD Print */}
+                            <button
+                              type="button"
+                              disabled={exportingHd}
+                              onClick={() => setExportQuality('print')}
+                              className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
+                                exportQuality === 'print'
+                                  ? 'border-2 border-neutral-950 bg-white'
+                                  : 'border-black/12 bg-white hover:border-black/28'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[15px] font-bold tracking-tight text-neutral-950">
+                                  Single City · HD Print
+                                </span>
+                                <div className="flex shrink-0 items-center gap-2">
+                                  <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
+                                    No account needed
+                                  </span>
+                                  <span className="text-sm font-bold text-neutral-950">
+                                    Free
+                                  </span>
+                                </div>
+                              </div>
+                              <p className="m-0 text-xs leading-relaxed text-neutral-500">
+                                Unlimited {cityName} exports · {activePreset.name} ({wPrint} × {hPrint}px) + flat 8K maps · Instant download.
+                              </p>
+                            </button>
+
+                            {/* Card 3: Studio Ultra HD · 8K */}
+                            <button
+                              type="button"
+                              disabled={exportingHd}
+                              onClick={() => setExportQuality('8k')}
+                              className={`flex w-full flex-col gap-1.5 rounded-2xl border p-4 text-left transition ${
+                                exportQuality === '8k'
+                                  ? 'border-2 border-neutral-950 bg-white'
+                                  : 'border-black/12 bg-white hover:border-black/28'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-neutral-950">
+                                  <Sparkles className="h-4 w-4 shrink-0 text-neutral-800" />
+                                  <span>Studio Ultra HD · 8K</span>
+                                </span>
+                                <div className="flex shrink-0 items-center gap-2">
+                                  <span className="rounded-full bg-neutral-950 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                                    Best detail
+                                  </span>
+                                  <span className="text-sm font-bold text-neutral-950">
+                                    Free
+                                  </span>
+                                </div>
+                              </div>
+                              <p className="m-0 text-xs leading-relaxed text-neutral-500">
+                                Up to 8000px archival master ({w8k} × {h8k}px) · Unlimited exports · 8K prints, 6-layer posters &amp; Holiday frames.
+                              </p>
+                            </button>
+                          </div>
                         );
-                      })}
+                      })()}
                     </div>
 
-                    <div className="space-y-2.5">
+                    {/* Primary CTA + Helper Row + Full-Width 6 Transparent PNG Layers (.ZIP) Card */}
+                    <div className="space-y-3 pt-1">
                       <button
                         type="button"
                         disabled={exportingHd}
                         onClick={() => void handleDownloadHighResPoster()}
-                        className="flex w-full items-center justify-center gap-2 rounded-full bg-neutral-950 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-65"
+                        className="flex w-full items-center justify-center gap-2 rounded-full bg-neutral-950 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-neutral-800 disabled:opacity-65"
                       >
                         {exportingHd ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -2066,118 +2913,53 @@ export function DeconstructView({
                         <span>
                           {exportingHd
                             ? exportStatus
-                            : `Download HD PNG · ${exportTargetDims.width} × ${exportTargetDims.height}`}
+                            : exportQuality === '1080p'
+                              ? 'Download Free 1080p PNG'
+                              : exportQuality === 'print'
+                                ? `Download Free 300 DPI PNG`
+                                : `Download Free 8K PNG`}
                         </span>
                       </button>
 
-                      {/* Bottom Secondary Pack Downloads (6 Transparent PNG Layers .ZIP + Unfolded Atlas) */}
-                      <div className="grid grid-cols-2 gap-2 pt-1">
-                        <button
-                          type="button"
-                          disabled={downloadingZip || exportingHd}
-                          onClick={() => void handleDownloadZip()}
-                          className="flex items-center justify-center gap-1.5 rounded-xl border border-black/12 px-3 py-2 text-xs font-medium text-neutral-800 transition hover:bg-neutral-50 disabled:opacity-50"
-                        >
-                          {downloadingZip ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <FileArchive className="h-3.5 w-3.5 opacity-75" />
-                          )}
-                          <span>6 PNG Layers (.ZIP)</span>
-                        </button>
+                      {/* Clean metadata & Unfolded 2×3 link row */}
+                      <div className="flex items-center justify-between px-1 text-xs text-neutral-500">
+                        <span>100% free local render · No watermark</span>
                         <button
                           type="button"
                           disabled={exportingHd}
                           onClick={() => void handleDownloadUnfoldedPng()}
-                          className="flex items-center justify-center gap-1.5 rounded-xl border border-black/12 px-3 py-2 text-xs font-medium text-neutral-800 transition hover:bg-neutral-50 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 font-medium text-neutral-600 transition hover:text-neutral-950 disabled:opacity-50"
                         >
-                          <Grid2x2 className="h-3.5 w-3.5 opacity-75" />
                           <span>Unfolded 2×3 PNG</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" />
                         </button>
                       </div>
+
+                      {/* Full-Width Secondary Pack Card matching Image #1 */}
+                      <button
+                        type="button"
+                        disabled={downloadingZip || exportingHd}
+                        onClick={() => void handleDownloadZip()}
+                        className="flex w-full items-center justify-between rounded-2xl border border-black/12 bg-white px-4 py-3 text-left transition hover:border-black/28 hover:bg-neutral-50/70 disabled:opacity-50"
+                      >
+                        <span className="inline-flex items-center gap-2.5 text-xs font-semibold text-neutral-900">
+                          {downloadingZip ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <FileArchive className="h-4 w-4 text-neutral-700" />
+                          )}
+                          <span>6 Transparent PNG Layers (.ZIP)</span>
+                        </span>
+                        <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
+                          Free
+                        </span>
+                      </button>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
           )}
-        </div>
-      ) : (
-        /* Unfold 6 — Clean Gallery 2x3 Floating Architectural Sheets */
-        <div
-          key="stage-unfold"
-          className="flex flex-1 items-center justify-center overflow-y-auto px-6 pb-24 pt-2 sm:px-12"
-        >
-          <div className="mx-auto grid w-full max-w-[1120px] grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-3">
-            {plates.map((plate) => (
-              <div
-                key={plate.id}
-                onClick={() => setLightboxPlate(plate)}
-                style={{ backgroundColor: activeColors[0] }}
-                className={`group relative aspect-[4/3] cursor-pointer overflow-hidden rounded-xl transition-all duration-300 hover:-translate-y-1 ${
-                  theme.isDarkUi
-                    ? 'ring-1 ring-white/12 shadow-[0_18px_46px_rgba(0,0,0,0.48)] hover:shadow-[0_24px_56px_rgba(0,0,0,0.65)]'
-                    : 'ring-1 ring-black/6 shadow-[0_14px_38px_rgba(15,23,42,0.10)] hover:shadow-[0_22px_52px_rgba(15,23,42,0.16)]'
-                }`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={plate.dataUrl}
-                  alt={`${cityName} ${plate.name}`}
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                />
-
-                {/* Tucked Bottom-Left Glass Caption Pill */}
-                <div
-                  className={`absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold backdrop-blur-md ${
-                    theme.isDarkUi
-                      ? 'border border-white/15 bg-[#10151e]/80 text-white'
-                      : 'border border-black/8 bg-white/88 text-neutral-900 shadow-xs'
-                  }`}
-                >
-                  <span
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: plate.dotColor }}
-                  />
-                  <span className="font-mono text-[9px] opacity-55">
-                    {plate.index}
-                  </span>
-                  <span>{plate.name}</span>
-                </div>
-
-                {/* Hover Quick Actions (Inspect / Download Transparent PNG) */}
-                <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5 opacity-0 transition group-hover:opacity-100">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setLightboxPlate(plate);
-                    }}
-                    title="Inspect layer full screen"
-                    className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-950/78 text-white backdrop-blur-md hover:bg-neutral-950"
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      triggerDataUrlDownload(
-                        plate.dataUrl,
-                        `everycitymap-${citySlug}-${themeId}-${plate.index}-${plate.id}.png`
-                      );
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full bg-neutral-950/82 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md hover:bg-neutral-950"
-                  >
-                    <Download className="h-3 w-3" />
-                    PNG
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Fullscreen Layer Lightbox Modal (from Unfold 6 click) */}
       {lightboxPlate && (
@@ -2287,102 +3069,107 @@ export function DeconstructView({
             </button>
           ))}
 
-          {layout !== 'unfold' && (
-            <>
-              <span className="mx-0.5 h-4 w-px bg-current opacity-15" />
+          <span className="mx-0.5 h-4 w-px bg-current opacity-15" />
 
-              <button
-                type="button"
-                onClick={() => setSpinning((s) => !s)}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-medium transition ${
-                  spinning
-                    ? theme.isDarkUi
-                      ? 'bg-white/20 text-white'
-                      : 'bg-black/10 text-neutral-950'
-                    : 'opacity-75 hover:opacity-100'
-                }`}
-                title="Auto-spin 360°"
-              >
-                <RotateCw className={`h-3.5 w-3.5 ${spinning ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">Spin</span>
-              </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (layout === 'unfold') {
+                handleLayoutChange('stack');
+                setSpinning(true);
+              } else {
+                setSpinning((s) => !s);
+              }
+            }}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-medium transition ${
+              spinning && layout !== 'unfold'
+                ? theme.isDarkUi
+                  ? 'bg-white/20 text-white'
+                  : 'bg-black/10 text-neutral-950'
+                : 'opacity-75 hover:opacity-100'
+            }`}
+            title="Auto-spin 360°"
+          >
+            <RotateCw
+              className={`h-3.5 w-3.5 ${spinning && layout !== 'unfold' ? 'animate-spin' : ''}`}
+            />
+            <span className="hidden sm:inline">Spin</span>
+          </button>
 
-              <button
-                type="button"
-                onClick={() => zoomStack(-0.9)}
-                className="rounded-full p-1.5 opacity-75 hover:opacity-100"
-                title="Zoom in"
-              >
-                <ZoomIn className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => zoomStack(0.9)}
-                className="rounded-full p-1.5 opacity-75 hover:opacity-100"
-                title="Zoom out"
-              >
-                <ZoomOut className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={resetOrbit}
-                className="rounded-full p-1.5 opacity-75 hover:opacity-100"
-                title="Reset angle"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
+          <button
+            type="button"
+            onClick={() => zoomStack(-0.9)}
+            className="rounded-full p-1.5 opacity-75 hover:opacity-100"
+            title="Zoom in"
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomStack(0.9)}
+            className="rounded-full p-1.5 opacity-75 hover:opacity-100"
+            title="Zoom out"
+          >
+            <ZoomOut className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={resetOrbit}
+            className="rounded-full p-1.5 opacity-75 hover:opacity-100"
+            title="Reset angle"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
 
-              <span className="mx-0.5 h-4 w-px bg-current opacity-15" />
+          <span className="mx-0.5 h-4 w-px bg-current opacity-15" />
 
-              {/* Area Box Picker — opens live interactive map box-selection (aligned to everycitymap.com) */}
-              {onOpenAreaPicker && (
-                <button
-                  type="button"
-                  disabled={reloading}
-                  onClick={() => {
-                    setLayersMenuOpen(false);
-                    setThemeMenuOpen(false);
-                    onOpenAreaPicker();
-                  }}
-                  title="Select custom map area for 6 layers"
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-medium opacity-80 hover:bg-current/8 hover:opacity-100"
-                >
-                  {reloading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Crop className="h-3.5 w-3.5" />
-                  )}
-                  <span className="hidden md:inline">Area</span>
-                </button>
+          {/* Area Box Picker — opens live interactive map box-selection (aligned to everycitymap.com) */}
+          {onOpenAreaPicker && (
+            <button
+              type="button"
+              disabled={reloading}
+              onClick={() => {
+                setLayersMenuOpen(false);
+                setThemeMenuOpen(false);
+                onOpenAreaPicker();
+              }}
+              title="Select custom map area for 6 layers"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-medium opacity-80 hover:bg-current/8 hover:opacity-100"
+            >
+              {reloading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Crop className="h-3.5 w-3.5" />
               )}
-
-              {/* Plate Mask Shape Selector */}
-              <div className="flex items-center gap-0.5 rounded-full bg-current/6 p-0.5">
-                {(
-                  [
-                    ['plate', 'Plate'],
-                    ['organic', 'Organic'],
-                    ['circle', 'Circle'],
-                  ] as const
-                ).map(([mId, mLabel]) => (
-                  <button
-                    key={mId}
-                    type="button"
-                    onClick={() => setMask(mId)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                      mask === mId
-                        ? theme.isDarkUi
-                          ? 'bg-white/22 text-white'
-                          : 'bg-white text-neutral-950 shadow-xs'
-                        : 'opacity-65 hover:opacity-100'
-                    }`}
-                  >
-                    {mLabel}
-                  </button>
-                ))}
-              </div>
-            </>
+              <span className="hidden md:inline">Area</span>
+            </button>
           )}
+
+          {/* Plate Mask Shape Selector */}
+          <div className="flex items-center gap-0.5 rounded-full bg-current/6 p-0.5">
+            {(
+              [
+                ['plate', 'Plate'],
+                ['organic', 'Organic'],
+                ['circle', 'Circle'],
+              ] as const
+            ).map(([mId, mLabel]) => (
+              <button
+                key={mId}
+                type="button"
+                onClick={() => setMask(mId)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  mask === mId
+                    ? theme.isDarkUi
+                      ? 'bg-white/22 text-white'
+                      : 'bg-white text-neutral-950 shadow-xs'
+                    : 'opacity-65 hover:opacity-100'
+                }`}
+              >
+                {mLabel}
+              </button>
+            ))}
+          </div>
 
           <span className="mx-0.5 h-4 w-px bg-current opacity-15" />
 
@@ -2541,6 +3328,26 @@ export function DeconstructView({
             )}
           </div>
 
+          {/* Share Button — opens 3D Share this map modal (aligned to 01_ref_dec_share.png!) */}
+          <button
+            type="button"
+            disabled={reloading}
+            onClick={() => {
+              setLayersMenuOpen(false);
+              setThemeMenuOpen(false);
+              setSpinning(false);
+              setHoveredLayer(null);
+              setPinnedLayer(null);
+              setSharePosterDataUrl(null);
+              setPostDownloadBanner(null);
+              setShareModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium opacity-85 transition hover:bg-current/8 hover:opacity-100"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            <span>Share</span>
+          </button>
+
           {/* Primary Download Button — opens 2-Step Framing & up-to-8000px HD Export Studio! */}
           <button
             type="button"
@@ -2558,6 +3365,39 @@ export function DeconstructView({
         </div>
       </div>
       )}
+
+      {/* Floating Post-Download Confirmation Toast (aligned to everycitymap.com top-center pill!) */}
+      {downloadToast && (
+        <div className="pointer-events-none fixed left-1/2 top-14 z-[60] -translate-x-1/2">
+          <div className="inline-flex items-center gap-2 rounded-2xl border border-black/10 bg-white px-5 py-3 text-xs font-semibold text-neutral-950 shadow-[0_12px_36px_rgba(15,23,42,0.18)]">
+            <CheckCircle2 className="h-4 w-4 shrink-0 fill-neutral-950 text-white" />
+            <span>{downloadToast}</span>
+          </div>
+        </div>
+      )}
+
+      {/* 3D Deconstruct Share Modal (1:1 aligned to everycitymap.com Share this map) */}
+      <ShareModal
+        open={shareModalOpen}
+        onClose={() => {
+          setShareModalOpen(false);
+          setPostDownloadBanner(null);
+          setSharePosterDataUrl(null);
+        }}
+        getArtworkSource={captureShareArtworkSource}
+        artworkFit={sharePosterDataUrl ? 'contain' : 'cover'}
+        artworkBg={theme.palette.deconstructBgInner}
+        postDownloadBanner={postDownloadBanner}
+        citySlug={citySlug}
+        cityName={cityName}
+        country={country}
+        themeId={themeId}
+        lat={lat}
+        lng={lng}
+        shareUrl={resolvedShareUrl}
+        initialStyle={holidayFrame === 'none' ? 'classic' : holidayFrame}
+        initialHolidayGreeting={holidayGreeting}
+      />
     </div>
   );
 }

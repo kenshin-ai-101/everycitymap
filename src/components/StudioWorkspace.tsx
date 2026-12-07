@@ -43,6 +43,7 @@ import { ExportStudioOverlay } from './ExportStudioOverlay';
 import { ShareModal } from './ShareModal';
 import { DeconstructView } from './DeconstructView';
 import { AreaCropOverlay, type ScreenSelectionRect } from './AreaCropOverlay';
+import type { HolidayFrameId } from '@/lib/holidayFrames';
 import { getCityBySlug } from '@/lib/cities';
 import {
   DECONSTRUCT_LAYERS,
@@ -185,6 +186,11 @@ export function StudioWorkspace({
   const [searchOpen, setSearchOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportInitHoliday, setExportInitHoliday] = useState<{
+    frame: HolidayFrameId;
+    greeting: string;
+    autoOpen: boolean;
+  } | null>(null);
 
   // Saved Maps
   const [savedMaps, setSavedMaps] = useState<SavedMap[]>([]);
@@ -1720,7 +1726,16 @@ export function StudioWorkspace({
           atmosphere={atmosphere}
           timezone={timezone}
           route={activeRoute}
-          onClose={() => setExportOpen(false)}
+          shareUrl={shareUrl}
+          initialHolidayFrame={exportInitHoliday?.frame ?? 'none'}
+          initialHolidayGreeting={
+            exportInitHoliday?.greeting ?? 'Merry Christmas 2026'
+          }
+          autoOpenHolidayMenu={exportInitHoliday?.autoOpen ?? false}
+          onClose={() => {
+            setExportOpen(false);
+            setExportInitHoliday(null);
+          }}
           onOpenDeconstruct={() => void handleStartDeconstruct(undefined, undefined, null)}
         />
       )}
@@ -1730,10 +1745,12 @@ export function StudioWorkspace({
         <DeconstructView
           citySlug={citySlug}
           cityName={cityName}
+          country={country}
           themeId={themeId}
           themeColorOverrides={themeColorOverrides}
           lat={camera.lat}
           lng={camera.lng}
+          shareUrl={shareUrl}
           plates={deconstructPlates}
           reloading={splitting}
           onChangeTheme={(nextTheme) =>
@@ -1745,8 +1762,16 @@ export function StudioWorkspace({
           }
           onChangeThemeColors={handleChangeThemeColors}
           onOpenAreaPicker={handleOpenAreaPicker}
-          onSwitchToFlatExport={() => {
+          onSwitchToFlatExport={(opts) => {
             setDeconstructPlates(null);
+            setExportInitHoliday({
+              frame:
+                opts?.holidayFrame && opts.holidayFrame !== 'none'
+                  ? opts.holidayFrame
+                  : 'pure-gold',
+              greeting: opts?.holidayGreeting || 'Merry Christmas 2026',
+              autoOpen: true,
+            });
             setExportOpen(true);
           }}
           onClose={() => {

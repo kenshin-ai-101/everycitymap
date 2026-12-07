@@ -22,6 +22,14 @@ import type {
   ThemeId,
 } from './types';
 import { computeSolarInfo, getAtmosphereVisuals } from './atmosphere';
+import {
+  computeHolidayArtworkRect,
+  drawHolidayPosterBackdrop,
+  drawHolidayPosterOrnamentsAndFooter,
+  getGiftMarkSymbol,
+  type GiftMarkId,
+  type HolidayFrameId,
+} from './holidayFrames';
 
 const DECONSTRUCT_LAYER_IDS: Record<DeconstructLayerId, string[]> = {
   terrain: [
@@ -278,8 +286,12 @@ export interface RenderPosterOptions {
   route?: GpxRoute | null;
   posterStyle: PosterOverlayStyle;
   title: string;
+  showCityName?: boolean;
   subtitle: string;
   showCoords: boolean;
+  giftMark?: GiftMarkId;
+  holidayFrame?: HolidayFrameId;
+  holidayGreeting?: string;
   onProgress?: (pct: number, status: string) => void;
 }
 
@@ -303,27 +315,35 @@ async function renderHighResPosterCanvas(
     route,
     posterStyle,
     title,
+    showCityName = true,
     subtitle,
     showCoords,
+    giftMark = 'none',
+    holidayFrame = 'none',
+    holidayGreeting = 'Merry Christmas 2026',
     onProgress,
   } = opts;
 
   const theme = getTheme(themeId);
   onProgress?.(8, 'Preparing high-resolution viewport…');
 
-  const isGallery = posterStyle === 'gallery';
-  const isSwiss = posterStyle === 'swiss';
+  const isHoliday = holidayFrame !== 'none';
+  const holidayRect = isHoliday ? computeHolidayArtworkRect(width, height) : null;
+  const isGallery = !isHoliday && posterStyle === 'gallery';
+  const isSwiss = !isHoliday && posterStyle === 'swiss';
 
-  const padX = isGallery ? Math.round(width * 0.068) : 0;
-  const padTop = isGallery ? Math.round(height * 0.055) : 0;
-  const padBottom = isGallery
-    ? Math.round(height * 0.165)
-    : isSwiss
-      ? Math.round(height * 0.12)
-      : 0;
+  const padX = holidayRect ? holidayRect.artX : isGallery ? Math.round(width * 0.068) : 0;
+  const padTop = holidayRect ? holidayRect.artY : isGallery ? Math.round(height * 0.055) : 0;
+  const padBottom = holidayRect
+    ? height - holidayRect.artY - holidayRect.artH
+    : isGallery
+      ? Math.round(height * 0.165)
+      : isSwiss
+        ? Math.round(height * 0.12)
+        : 0;
 
-  const mapDestW = width - padX * 2;
-  const mapDestH = height - padTop - padBottom;
+  const mapDestW = holidayRect ? holidayRect.artW : width - padX * 2;
+  const mapDestH = holidayRect ? holidayRect.artH : height - padTop - padBottom;
 
   const isFlat = mode === '2d' || camera.pitch < 4;
   // Use true 2×2 tiled MapLibre rendering for ultra-HD flat posters (>3600px, up to 8000×8000px!)
@@ -457,14 +477,18 @@ async function renderHighResPosterCanvas(
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    // Fill outer mat background
+    // Fill outer mat background (or Holiday Card Frame backdrop!)
     const matBg = theme.isDarkUi ? '#0d1016' : '#fbfaf7';
     const textInk = theme.isDarkUi ? '#f4f6fa' : '#14171c';
     const mutedInk = theme.isDarkUi ? 'rgba(244,246,250,0.62)' : 'rgba(20,23,28,0.56)';
     const ruleInk = theme.isDarkUi ? 'rgba(255,255,255,0.16)' : 'rgba(20,23,28,0.16)';
 
-    ctx.fillStyle = matBg;
-    ctx.fillRect(0, 0, width, height);
+    if (isHoliday) {
+      drawHolidayPosterBackdrop(ctx, width, height, holidayFrame);
+    } else {
+      ctx.fillStyle = matBg;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     if (useTiled2x2) {
       // Precompute exact 4 quadrant centers while centered at [camera.lng, camera.lat]
@@ -530,8 +554,22 @@ async function renderHighResPosterCanvas(
 
     const baseScale = Math.min(width, height) / 1080;
     const coordsStr = formatCoordinates(camera.lat, camera.lng);
+    const markSym = getGiftMarkSymbol(giftMark);
 
-    if (posterStyle === 'editorial') {
+    if (isHoliday && holidayRect) {
+      drawHolidayPosterOrnamentsAndFooter(ctx, {
+        width,
+        height,
+        frameId: holidayFrame,
+        rect: holidayRect,
+        cityName: title,
+        showCityName,
+        greeting: holidayGreeting || subtitle,
+        coordinatesText: coordsStr,
+        showCoordinates: showCoords,
+        giftMark,
+      });
+    } else if (posterStyle === 'editorial') {
       // Soft gradient fade at bottom-left for readability
       const vGrad = ctx.createLinearGradient(0, height * 0.68, 0, height);
       if (theme.isDarkUi) {
@@ -548,14 +586,23 @@ async function renderHighResPosterCanvas(
       const bottom = height - Math.round(48 * baseScale);
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = textInk;
-      ctx.font = `700 ${Math.round(54 * baseScale)}px Merriweather, Georgia, serif`;
-      ctx.fillText(title.toUpperCase(), left, bottom - Math.round(34 * baseScale));
+      if (showCityName && title.trim()) {
+        ctx.fillStyle = textInk;
+        ctx.font = `700 ${Math.round(54 * baseScale)}px Merriweather, Georgia, serif`;
+        const prefix = markSym ? `${markSym} ` : '';
+        ctx.fillText(
+          `${prefix}${title.trim().toUpperCase()}`,
+          left,
+          bottom - Math.round(34 * baseScale)
+        );
+      }
 
       ctx.fillStyle = mutedInk;
       ctx.font = `500 ${Math.round(17 * baseScale)}px "Fira Mono", monospace`;
       const metaLine = [subtitle, showCoords ? coordsStr : ''].filter(Boolean).join('  ·  ');
-      ctx.fillText(metaLine, left, bottom - Math.round(6 * baseScale));
+      if (metaLine) {
+        ctx.fillText(metaLine, left, bottom - Math.round(6 * baseScale));
+      }
 
       ctx.textAlign = 'right';
       ctx.font = `400 ${Math.round(13 * baseScale)}px "Open Sans", sans-serif`;
