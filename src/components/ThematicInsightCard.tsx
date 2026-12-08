@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 @/lib/thematic 的 ThematicState/FoodStats/OrientationStats，
+ * [INPUT]: 依赖 @/lib/thematic 的 ThematicState/FoodStats/PublicLifeStats/OrientationStats，
  *          依赖 @/lib/thematic/food 的配色与菜系标签，依赖 @/lib/thematic/compass 的 roseWedges/polar，
  *          依赖 @/lib/thematic/terrain 的 HYPSO_STOPS，依赖 ./I18nProvider 的 useI18n
  * [OUTPUT]: 对外提供 ThematicInsightCard 组件
@@ -10,13 +10,18 @@
 'use client';
 
 import { Download, Loader2 } from 'lucide-react';
-import type { FoodStats, OrientationStats, ThematicState } from '@/lib/thematic';
+import type { FoodStats, OrientationStats, PublicLifeStats, ThematicState } from '@/lib/thematic';
 import {
   CUISINE_GROUP_COLORS,
   FOOD_MIN_ZOOM,
   isLabeledCuisine,
   prettifyCuisine,
 } from '@/lib/thematic/food';
+import {
+  PUBLIC_LIFE_COLORS,
+  PUBLIC_LIFE_MIN_ZOOM,
+  type PublicLifeGroupId,
+} from '@/lib/thematic/publicLife';
 import { polar, roseWedges } from '@/lib/thematic/compass';
 import { HYPSO_STOPS } from '@/lib/thematic/terrain';
 import { useI18n } from './I18nProvider';
@@ -24,6 +29,7 @@ import { useI18n } from './I18nProvider';
 interface ThematicInsightCardProps {
   thematic: ThematicState;
   food: FoodStats | null;
+  publicLife: PublicLifeStats | null;
   orientation: OrientationStats | null;
   zoom: number;
   panelClass: string;
@@ -33,6 +39,7 @@ interface ThematicInsightCardProps {
   downloadingCompass: boolean;
   /** 视角过远时，一键飞到饮食版图的街区视角 */
   onZoomToFood: () => void;
+  onZoomToPublicLife: () => void;
 }
 
 export function ThematicInsightCard(props: ThematicInsightCardProps) {
@@ -44,9 +51,96 @@ export function ThematicInsightCard(props: ThematicInsightCardProps) {
       className={`fixed bottom-28 right-4 z-20 w-[272px] rounded-2xl p-3.5 text-xs ${panelClass}`}
     >
       {thematic.id === 'food' && <FoodInsight {...props} />}
+      {thematic.id === 'publicLife' && <PublicLifeInsight {...props} />}
+      {['cityMemory', 'natureShape', 'cityMovement', 'cityFunction', 'dayNight'].includes(thematic.id) && (
+        <CityStoryInsight thematic={thematic} />
+      )}
       {thematic.id === 'compass' && <CompassInsight {...props} />}
       {thematic.id === 'terrain' && <TerrainInsight {...props} />}
     </aside>
+  );
+}
+
+function CityStoryInsight({ thematic }: { thematic: ThematicState }) {
+  const { m } = useI18n();
+  const copy = {
+    cityMemory: [m.thematic.cityMemoryName, m.thematic.cityMemoryDesc],
+    natureShape: [m.thematic.natureShapeName, m.thematic.natureShapeDesc],
+    cityMovement: [m.thematic.cityMovementName, m.thematic.cityMovementDesc],
+    cityFunction: [m.thematic.cityFunctionName, m.thematic.cityFunctionDesc],
+    dayNight: [m.thematic.dayNightName, m.thematic.dayNightDesc],
+  } as const;
+  if (!(thematic.id in copy)) return null;
+  const [title, description] = copy[thematic.id as keyof typeof copy];
+  return (
+    <>
+      <div className="mb-2 text-[13px] font-semibold">{title}</div>
+      <p className="m-0 text-[11px] leading-relaxed opacity-70">{description}</p>
+      <p className="m-0 mt-2.5 text-[10px] leading-snug opacity-45">© OpenStreetMap contributors · VersaTiles</p>
+    </>
+  );
+}
+
+function PublicLifeInsight({ publicLife, zoom, isDark, onZoomToPublicLife }: ThematicInsightCardProps) {
+  const { m, fmt } = useI18n();
+  const t = m.thematic;
+  const header = <div className="mb-2 text-[13px] font-semibold">{t.publicLifeName}</div>;
+  if (zoom < PUBLIC_LIFE_MIN_ZOOM) {
+    return (
+      <>
+        {header}
+        <p className="m-0 opacity-70">{t.publicLifeZoomHint}</p>
+        <button
+          type="button"
+          onClick={onZoomToPublicLife}
+          data-testid="public-life-zoom-button"
+          className={`mt-2.5 flex w-full items-center justify-center rounded-xl py-2 text-xs font-semibold transition ${
+            isDark ? 'bg-white text-neutral-950 hover:bg-neutral-200' : 'bg-neutral-950 text-white hover:bg-neutral-800'
+          }`}
+        >
+          {t.publicLifeZoomButton}
+        </button>
+      </>
+    );
+  }
+  if (!publicLife) {
+    return (
+      <>
+        {header}
+        <div className="flex items-center gap-2 opacity-70">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <span>{t.publicLifeLoading}</span>
+        </div>
+      </>
+    );
+  }
+
+  const labels: Record<PublicLifeGroupId, string> = {
+    parks: t.publicLifeParks,
+    sports: t.publicLifeSports,
+    culture: t.publicLifeCulture,
+  };
+  const max = Math.max(...publicLife.groups.map((group) => group.count), 1);
+  return (
+    <>
+      {header}
+      <div className="mb-2.5 text-[11px] opacity-65">
+        {fmt(t.publicLifeCount, { count: publicLife.total })}
+      </div>
+      <ul className="m-0 list-none space-y-1 p-0">
+        {publicLife.groups.map((group) => (
+          <li key={group.id} className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: PUBLIC_LIFE_COLORS[group.id] }} />
+            <span className="w-[104px] shrink-0 truncate">{labels[group.id]}</span>
+            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-current/10">
+              <span className="block h-full" style={{ width: `${(group.count / max) * 100}%`, backgroundColor: PUBLIC_LIFE_COLORS[group.id] }} />
+            </span>
+            <span className="w-7 shrink-0 text-right font-mono text-[10px] opacity-60">{group.count}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 mt-2.5 text-[10px] leading-snug opacity-45">{t.publicLifeSource}</p>
+    </>
   );
 }
 

@@ -8,7 +8,18 @@
  */
 'use client';
 
-import { Compass, Mountain, Utensils, X } from 'lucide-react';
+import {
+  Building2,
+  Compass,
+  Landmark,
+  Leaf,
+  MoonStar,
+  Mountain,
+  TreePine,
+  TrainFront,
+  Utensils,
+  X,
+} from 'lucide-react';
 import { THEMATIC_IDS, type ThematicId, type ThematicState } from '@/lib/thematic';
 import { contourInterval } from '@/lib/thematic/contours';
 import { useI18n } from './I18nProvider';
@@ -16,6 +27,12 @@ import { useI18n } from './I18nProvider';
 /** 专题图标：面板与底部工具条共用 */
 export const THEMATIC_ICONS: Record<Exclude<ThematicId, 'none'>, typeof Compass> = {
   food: Utensils,
+  publicLife: TreePine,
+  cityMemory: Landmark,
+  natureShape: Leaf,
+  cityMovement: TrainFront,
+  cityFunction: Building2,
+  dayNight: MoonStar,
   compass: Compass,
   terrain: Mountain,
 };
@@ -33,6 +50,12 @@ export function ThematicPanel({ value, onChange, onClose, isDark, zoom }: Themat
   const t = m.thematic;
   const meta: Record<Exclude<ThematicId, 'none'>, { name: string; desc: string }> = {
     food: { name: t.foodName, desc: t.foodDesc },
+    publicLife: { name: t.publicLifeName, desc: t.publicLifeDesc },
+    cityMemory: { name: t.cityMemoryName, desc: t.cityMemoryDesc },
+    natureShape: { name: t.natureShapeName, desc: t.natureShapeDesc },
+    cityMovement: { name: t.cityMovementName, desc: t.cityMovementDesc },
+    cityFunction: { name: t.cityFunctionName, desc: t.cityFunctionDesc },
+    dayNight: { name: t.dayNightName, desc: t.dayNightDesc },
     compass: { name: t.compassName, desc: t.compassDesc },
     terrain: { name: t.terrainName, desc: t.terrainDesc },
   };

@@ -21,11 +21,11 @@ holidayFrames.ts: 节日卡片画框主题、礼物标记与 Canvas 合成器
 artworkz.ts: StudioState 的 URL hash 编解码与本地收藏持久化
 gpx.ts: GPX 解析、路线统计与示例路线
 reverseGeocode.ts: 客户端反向地理编码（调用 /api/reverse-geocode，失败回退策展城市/坐标），haversine 与 slug 工具
-mapProtocols.ts: MapLibre 自定义协议注册中心——relief（Imhof 晕渲）、vtdense（密集分区）、vtfood（饮食点）、contour（等高线）；后两者的生产逻辑在 thematic/
+mapProtocols.ts: MapLibre 自定义协议注册中心——relief（Imhof 晕渲）、vtdense（密集分区）、vtfood（饮食点）、vtpubliclife（公共生活设施）、contour（等高线）；专题瓦片生产逻辑在 thematic/
 tileFetch.ts: 远程瓦片抓取层（Mapterhorn DEM 解码、VersaTiles 原始 MVT），LRU + in-flight 去重；协议模块共同依赖它以避免循环引用
 mvt.ts: 零依赖 MVT v2 编解码器——protobuf 原语 + 单图层 decode/encode + 点/线 geometry 辅助
 qrcode.ts: 零依赖 QR 矩阵生成与 Canvas 绘制
 i18n/: 多语言字典与运行时，见 i18n/CLAUDE.md
-thematic/: 专题层（城市故事：饮食版图、街道罗盘、地形等高线），见 thematic/CLAUDE.md
+thematic/: 专题层（城市故事：饮食、公共生活、城市记忆、自然、移动、城市功能人口、昼夜节奏、街道罗盘与地形），见 thematic/CLAUDE.md
 
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

@@ -54,6 +54,8 @@ import type { ThematicState } from '@/lib/thematic';
 import { isLabeledCuisine, prettifyCuisine } from '@/lib/thematic/food';
 import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/exportTiers';
 import type { FoodLegendLabels } from '@/lib/thematic/foodLegend';
+import type { PublicLifeLegendLabels } from '@/lib/thematic/publicLifeLegend';
+import type { PublicLifeGroupId } from '@/lib/thematic';
 import { renderProgressText } from '@/lib/i18n';
 import type {
   AtmosphereState,
@@ -123,6 +125,23 @@ export function ExportStudioOverlay({
             group: (id) => m.cuisineGroups[id],
             cuisine: (c) => (isLabeledCuisine(c) ? m.cuisines[c] : prettifyCuisine(c)),
             signature: m.thematic.foodSignature,
+            source: '© OpenStreetMap contributors · VersaTiles',
+          }
+        : undefined,
+    [thematic?.id, m, fmt]
+  );
+  const publicLifeLegend = useMemo<PublicLifeLegendLabels | undefined>(
+    () =>
+      thematic?.id === 'publicLife'
+        ? {
+            title: m.thematic.publicLifeName,
+            summary: (count) => fmt(m.thematic.publicLifeCount, { count }),
+            group: (id: PublicLifeGroupId) =>
+              id === 'parks'
+                ? m.thematic.publicLifeParks
+                : id === 'sports'
+                  ? m.thematic.publicLifeSports
+                  : m.thematic.publicLifeCulture,
             source: '© OpenStreetMap contributors · VersaTiles',
           }
         : undefined,
@@ -284,6 +303,7 @@ export function ExportStudioOverlay({
           holidayGreeting,
           includeSignature: includeSig,
           foodLegend,
+          publicLifeLegend,
           frameCssWidth,
           onProgress: (p) => {
             setProgress(p);
@@ -318,6 +338,7 @@ export function ExportStudioOverlay({
       holidayGreeting,
       m,
       foodLegend,
+      publicLifeLegend,
       frameCssWidth,
     ]
   );
@@ -369,6 +390,7 @@ export function ExportStudioOverlay({
         holidayGreeting,
         includeSignature: TIER_HAS_SIGNATURE[quality],
         foodLegend,
+        publicLifeLegend,
         frameCssWidth,
         onProgress: (p) => {
           setProgress(p);

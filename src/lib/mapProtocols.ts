@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 maplibre-gl 的 addProtocol，依赖 ./tileFetch 的 DEM/VersaTiles 抓取，依赖 ./mvt 的编解码原语，依赖 ./thematic 的 fetchFoodTile/fetchContourTile
- * [OUTPUT]: 对外提供 ensureMapProtocols（幂等注册 relief / vtdense / vtfood / contour 四个协议）、ReliefVariant
+ * [INPUT]: 依赖 maplibre-gl 的 addProtocol，依赖 ./tileFetch 的 DEM/VersaTiles 抓取，依赖 ./mvt 的编解码原语，依赖 ./thematic 的专题瓦片生产器
+ * [OUTPUT]: 对外提供 ensureMapProtocols（幂等注册 relief / vtdense / vtfood / vtpubliclife / contour 五个协议）、ReliefVariant
  * [POS]: lib 的自定义瓦片协议注册中心，被 MapCanvas 与 exportEngine 在建图前调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -22,6 +22,7 @@ import {
   zigzag,
 } from './mvt';
 import { fetchFoodTile } from './thematic/foodTiles';
+import { fetchPublicLifeTile } from './thematic/publicLifeTiles';
 import { fetchContourTile } from './thematic/contours';
 
 /**
@@ -597,6 +598,19 @@ export function ensureMapProtocols(): void {
     const match = params.url.match(/^vtfood:\/\/(\d+)\/(\d+)\/(\d+)/);
     if (!match) return { data: new ArrayBuffer(0) };
     const data = await fetchFoodTile(
+      Number(match[1]),
+      Number(match[2]),
+      Number(match[3]),
+      abortController.signal
+    );
+    return { data };
+  });
+
+  // 专题层：公共生活版图（VersaTiles pois → 公园/运动/文化社区设施）
+  maplibregl.addProtocol('vtpubliclife', async (params, abortController) => {
+    const match = params.url.match(/^vtpubliclife:\/\/(\d+)\/(\d+)\/(\d+)/);
+    if (!match) return { data: new ArrayBuffer(0) };
+    const data = await fetchPublicLifeTile(
       Number(match[1]),
       Number(match[2]),
       Number(match[3]),

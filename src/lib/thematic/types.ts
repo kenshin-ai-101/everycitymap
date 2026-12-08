@@ -10,9 +10,29 @@
 /* ========================================================================
  * 专题层：叠加在 6 层地理底图之上的“城市故事”，一次只激活一个
  * ======================================================================== */
-export type ThematicId = 'none' | 'food' | 'compass' | 'terrain';
+export type ThematicId =
+  | 'none'
+  | 'food'
+  | 'publicLife'
+  | 'cityMemory'
+  | 'natureShape'
+  | 'cityMovement'
+  | 'cityFunction'
+  | 'dayNight'
+  | 'compass'
+  | 'terrain';
 
-export const THEMATIC_IDS: Exclude<ThematicId, 'none'>[] = ['food', 'compass', 'terrain'];
+export const THEMATIC_IDS: Exclude<ThematicId, 'none'>[] = [
+  'food',
+  'publicLife',
+  'cityMemory',
+  'natureShape',
+  'cityMovement',
+  'cityFunction',
+  'dayNight',
+  'compass',
+  'terrain',
+];
 
 export interface TerrainThematicOptions {
   /** 海拔分层设色 */
@@ -60,6 +80,13 @@ export interface FoodStats {
   groups: Array<{ id: CuisineGroupId; count: number }>;
   /** 出现频次最高的具体菜系（原始 OSM 值） */
   topCuisines: Array<{ cuisine: string; group: CuisineGroupId; count: number }>;
+}
+
+export type PublicLifeGroupId = 'parks' | 'sports' | 'culture';
+
+export interface PublicLifeStats {
+  total: number;
+  groups: Array<{ id: PublicLifeGroupId; count: number }>;
 }
 
 /* ========================================================================

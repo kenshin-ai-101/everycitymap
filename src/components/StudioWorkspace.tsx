@@ -60,6 +60,7 @@ import {
   DEFAULT_THEMATIC_STATE,
   THEMATIC_IDS,
   type FoodStats,
+  type PublicLifeStats,
   type OrientationStats,
   type ThematicId,
   type ThematicState,
@@ -71,6 +72,13 @@ import {
   FOOD_SOURCE_LAYER,
   summarizeFood,
 } from '@/lib/thematic/food';
+import {
+  PUBLIC_LIFE_AUTO_ZOOM,
+  PUBLIC_LIFE_MIN_ZOOM,
+  PUBLIC_LIFE_SOURCE_ID,
+  PUBLIC_LIFE_SOURCE_LAYER,
+  summarizePublicLife,
+} from '@/lib/thematic/publicLife';
 import {
   COMPASS_ROAD_CLASSES,
   computeOrientation,
@@ -217,6 +225,7 @@ export function StudioWorkspace({
   // 专题层（城市故事）：选择状态 + 在地图 idle 时刷新的统计
   const [thematic, setThematic] = useState<ThematicState>(DEFAULT_THEMATIC_STATE);
   const [foodStats, setFoodStats] = useState<FoodStats | null>(null);
+  const [publicLifeStats, setPublicLifeStats] = useState<PublicLifeStats | null>(null);
   const [orientation, setOrientation] = useState<OrientationStats | null>(null);
   const [mapZoom, setMapZoom] = useState(14);
   const [downloadingCompass, setDownloadingCompass] = useState(false);
@@ -461,6 +470,20 @@ export function StudioWorkspace({
         points.push(f.properties as { cuisine?: string; group?: string; tagged?: number });
       }
       setFoodStats(summarizeFood(points));
+    } else if (id === 'publicLife') {
+      const seen = new Set<string>();
+      const features: Array<{ group?: string }> = [];
+      for (const feature of map.querySourceFeatures(PUBLIC_LIFE_SOURCE_ID, PUBLIC_LIFE_SOURCE_LAYER)) {
+        if (feature.geometry.type !== 'Point') continue;
+        const [x, y] = feature.geometry.coordinates;
+        if (x < bounds.west || x > bounds.east || y < bounds.south || y > bounds.north) continue;
+        const group = feature.properties?.group as string | undefined;
+        const key = `${x.toFixed(6)},${y.toFixed(6)},${group ?? ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        features.push({ group });
+      }
+      setPublicLifeStats(summarizePublicLife(features));
     } else if (id === 'compass') {
       const roads = map.querySourceFeatures('openmaptiles', 'transportation', [
         'in',
@@ -478,7 +501,7 @@ export function StudioWorkspace({
   }, [exportOpen, pinnedLocation]);
 
   const handleMapIdle = useCallback(() => {
-    if (thematic.id === 'food' || thematic.id === 'compass') {
+    if (thematic.id === 'food' || thematic.id === 'publicLife' || thematic.id === 'compass') {
       refreshThematicStats(thematic.id);
     } else if (thematic.id === 'terrain') {
       setMapZoom(mapRef.current?.getZoom() ?? 14);
@@ -496,18 +519,30 @@ export function StudioWorkspace({
     [showToast, m]
   );
 
+  const zoomToPublicLifeView = useCallback(
+    (withToast: boolean) => {
+      const map = mapRef.current;
+      if (!map || map.getZoom() >= PUBLIC_LIFE_MIN_ZOOM) return;
+      map.flyTo({ zoom: PUBLIC_LIFE_AUTO_ZOOM }, 1100);
+      if (withToast) showToast(m.thematic.publicLifeAutoZoomToast);
+    },
+    [showToast, m]
+  );
+
   const handleThematicChange = useCallback(
     (next: ThematicState) => {
       if (next.id !== thematic.id) {
         setFoodStats(null);
+        setPublicLifeStats(null);
         setOrientation(null);
       }
       setThematic(next);
       if (next.id !== 'none') setIsolatedLayer('all');
       if (next.id === 'compass') refreshThematicStats('compass');
       if (next.id === 'food' && thematic.id !== 'food') zoomToFoodView(true);
+      if (next.id === 'publicLife' && thematic.id !== 'publicLife') zoomToPublicLifeView(true);
     },
-    [thematic.id, refreshThematicStats, zoomToFoodView]
+    [thematic.id, refreshThematicStats, zoomToFoodView, zoomToPublicLifeView]
   );
 
   const handleDownloadCompass = async () => {
@@ -1130,6 +1165,7 @@ export function StudioWorkspace({
         <ThematicInsightCard
           thematic={thematic}
           food={foodStats}
+          publicLife={publicLifeStats}
           orientation={orientation}
           zoom={mapZoom}
           panelClass={panelClass}
@@ -1138,6 +1174,7 @@ export function StudioWorkspace({
           onDownloadCompass={() => void handleDownloadCompass()}
           downloadingCompass={downloadingCompass}
           onZoomToFood={() => zoomToFoodView(false)}
+          onZoomToPublicLife={() => zoomToPublicLifeView(false)}
         />
       )}
 
@@ -2183,9 +2220,21 @@ export function StudioWorkspace({
               const label =
                 id === 'food'
                   ? m.thematic.foodName
-                  : id === 'compass'
-                    ? m.thematic.compassName
-                    : m.thematic.terrainName;
+                  : id === 'publicLife'
+                    ? m.thematic.publicLifeName
+                    : id === 'cityMemory'
+                      ? m.thematic.cityMemoryName
+                      : id === 'natureShape'
+                        ? m.thematic.natureShapeName
+                        : id === 'cityMovement'
+                          ? m.thematic.cityMovementName
+                          : id === 'cityFunction'
+                            ? m.thematic.cityFunctionName
+                            : id === 'dayNight'
+                              ? m.thematic.dayNightName
+                              : id === 'compass'
+                                ? m.thematic.compassName
+                                : m.thematic.terrainName;
               return (
                 <button
                   key={id}

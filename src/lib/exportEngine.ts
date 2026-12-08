@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 maplibre-gl 离屏渲染，依赖 ./themes 的 buildMapStyle/buildDeconstructStyle，依赖 ./mapProtocols，依赖 ./holidayFrames、./qrcode，依赖 ./thematic 的 ThematicState，依赖 ./thematic/foodLegend 的图例采集与绘制
+ * [INPUT]: 依赖 maplibre-gl 离屏渲染，依赖 ./themes 的 buildMapStyle/buildDeconstructStyle，依赖 ./mapProtocols，依赖 ./holidayFrames、./qrcode，依赖 ./thematic 的 ThematicState 与专题图例采集/绘制
  * [OUTPUT]: 对外提供 captureDeconstructPlates、renderHighResPoster(Blob)、renderShareCardFromCanvas、formatCoordinates、triggerBlobDownload/triggerDataUrlDownload
- * [POS]: lib 的离屏渲染引擎，被 StudioWorkspace（六层拆解）与 ExportStudioOverlay/ShareModal（海报、分享卡）调用；onProgress 只承诺百分比语义；饮食专题时在海报右上角合成菜系图例；
+ * [POS]: lib 的离屏渲染引擎，被 StudioWorkspace（六层拆解）与 ExportStudioOverlay/ShareModal（海报、分享卡）调用；onProgress 只承诺百分比语义；饮食与公共生活专题时在海报右上角合成对应图例；
  *        地理范围由 Step 1 取景框实测宽度唯一决定，输出分辨率只改变 pixelRatio，因此预览 = 各档成品的缩小版
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -18,6 +18,11 @@ import {
   drawFoodLegend,
   type FoodLegendLabels,
 } from './thematic/foodLegend';
+import {
+  createPublicLifePointCollector,
+  drawPublicLifeLegend,
+  type PublicLifeLegendLabels,
+} from './thematic/publicLifeLegend';
 import { chooseSectionGrid } from './sectionGeometry';
 import { ensureMapProtocols } from './mapProtocols';
 import type {
@@ -281,6 +286,8 @@ export interface RenderPosterOptions {
   thematic?: ThematicState;
   /** 饮食版图的海报图例文案（由 UI 按当前语言注入）；仅 thematic.id === 'food' 时生效 */
   foodLegend?: FoodLegendLabels;
+  /** 公共生活版图的海报图例文案（由 UI 按当前语言注入） */
+  publicLifeLegend?: PublicLifeLegendLabels;
   /**
    * Step 1 取景框（整张海报）在屏幕上的实测 CSS 宽度。它定义了“海报像素 ↔ 屏幕地图像素”的比例，
    * 是预览与各档成品共享同一地理范围的唯一依据；缺省时按 760px 长边估算
@@ -318,6 +325,7 @@ async function renderHighResPosterCanvas(
     customColors,
     thematic,
     foodLegend,
+    publicLifeLegend,
     frameCssWidth,
     mode,
     layers,
@@ -500,6 +508,8 @@ async function renderHighResPosterCanvas(
     // 饮食版图：从海报自己的离屏地图统计，范围与画面严格一致（分块渲染时逐块累积）
     const foodCollector =
       thematic?.id === 'food' && foodLegend ? createFoodPointCollector() : null;
+    const publicLifeCollector =
+      thematic?.id === 'publicLife' && publicLifeLegend ? createPublicLifePointCollector() : null;
 
     const outCanvas = document.createElement('canvas');
     outCanvas.width = width;
@@ -551,6 +561,7 @@ async function renderHighResPosterCanvas(
         await waitTwoFrames();
         await waitForMapIdle(map, 14000);
         foodCollector?.collect(map);
+        publicLifeCollector?.collect(map);
         ctx.drawImage(
           map.getCanvas(),
           padX + q.col * tileDestW,
@@ -563,6 +574,7 @@ async function renderHighResPosterCanvas(
     } else {
       onProgress?.(72, 'Compositing poster typography & frame…');
       foodCollector?.collect(map);
+      publicLifeCollector?.collect(map);
       ctx.drawImage(map.getCanvas(), padX, padTop, mapDestW, mapDestH);
     }
 
@@ -743,6 +755,18 @@ async function renderHighResPosterCanvas(
       drawFoodLegend(ctx, {
         stats: foodCollector.summarize(),
         labels: foodLegend,
+        right: padX + mapDestW - inset,
+        top: padTop + inset,
+        scale: baseScale,
+        isDark: theme.isDarkUi,
+      });
+    }
+
+    if (publicLifeCollector && publicLifeLegend) {
+      const inset = Math.round(24 * baseScale);
+      drawPublicLifeLegend(ctx, {
+        stats: publicLifeCollector.summarize(),
+        labels: publicLifeLegend,
         right: padX + mapDestW - inset,
         top: padTop + inset,
         scale: baseScale,
