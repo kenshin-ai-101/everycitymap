@@ -14,28 +14,42 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
+  Box,
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
+  Compass,
   Crop,
   Download,
   FileArchive,
+  Film,
   Frame,
   Gift,
+  Globe,
+  Lamp,
   Layers,
   Loader2,
   Maximize2,
   Monitor,
+  Mountain,
   Move,
+  Pause,
+  Play,
   RefreshCw,
   Rotate3d,
   RotateCcw,
   RotateCw,
+  Scissors,
   Share2,
   SlidersHorizontal,
   Sparkles,
   TreePine,
+  Video,
+  Wand2,
   X,
   ZoomIn,
   ZoomOut,
@@ -73,25 +87,59 @@ import {
   type HolidayFrameId,
 } from '@/lib/holidayFrames';
 import { useI18n } from './I18nProvider';
+import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/exportTiers';
 import {
-  CASCADE_CAMERA_DISTANCE,
-  CASCADE_PLATE_SCALE,
   SECTION_CENTER,
   SECTION_GAP_SCALE,
   STACK_CAMERA_DISTANCE,
   chooseSectionGrid,
 } from '@/lib/sectionGeometry';
+import {
+  ADVANCED_EFFECT_IDS,
+  BOOK_PAGE_SCALE,
+  BOOK_PIVOT_Y,
+  BOOK_TILT_RX,
+  DEM_COLS,
+  DEM_ROWS,
+  PLATE_H,
+  PLATE_SEG_X,
+  PLATE_SEG_Y,
+  PLATE_W,
+  computePlateRestTransform,
+  createEnhancedPlateShaderMaterial,
+  createStageEffectProps,
+  getDioramaAmplitude,
+  getLayoutCameraPreset,
+  getSpreadCameraExtra,
+  isAdvancedEffect,
+  type AdvancedEffectId,
+  type StageEffectPropsRig,
+} from '@/lib/deconstructEffects';
+import {
+  createFallbackHeightmap,
+  sampleElevationHeightmap,
+  type DemHeightmapData,
+  type TerrainKind,
+} from '@/lib/demHeightmap';
+import {
+  recordDeconstructGif,
+  recordDeconstructVideo,
+} from '@/lib/deconstructRecorder';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { renderProgressText } from '@/lib/i18n';
 import { HolidayCardOverlay } from './HolidayCardOverlay';
+import { LIGHTBOX_BRIGHTNESS_STEPS, LightboxGalleryRig } from './LightboxGalleryRig';
 import { ShareModal } from './ShareModal';
 import { FormatCompareModal } from './FormatCompareModal';
 import type {
+  BBox,
+  CutawayStyle,
   DeconstructLayerId,
   DeconstructLayout,
   DeconstructPlate,
   ExportCategory,
   PlateMaskShape,
+  ReelChoreography,
   ThemeColorOverrides,
   ThemeColorTriplet,
   ThemeId,
@@ -298,51 +346,6 @@ function createFocusBackingCanvas(
   return canvas;
 }
 
-function createPlateShaderMaterial(
-  blankTex: THREE.Texture,
-  isBaseOpaque: boolean
-): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uSharpMap: { value: blankTex },
-      uBlurMap: { value: blankTex },
-      uBlurAmount: { value: 0 },
-      uOpacity: { value: 1 },
-      uDesaturate: { value: 0 },
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform sampler2D uSharpMap;
-      uniform sampler2D uBlurMap;
-      uniform float uBlurAmount;
-      uniform float uOpacity;
-      uniform float uDesaturate;
-      varying vec2 vUv;
-      void main() {
-        vec4 sharpCol = texture2D(uSharpMap, vUv);
-        vec4 blurCol = texture2D(uBlurMap, vUv);
-        vec4 col = mix(sharpCol, blurCol, uBlurAmount);
-        float luma = dot(col.rgb, vec3(0.299, 0.587, 0.114));
-        col.rgb = mix(col.rgb, vec3(luma), uDesaturate);
-        float a = col.a * uOpacity;
-        if (a < 0.002) discard;
-        gl_FragColor = vec4(col.rgb, a);
-        #include <colorspace_fragment>
-      }
-    `,
-    transparent: true,
-    side: THREE.DoubleSide,
-    depthWrite: isBaseOpaque,
-    depthTest: true,
-  });
-}
-
 interface ProjectedLabel {
   id: DeconstructLayerId;
   index: string;
@@ -378,9 +381,23 @@ export function DeconstructView({
     [themeId, themeColorOverrides]
   );
   const [layout, setLayout] = useState<DeconstructLayout>('stack');
+  const [cutawayStyle, setCutawayStyle] = useState<CutawayStyle>('diagonal');
+  const [lightboxLit, setLightboxLit] = useState<boolean>(true);
+  const [lightboxBrightness, setLightboxBrightness] = useState<number>(1.0);
+  const [bookPageIdx, setBookPageIdx] = useState<number>(() => Math.max(0, DECONSTRUCT_LAYERS.length - 5));
+  const [bookAutoFlip, setBookAutoFlip] = useState<boolean>(false);
+  const [effectsMenuOpen, setEffectsMenuOpen] = useState(false);
+  const [reelMenuOpen, setReelMenuOpen] = useState(false);
+  const [growthPlaying, setGrowthPlaying] = useState(false);
+  const [reelChoreography, setReelChoreography] = useState<ReelChoreography>('growth');
+  const [recordingKind, setRecordingKind] = useState<null | 'video' | 'gif'>(null);
+  const [recordingProgress, setRecordingProgress] = useState(0);
+  const [demData, setDemData] = useState<DemHeightmapData | null>(null);
+  const [demLoading, setDemLoading] = useState(false);
   const [mask, setMask] = useState<PlateMaskShape>('plate');
   const [spinning, setSpinning] = useState(false);
   const [spread, setSpread] = useState<number>(78);
+  const isUnfold = layout === 'unfold';
   const unfoldGrid = useMemo(() => chooseSectionGrid(DECONSTRUCT_LAYERS.length, 1.6), []);
   const [visibleLayers, setVisibleLayers] = useState<Record<DeconstructLayerId, boolean>>(
     () =>
@@ -415,7 +432,7 @@ export function DeconstructView({
   const [exportCategory, setExportCategory] = useState<ExportCategory>('print');
   const [exportPresetId, setExportPresetId] = useState<string>('print-square-18');
   const [swapOrient, setSwapOrient] = useState(false);
-  const [exportQuality, setExportQuality] = useState<'1080p' | 'print' | '8k'>('1080p');
+  const [exportQuality, setExportQuality] = useState<ExportTier>('1080p');
   const [showCityName, setShowCityName] = useState(true);
   const [posterTitle, setPosterTitle] = useState(cityName);
   const [posterSubtitle, setPosterSubtitle] = useState('');
@@ -479,21 +496,38 @@ export function DeconstructView({
   const meshesRef = useRef<Map<DeconstructLayerId, THREE.Mesh>>(new Map());
   const shadowMeshesRef = useRef<Map<DeconstructLayerId, THREE.Mesh>>(new Map());
   const focusBackingRef = useRef<THREE.Mesh | null>(null);
+  const propsRigRef = useRef<StageEffectPropsRig | null>(null);
+  const demDataRef = useRef<DemHeightmapData | null>(null);
+  const growthStartMsRef = useRef<number>(0);
+  const poseAndRenderFrameRef = useRef<
+    ((t: number, choreography: ReelChoreography) => HTMLCanvasElement | null) | null
+  >(null);
   const hoverSourceRef = useRef<'none' | 'pill' | 'canvas'>('none');
   const cameraOrbitRef = useRef({
     yaw: Math.PI * 0.21,
     pitch: 0.52,
     distance: STACK_CAMERA_DISTANCE,
+    lookY: 0.28,
     targetYaw: Math.PI * 0.21,
     targetPitch: 0.52,
     targetDistance: STACK_CAMERA_DISTANCE,
+    targetLookY: 0.28,
     panX: 0,
     panY: 0,
     targetPanX: 0,
     targetPanY: 0,
   });
 
+  const activeAccentColorRef = useRef(activeColors[2]);
+  activeAccentColorRef.current = activeColors[2];
   const layoutRef = useRef(layout);
+  const cutawayStyleRef = useRef(cutawayStyle);
+  const lightboxLitRef = useRef(lightboxLit);
+  const lightboxBrightnessRef = useRef(lightboxBrightness);
+  const bookPageIdxRef = useRef(bookPageIdx);
+  const bookAutoFlipRef = useRef(bookAutoFlip);
+  const bookAutoStartMsRef = useRef<number>(0);
+  const growthPlayingRef = useRef(growthPlaying);
   const maskRef = useRef(mask);
   const spinningRef = useRef(spinning);
   const spreadRef = useRef(spread);
@@ -503,6 +537,13 @@ export function DeconstructView({
   const exportStepRef = useRef(exportStep);
   const frameToolRef = useRef(frameTool);
   layoutRef.current = layout;
+  cutawayStyleRef.current = cutawayStyle;
+  lightboxLitRef.current = lightboxLit;
+  lightboxBrightnessRef.current = lightboxBrightness;
+  bookPageIdxRef.current = bookPageIdx;
+  bookAutoFlipRef.current = bookAutoFlip;
+  growthPlayingRef.current = growthPlaying;
+  demDataRef.current = demData;
   maskRef.current = mask;
   spinningRef.current = spinning;
   spreadRef.current = spread;
@@ -511,6 +552,58 @@ export function DeconstructView({
   hoveredLayerRef.current = hoveredLayer;
   exportStepRef.current = exportStep;
   frameToolRef.current = frameTool;
+
+  // Reset cached DEM whenever captured geographic plates change
+  useEffect(() => {
+    setDemData((prev) => {
+      prev?.texture.dispose();
+      return null;
+    });
+  }, [plates]);
+
+  // Lazily sample real 30m Mapterhorn DEM elevation grid when user opens 3D Relief Diorama!
+  useEffect(() => {
+    if (layout !== 'diorama' || demData) return;
+    let cancelled = false;
+    setDemLoading(true);
+    const bbox: BBox = plates[0]?.bbox ?? [
+      lng - 0.08,
+      lat - 0.06,
+      lng + 0.08,
+      lat + 0.06,
+    ];
+    void sampleElevationHeightmap(bbox, DEM_COLS, DEM_ROWS)
+      .catch(() => createFallbackHeightmap(DEM_COLS, DEM_ROWS))
+      .then((sampled) => {
+        if (cancelled) {
+          sampled.texture.dispose();
+          return;
+        }
+        setDemData(sampled);
+        setDemLoading(false);
+        demDataRef.current = sampled;
+        // Bind live 16-bit DEM texture onto all plate shaders immediately
+        meshesRef.current.forEach((mesh) => {
+          const mat = mesh.material as THREE.ShaderMaterial;
+          if (mat.uniforms.uHeightMap) {
+            mat.uniforms.uHeightMap.value = sampled.texture;
+            mat.needsUpdate = true;
+          }
+        });
+        const amp = getDioramaAmplitude(sampled.suggestedReliefAmplitude);
+        propsRigRef.current?.rebuildDioramaPlinth(sampled, amp, maskRef.current);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [layout, demData, plates, lat, lng]);
+
+  // Keep solid Diorama museum plinth skirt synced whenever Mask shape changes
+  useEffect(() => {
+    if (layout !== 'diorama' || !demData) return;
+    const amp = getDioramaAmplitude(demData.suggestedReliefAmplitude);
+    propsRigRef.current?.rebuildDioramaPlinth(demData, amp, mask);
+  }, [layout, demData, mask]);
 
   const categoryPresets = useMemo(
     () => EXPORT_PRESETS.filter((p) => p.category === exportCategory),
@@ -524,27 +617,10 @@ export function DeconstructView({
   const presetBaseH = swapOrient ? activePreset.width : activePreset.height;
   const presetAspect = presetBaseW / Math.max(1, presetBaseH);
 
-  const exportTierDims = useMemo(() => {
-    const nativeMax = Math.max(1, presetBaseW, presetBaseH);
-    const s1080 = 1600 / nativeMax;
-    const printLong = nativeMax >= 2000 ? Math.min(8000, nativeMax) : 3000;
-    const sPrint = printLong / nativeMax;
-    const s8k = 8000 / nativeMax;
-    return {
-      '1080p': {
-        width: Math.round(presetBaseW * s1080),
-        height: Math.round(presetBaseH * s1080),
-      },
-      print: {
-        width: Math.round(presetBaseW * sPrint),
-        height: Math.round(presetBaseH * sPrint),
-      },
-      '8k': {
-        width: Math.round(presetBaseW * s8k),
-        height: Math.round(presetBaseH * s8k),
-      },
-    };
-  }, [presetBaseW, presetBaseH]);
+  const exportTierDims = useMemo(
+    () => computeTierDims(activePreset, presetBaseW, presetBaseH, 'section'),
+    [activePreset, presetBaseW, presetBaseH]
+  );
 
   const exportTargetDims = exportTierDims[exportQuality];
 
@@ -566,9 +642,9 @@ export function DeconstructView({
     [visibleLayers]
   );
 
-  // Initialize Three.js Scene when layout is 'stack' or 'cascade'
+  // Initialize unified Three.js Scene for all 10 3D modes (zero teardown when morphing between 3D effects!)
   useEffect(() => {
-    if (layout === 'unfold') return;
+    if (isUnfold) return;
     const container = mountRef.current;
     if (!container) return;
 
@@ -634,14 +710,26 @@ export function DeconstructView({
     groundShadow.position.y = -0.68;
     scene.add(groundShadow);
 
-    // 4:3 Architectural Plate geometry (4.6 x 3.45) lifted cleanly above bottom toolbar
-    const plateW = 4.6;
-    const plateH = 3.45;
-    const planeGeom = new THREE.PlaneGeometry(plateW, plateH);
+    // 4:3 Subdivided Architectural Plate geometry (supports flat, real 3D DEM relief & spherical orbital dome!)
+    const plateW = PLATE_W;
+    const plateH = PLATE_H;
+    const planeGeom = new THREE.PlaneGeometry(plateW, plateH, PLATE_SEG_X, PLATE_SEG_Y);
+    const hitPlaneGeom = new THREE.PlaneGeometry(plateW, plateH);
+    const fanHitPlaneGeom = new THREE.PlaneGeometry(plateW, plateH);
+    fanHitPlaneGeom.translate(plateW * 0.5, 0, 0);
     const shadowGeom = new THREE.PlaneGeometry(plateW * 1.07, plateH * 1.07);
     const group = new THREE.Group();
     group.position.y = 0.50;
     scene.add(group);
+
+    // Sculpted 3D stage props for Crystal Block, Book Fan, Helix Axis, Exploded Blueprint, Diorama Plinth, Lightbox & Orbital Dome
+    const propsRig = createStageEffectProps(
+      plates.length,
+      theme.isDarkUi,
+      activeAccentColorRef.current
+    );
+    group.add(propsRig.root);
+    propsRigRef.current = propsRig;
 
     const meshMap = new Map<DeconstructLayerId, THREE.Mesh>();
     const shadowMap = new Map<DeconstructLayerId, THREE.Mesh>();
@@ -653,6 +741,14 @@ export function DeconstructView({
     blankCanvas.height = 1;
     const blankTex = new THREE.CanvasTexture(blankCanvas);
     blankTex.colorSpace = THREE.SRGBColorSpace;
+
+    // Neutral flat 1×1 16-bit heightmap texture (B=128 -> zero neutral curvature) until real DEM loads
+    const flatHeightData = new Uint8Array([0, 0, 128, 255]);
+    const flatHeightTex = new THREE.DataTexture(flatHeightData, 1, 1, THREE.RGBAFormat);
+    flatHeightTex.minFilter = THREE.NearestFilter;
+    flatHeightTex.magFilter = THREE.NearestFilter;
+    flatHeightTex.needsUpdate = true;
+    const initHeightTex = demDataRef.current?.texture ?? flatHeightTex;
 
     // Frosted glass backing that glides cleanly behind whichever transparent layer floats to top
     const backingTex = new THREE.CanvasTexture(
@@ -667,7 +763,7 @@ export function DeconstructView({
       depthTest: false,
       opacity: 0,
     });
-    const focusBackingMesh = new THREE.Mesh(planeGeom, focusBackingMat);
+    const focusBackingMesh = new THREE.Mesh(hitPlaneGeom, focusBackingMat);
     focusBackingMesh.rotation.x = -Math.PI / 2;
     focusBackingMesh.renderOrder = 99;
     focusBackingMesh.visible = false;
@@ -694,7 +790,12 @@ export function DeconstructView({
       group.add(sMesh);
       shadowMap.set(plate.id, sMesh);
 
-      const mat = createPlateShaderMaterial(blankTex, plate.opaque);
+      const mat = createEnhancedPlateShaderMaterial(
+        blankTex,
+        initHeightTex,
+        plate.opaque,
+        theme.isDarkUi
+      );
       const mesh = new THREE.Mesh(planeGeom, mat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.y = (idx - SECTION_CENTER) * 0.34 * SECTION_GAP_SCALE;
@@ -704,7 +805,7 @@ export function DeconstructView({
       meshMap.set(plate.id, mesh);
 
       // Static rest-position hit plane for 100% zero-flicker raycasting when a plate floats up!
-      const hMesh = new THREE.Mesh(planeGeom, hitMat);
+      const hMesh = new THREE.Mesh(hitPlaneGeom, hitMat);
       hMesh.rotation.x = -Math.PI / 2;
       hMesh.position.y = (idx - SECTION_CENTER) * 0.34 * SECTION_GAP_SCALE;
       hMesh.userData.layerId = plate.id;
@@ -713,6 +814,12 @@ export function DeconstructView({
     });
     meshesRef.current = meshMap;
     shadowMeshesRef.current = shadowMap;
+
+    // If DEM already cached from prior toggle, rebuild plinth immediately
+    if (demDataRef.current && layoutRef.current === 'diorama') {
+      const amp = getDioramaAmplitude(demDataRef.current.suggestedReliefAmplitude);
+      propsRig.rebuildDioramaPlinth(demDataRef.current, amp, maskRef.current);
+    }
 
     // Pointer orbit + zero-flicker 3D hover raycasting
     const raycaster = new THREE.Raycaster();
@@ -724,6 +831,10 @@ export function DeconstructView({
 
     const updateCanvasHover = (clientX: number, clientY: number) => {
       if (dragging || hoverSourceRef.current === 'pill' || exportStepRef.current !== 0) return;
+      if (layoutRef.current === 'fan') {
+        domEl.style.cursor = 'pointer';
+        return;
+      }
       const rect = domEl.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
 
@@ -814,11 +925,23 @@ export function DeconstructView({
       }
       if (!dragging) domEl.style.cursor = 'grab';
     };
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
       const wasClick = dragging && !movedDuringDrag;
       dragging = false;
-      domEl.style.cursor = hoveredLayerRef.current ? 'pointer' : 'grab';
+      domEl.style.cursor = hoveredLayerRef.current || layoutRef.current === 'fan' ? 'pointer' : 'grab';
       if (wasClick) {
+        if (layoutRef.current === 'fan' && exportStepRef.current === 0) {
+          // Click right half of open hardcover book -> flip forward 1 page; click left half -> flip backward 1 page!
+          const rect = domEl.getBoundingClientRect();
+          const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+          setBookAutoFlip(false);
+          setBookPageIdx((cur) =>
+            relX >= 0.5
+              ? (cur - 1 + plates.length) % plates.length
+              : (cur + 1) % plates.length
+          );
+          return;
+        }
         if (hoveredLayerRef.current) {
           const id = hoveredLayerRef.current;
           setPinnedLayer((cur) => (cur === id ? null : id));
@@ -852,10 +975,423 @@ export function DeconstructView({
     };
     window.addEventListener('resize', onResize);
 
-    // Animation loop
+    // Animation loop (drives all 10 3D layouts, viewport-safe spread framing, Lightbox ON/OFF lantern, & opaque S-curve Art-Book!)
     let rafId = 0;
     let frameCount = 0;
+    const startClockMs = performance.now();
+    let lastFrameMs = startClockMs;
     const tempVec = new THREE.Vector3();
+    const xAxisVec = new THREE.Vector3(1, 0, 0);
+    let smoothLightPower = lightboxLitRef.current ? 1.0 : 0.0;
+    let smoothSpreadCamExtra = getSpreadCameraExtra(
+      layoutRef.current === 'unfold' ? 'stack' : layoutRef.current,
+      Math.max(0, Math.min(1, spreadRef.current / 100))
+    );
+    const bookTurnProg = new Float32Array(plates.length);
+    const bookTurnVel = new Float32Array(plates.length);
+
+    const applyScenePose = (pose: {
+      curLayout: Exclude<DeconstructLayout, 'unfold'>;
+      spreadRatio: number;
+      cutStyle: CutawayStyle;
+      focus: DeconstructLayerId | null;
+      growthCycleT: number | null;
+      timeSec: number;
+      dtSec: number;
+      snap: boolean;
+    }) => {
+      const { curLayout, spreadRatio, cutStyle, focus, growthCycleT, timeSec, dtSec, snap } = pose;
+      const curMask = maskRef.current;
+      const visMap = visibleLayersRef.current;
+      const lerpFactor = snap ? 1.0 : 1 - Math.exp(-12.5 * dtSec);
+      const cutModeVal =
+        curLayout !== 'cutaway'
+          ? 0
+          : cutStyle === 'radial'
+            ? 2
+            : cutStyle === 'step'
+              ? 3
+              : 1;
+      const reliefBaseAmp = demDataRef.current?.suggestedReliefAmplitude ?? 0.24;
+
+      // Smooth cinematic Lightbox ON/OFF + Apple Remote brightness dimmer transition!
+      const targetLightPower =
+        curLayout === 'lightbox'
+          ? lightboxLitRef.current
+            ? lightboxBrightnessRef.current
+            : 0.0
+          : 1.0;
+      const lightSpeed = targetLightPower > smoothLightPower ? 5.6 : 4.4;
+      smoothLightPower = snap
+        ? targetLightPower
+        : smoothLightPower + (targetLightPower - smoothLightPower) * (1 - Math.exp(-lightSpeed * dtSec));
+
+      // Compute active opened page index in Art-Book ('fan') mode (hover preview -> auto-flip -> pinned spread)
+      let activeBookIdx = bookPageIdxRef.current;
+      if (curLayout === 'fan') {
+        if (hoveredLayerRef.current) {
+          const hIdx = plates.findIndex((p) => p.id === hoveredLayerRef.current);
+          if (hIdx >= 0) activeBookIdx = hIdx;
+        } else if (bookAutoFlipRef.current && exportStepRef.current === 0) {
+          const step = Math.floor(((performance.now() - bookAutoStartMsRef.current) / 1350) % plates.length);
+          activeBookIdx = plates.length - 1 - step;
+        }
+      }
+
+      // First pass: advance flexible paper turn progress & velocities for all pages in Art-Book mode!
+      // Spread (0%->100%) smoothly blooms BOTH right & left stacks from pressed-flat folio to sculptural 3D fanned book!
+      if (curLayout === 'fan') {
+        const totalP = Math.max(1, plates.length);
+        const maxIdx = Math.max(1, plates.length - 1);
+        for (let i = 0; i < plates.length; i++) {
+          const fanStep = spreadRatio * 0.24;
+          const targetP =
+            i > activeBookIdx
+              ? 1.0 - ((maxIdx - i) / maxIdx) * fanStep
+              : (i / maxIdx) * fanStep;
+          const prevP = bookTurnProg[i];
+          if (snap) {
+            bookTurnProg[i] = targetP;
+            bookTurnVel[i] = 0;
+          } else {
+            // Staggered kinetic cascade: upper pages lead right->left; lower turned pages lead left->right!
+            const cascadeSpeed =
+              targetP > prevP
+                ? 4.2 + (i / totalP) * 4.8
+                : 4.2 + (1 - i / totalP) * 4.8;
+            const alpha = 1 - Math.exp(-cascadeSpeed * dtSec);
+            const nextP = prevP + (targetP - prevP) * alpha;
+            const rawVel = dtSec > 0.001 ? (nextP - prevP) / dtSec : 0;
+            bookTurnProg[i] = nextP;
+            bookTurnVel[i] += (rawVel - bookTurnVel[i]) * (1 - Math.exp(-14 * dtSec));
+          }
+        }
+      } else {
+        // Gently reset turn progress when not in Art-Book mode so entering 'fan' triggers a lush cascading opening wave!
+        for (let i = 0; i < plates.length; i++) {
+          bookTurnProg[i] = 0;
+          bookTurnVel[i] = 0;
+        }
+      }
+
+      groundShadow.visible =
+        curLayout === 'stack' ||
+        curLayout === 'cutaway' ||
+        curLayout === 'crystal' ||
+        curLayout === 'helix' ||
+        curLayout === 'diorama' ||
+        curLayout === 'dome';
+
+      let focusedPlateRef: DeconstructPlate | null = null;
+      let focusedMeshRef: THREE.Mesh | null = null;
+      const platePositions: Array<{
+        x: number;
+        y: number;
+        z: number;
+        scale: number;
+        visible: boolean;
+      }> = [];
+
+      plates.forEach((plate, idx) => {
+        const mesh = meshMap.get(plate.id);
+        const sMesh = shadowMap.get(plate.id);
+        const hMesh = hitMeshMap.get(plate.id);
+        if (!mesh || !sMesh || !hMesh) {
+          platePositions.push({ x: 0, y: 0, z: 0, scale: 1, visible: false });
+          return;
+        }
+        const isVis = visMap[plate.id];
+        mesh.visible = isVis;
+        const allowPlateShadow =
+          isVis &&
+          curMask !== 'organic' &&
+          curLayout !== 'diorama' &&
+          curLayout !== 'dome' &&
+          curLayout !== 'fan' &&
+          curLayout !== 'cutaway';
+        sMesh.visible = allowPlateShadow;
+        hMesh.visible = false;
+        if (!isVis) {
+          platePositions.push({ x: 0, y: 0, z: 0, scale: 1, visible: false });
+          return;
+        }
+
+        const rest = computePlateRestTransform({
+          layout: curLayout,
+          idx,
+          total: plates.length,
+          spreadRatio,
+          reliefBaseAmp,
+        });
+
+        // Keep static rest hit-plane aligned with rest stack
+        const wantHitGeom = curLayout === 'fan' ? fanHitPlaneGeom : hitPlaneGeom;
+        if (hMesh.geometry !== wantHitGeom) hMesh.geometry = wantHitGeom;
+        hMesh.position.set(rest.x, rest.y, rest.z);
+        hMesh.rotation.set(rest.rx, rest.ry, rest.rz);
+        hMesh.scale.set(rest.scale, rest.scale, 1);
+
+        const isBookMode = curLayout === 'fan';
+        const isFocused = !isBookMode && focus === plate.id;
+        const isDimmed = !isBookMode && Boolean(focus) && !isFocused;
+
+        // City Growth Animation sequential wave (0 -> 1 per stratum with smooth cubic-out emergence!)
+        let growthEase = 1.0;
+        let growthDropY = 0;
+        if (growthCycleT !== null) {
+          const delay = (idx / Math.max(1, plates.length)) * 0.56;
+          const dur = 0.24;
+          const raw = Math.max(0, Math.min(1, (growthCycleT - delay) / dur));
+          growthEase = 1 - Math.pow(1 - raw, 3);
+          growthDropY = (1 - growthEase) * -0.58;
+        }
+
+        let targetX = rest.x;
+        let targetY = rest.y + growthDropY;
+        let targetZ = rest.z;
+        let targetRx = rest.rx;
+        let targetRy = rest.ry;
+        let targetRz = rest.rz;
+        let targetScale = rest.scale * (0.76 + 0.24 * growthEase);
+
+        if (isFocused) {
+          focusedPlateRef = plate;
+          focusedMeshRef = mesh;
+          if (curLayout === 'cascade' || curLayout === 'blueprint') {
+            targetX = rest.x * 0.35;
+            targetY = Math.max(0.92, rest.y + 0.42);
+            targetZ = rest.z * 0.35;
+            targetScale = 0.96;
+          } else if (curLayout === 'lightbox') {
+            targetZ = 0.85;
+            targetScale = 0.95;
+          } else {
+            const topY = computePlateRestTransform({
+              layout: curLayout,
+              idx: plates.length - 1,
+              total: plates.length,
+              spreadRatio,
+              reliefBaseAmp,
+            }).y;
+            targetY = Math.max(0.86, topY + 0.32);
+            targetScale = rest.scale * 1.07;
+          }
+        } else if (isDimmed) {
+          targetY = rest.y - (0.08 + spreadRatio * 0.06);
+          targetScale = rest.scale * 0.965;
+        }
+
+        mesh.position.x += (targetX - mesh.position.x) * lerpFactor;
+        mesh.position.y += (targetY - mesh.position.y) * lerpFactor;
+        mesh.position.z += (targetZ - mesh.position.z) * lerpFactor;
+        mesh.rotation.x += (targetRx - mesh.rotation.x) * lerpFactor;
+        mesh.rotation.y += (targetRy - mesh.rotation.y) * lerpFactor;
+        mesh.rotation.z += (targetRz - mesh.rotation.z) * lerpFactor;
+        const s = mesh.scale.x + (targetScale - mesh.scale.x) * lerpFactor;
+        mesh.scale.set(s, s, 1);
+
+        platePositions.push({
+          x: mesh.position.x,
+          y: mesh.position.y,
+          z: mesh.position.z,
+          scale: s,
+          visible: true,
+        });
+
+        // Render ordering & Z-buffer depth:
+        //  - Art-Book ('fan') pages are 100% REAL OPAQUE cotton paper -> hardware depthTest + depthWrite gives exact S-curve occlusion!
+        const mat = mesh.material as THREE.ShaderMaterial;
+        mesh.renderOrder = isBookMode ? 10 + idx : isFocused ? 100 : idx * 2 + 1;
+        mat.depthTest = isBookMode ? true : !isFocused;
+        mat.depthWrite = isBookMode
+          ? true
+          : !focus &&
+            plate.opaque &&
+            curLayout !== 'cutaway' &&
+            curLayout !== 'crystal' &&
+            growthEase > 0.96;
+
+        // Smooth 60fps shader uniform interpolation for all 10 3D modes!
+        const targetBlur = isDimmed ? 1.0 : 0.0;
+        const targetOpacity = (isDimmed ? 0.28 : 1.0) * growthEase;
+        const targetDesat = isDimmed ? 0.38 : 0.0;
+        mat.uniforms.uBlurAmount.value +=
+          (targetBlur - mat.uniforms.uBlurAmount.value) * (snap ? 1 : 0.15);
+        mat.uniforms.uOpacity.value +=
+          (targetOpacity - mat.uniforms.uOpacity.value) * (snap ? 1 : 0.18);
+        mat.uniforms.uDesaturate.value +=
+          (targetDesat - mat.uniforms.uDesaturate.value) * (snap ? 1 : 0.15);
+
+        mat.uniforms.uCutMode.value = cutModeVal;
+        const targetCut = isFocused ? 1.5 : rest.cutThreshold;
+        mat.uniforms.uCutThreshold.value +=
+          (targetCut - mat.uniforms.uCutThreshold.value) * lerpFactor;
+        mat.uniforms.uReliefAmp.value +=
+          (rest.reliefAmp - mat.uniforms.uReliefAmp.value) * lerpFactor;
+        mat.uniforms.uDomeCurvature.value +=
+          (rest.domeCurvature - mat.uniforms.uDomeCurvature.value) * lerpFactor;
+        mat.uniforms.uBookMode.value +=
+          (rest.bookMode - mat.uniforms.uBookMode.value) * lerpFactor;
+
+        if (isBookMode) {
+          const p = bookTurnProg[idx];
+          const zRight = idx * 0.011;
+          const zLeft = (plates.length - 1 - idx) * 0.011;
+          const smoothT = p * p * (3 - 2 * p);
+          // Dramatic paper-stack deckle separation as Spread moves 0%->100%
+          const spreadStackBoost = 0.65 + spreadRatio * 3.4;
+          mat.uniforms.uTurnProgress.value = p;
+          mat.uniforms.uTurnVelocity.value = bookTurnVel[idx];
+          mat.uniforms.uPageStackZ.value = (zRight * (1 - smoothT) + zLeft * smoothT) * spreadStackBoost;
+
+          // Cast soft moving shadow onto resting right page whenever upper pages arc overhead mid-turn
+          let overheadArc = 0;
+          if (p < 0.12) {
+            for (let k = idx + 1; k < plates.length; k++) {
+              const pk = bookTurnProg[k];
+              if (pk > 0.04 && pk < 0.96) {
+                overheadArc = Math.max(overheadArc, Math.sin(pk * Math.PI));
+              }
+            }
+          }
+          mat.uniforms.uPageCastShadow.value = overheadArc;
+        } else {
+          mat.uniforms.uTurnProgress.value = 0;
+          mat.uniforms.uTurnVelocity.value = 0;
+          mat.uniforms.uPageStackZ.value = 0;
+          mat.uniforms.uPageCastShadow.value = 0;
+        }
+
+        mat.uniforms.uLightboxGlow.value +=
+          (rest.lightboxGlow - mat.uniforms.uLightboxGlow.value) * lerpFactor;
+        mat.uniforms.uLightPower.value = smoothLightPower;
+
+        // Soft drop shadow tracks each plate
+        sMesh.position.set(
+          mesh.position.x,
+          mesh.position.y - (curLayout === 'lightbox' ? 0 : isFocused ? 0.07 : 0.04),
+          mesh.position.z - (curLayout === 'lightbox' ? 0.04 : 0)
+        );
+        sMesh.rotation.copy(mesh.rotation);
+        sMesh.scale.set(s, s, 1);
+        sMesh.renderOrder = isFocused ? 98 : idx * 2;
+        const sMat = sMesh.material as THREE.MeshBasicMaterial;
+        sMat.depthTest = !isFocused;
+        const targetShadowOp =
+          (isFocused
+            ? 0.44
+            : isDimmed
+              ? 0.05
+              : curLayout === 'cascade' || curLayout === 'lightbox'
+                ? 0.52
+                : idx === 0
+                  ? 0.72
+                  : 0.14) * growthEase;
+        sMat.opacity += (targetShadowOp - sMat.opacity) * lerpFactor;
+      });
+
+      // Sync frosted HD backing sheet behind focused transparent plates (NOT needed in Art-Book mode since pages are 100% real opaque paper!)
+      const backing = focusBackingRef.current;
+      if (backing) {
+        const bMat = backing.material as THREE.MeshBasicMaterial;
+        const wantBacking =
+          focusedMeshRef !== null &&
+          focusedPlateRef !== null &&
+          !(focusedPlateRef as DeconstructPlate).opaque &&
+          curLayout !== 'diorama' &&
+          curLayout !== 'dome' &&
+          curLayout !== 'fan';
+        if (focusedMeshRef && curLayout !== 'fan') {
+          const fm = focusedMeshRef as THREE.Mesh;
+          backing.position.set(
+            fm.position.x,
+            fm.position.y - (curLayout === 'lightbox' ? 0 : 0.012),
+            fm.position.z - (curLayout === 'lightbox' ? 0.012 : 0)
+          );
+          backing.rotation.copy(fm.rotation);
+          backing.scale.set(fm.scale.x, fm.scale.y, 1);
+        }
+        const targetBackingOp = wantBacking ? 0.90 : 0;
+        bMat.opacity += (targetBackingOp - bMat.opacity) * (snap ? 1 : 0.16);
+        backing.visible = bMat.opacity > 0.01;
+      }
+
+      propsRig.updateDynamic({
+        layout: curLayout,
+        spreadRatio,
+        timeSec,
+        platePositions,
+        dioramaAmp: getDioramaAmplitude(reliefBaseAmp),
+        lightPower: smoothLightPower,
+      });
+    };
+
+    const applyCameraFromOrbit = (
+      yaw: number,
+      pitch: number,
+      distance: number,
+      lookY: number,
+      panX: number,
+      panY: number
+    ) => {
+      const rHoriz = Math.cos(pitch) * distance;
+      camera.position.set(
+        Math.sin(yaw) * rHoriz,
+        Math.sin(pitch) * distance,
+        Math.cos(yaw) * rHoriz
+      );
+      const camRight = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+      const lookTarget = new THREE.Vector3(
+        camRight.x * panX,
+        lookY + panY,
+        camRight.z * panX
+      );
+      camera.position.addScaledVector(camRight, panX);
+      camera.position.y += panY;
+      camera.lookAt(lookTarget);
+    };
+
+    // Expose deterministic frame poser for 6s Video / 4s Animated GIF studio recorder!
+    poseAndRenderFrameRef.current = (t: number, choreography: ReelChoreography) => {
+      const curLayout = layoutRef.current;
+      if (curLayout === 'unfold') return null;
+      const orb = cameraOrbitRef.current;
+      const baseYaw = orb.yaw;
+      const basePitch = orb.pitch;
+      const baseDist = orb.distance;
+      const baseLookY = orb.lookY;
+      const baseSpread = Math.max(0, Math.min(1, spreadRef.current / 100));
+
+      let yaw = baseYaw;
+      let spreadRatio = baseSpread;
+      let growthT: number | null = null;
+
+      if (choreography === 'turntable') {
+        yaw = baseYaw + t * Math.PI * 2;
+      } else if (choreography === 'breathe') {
+        spreadRatio = 0.16 + 0.80 * (0.5 - 0.5 * Math.cos(t * Math.PI * 2));
+        yaw = baseYaw + Math.sin(t * Math.PI * 2) * 0.55;
+      } else {
+        // 'growth': sequential city growth over first 78% + silky orbit throughout
+        growthT = Math.min(1, t / 0.82);
+        yaw = baseYaw + Math.sin(t * Math.PI * 2) * 0.42 + t * 0.65;
+      }
+
+      const recExtra = getSpreadCameraExtra(curLayout, spreadRatio);
+      applyCameraFromOrbit(yaw, basePitch, baseDist + recExtra, baseLookY, orb.panX, orb.panY);
+      applyScenePose({
+        curLayout,
+        spreadRatio,
+        cutStyle: cutawayStyleRef.current,
+        focus: null,
+        growthCycleT: growthT,
+        timeSec: t * 6.0,
+        dtSec: 0.016,
+        snap: true,
+      });
+      renderer.render(scene, camera);
+      return renderer.domElement;
+    };
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
@@ -863,170 +1399,68 @@ export function DeconstructView({
       frameCount++;
 
       const curLayout = layoutRef.current;
+      if (curLayout === 'unfold') return;
       const curMask = maskRef.current;
       const visMap = visibleLayersRef.current;
       const focus = exportStepRef.current === 0 ? focusedLayerRef.current : null;
+      const nowMs = performance.now();
+      const dtSec = Math.max(0.004, Math.min(0.06, (nowMs - lastFrameMs) / 1000));
+      lastFrameMs = nowMs;
+      const timeSec = (nowMs - startClockMs) / 1000;
 
       const orb = cameraOrbitRef.current;
-      if (spinningRef.current && !dragging && exportStepRef.current === 0) {
-        orb.targetYaw += 0.0042;
+      if (
+        (spinningRef.current || growthPlayingRef.current) &&
+        !dragging &&
+        exportStepRef.current === 0
+      ) {
+        orb.targetYaw += (growthPlayingRef.current ? 0.17 : 0.25) * dtSec;
       }
-      orb.yaw += (orb.targetYaw - orb.yaw) * 0.1;
-      orb.pitch += (orb.targetPitch - orb.pitch) * 0.1;
-      orb.distance += (orb.targetDistance - orb.distance) * 0.1;
-      orb.panX += (orb.targetPanX - orb.panX) * 0.14;
-      orb.panY += (orb.targetPanY - orb.panY) * 0.14;
+      const camLerp = 1 - Math.exp(-7.5 * dtSec);
+      const panLerp = 1 - Math.exp(-9.5 * dtSec);
+      orb.yaw += (orb.targetYaw - orb.yaw) * camLerp;
+      orb.pitch += (orb.targetPitch - orb.pitch) * camLerp;
+      orb.distance += (orb.targetDistance - orb.distance) * camLerp;
+      orb.lookY += (orb.targetLookY - orb.lookY) * camLerp;
+      orb.panX += (orb.targetPanX - orb.panX) * panLerp;
+      orb.panY += (orb.targetPanY - orb.panY) * panLerp;
 
-      const rHoriz = Math.cos(orb.pitch) * orb.distance;
-      camera.position.set(
-        Math.sin(orb.yaw) * rHoriz,
-        Math.sin(orb.pitch) * orb.distance,
-        Math.cos(orb.yaw) * rHoriz
+      const curSpreadRatio = Math.max(0, Math.min(1, spreadRef.current / 100));
+      const targetSpreadExtra = getSpreadCameraExtra(curLayout, curSpreadRatio);
+      smoothSpreadCamExtra += (targetSpreadExtra - smoothSpreadCamExtra) * camLerp;
+
+      applyCameraFromOrbit(
+        orb.yaw,
+        orb.pitch,
+        orb.distance + smoothSpreadCamExtra,
+        orb.lookY,
+        orb.panX,
+        orb.panY
       );
-      const camRight = new THREE.Vector3(Math.cos(orb.yaw), 0, -Math.sin(orb.yaw));
-      const lookTarget = new THREE.Vector3(
-        camRight.x * orb.panX,
-        0.28 + orb.panY,
-        camRight.z * orb.panX
-      );
-      camera.position.addScaledVector(camRight, orb.panX);
-      camera.position.y += orb.panY;
-      camera.lookAt(lookTarget);
 
       if (frameCount % 8 === 0 && exportStepRef.current === 1) {
-        const baseD = curLayout === 'cascade' ? CASCADE_CAMERA_DISTANCE : STACK_CAMERA_DISTANCE;
+        const baseD = getLayoutCameraPreset(curLayout).distance;
         const pct = Math.round((baseD / Math.max(3.5, orb.distance)) * 100);
         setZoomPercent((prev) => (prev === pct ? prev : pct));
       }
 
-      groundShadow.visible = curLayout === 'stack';
-
-      let focusedPlateRef: DeconstructPlate | null = null;
-      let focusedMeshRef: THREE.Mesh | null = null;
-
-      plates.forEach((plate, idx) => {
-        const mesh = meshMap.get(plate.id);
-        const sMesh = shadowMap.get(plate.id);
-        const hMesh = hitMeshMap.get(plate.id);
-        if (!mesh || !sMesh || !hMesh) return;
-        const isVis = visMap[plate.id];
-        mesh.visible = isVis;
-        sMesh.visible = isVis && curMask !== 'organic';
-        hMesh.visible = false;
-        if (!isVis) return;
-
-        // Compute rest transform driven dynamically by Spread (0–100%)
-        const spreadRatio = Math.max(0, Math.min(1, spreadRef.current / 100));
-        // 0% → 紧贴的扁平堆叠；层数越多间距按 SECTION_GAP_SCALE 压缩，总高度保持可控
-        const stackGap = (0.008 + spreadRatio * 0.44) * SECTION_GAP_SCALE;
-        let restX = 0;
-        let restY = (idx - SECTION_CENTER) * stackGap;
-        let restZ = 0;
-        let restScale = 1;
-
-        if (curLayout === 'cascade') {
-          const cXGap = (0.24 + spreadRatio * 0.52) * SECTION_GAP_SCALE;
-          const cYGap = (0.015 + spreadRatio * 0.27) * SECTION_GAP_SCALE;
-          const cZGap = (-0.18 - spreadRatio * 0.44) * SECTION_GAP_SCALE;
-          restX = (idx - SECTION_CENTER) * cXGap;
-          restY = (idx - SECTION_CENTER) * cYGap;
-          restZ = (idx - SECTION_CENTER) * cZGap;
-          restScale = CASCADE_PLATE_SCALE;
-        }
-
-        // Keep static rest hit-plane aligned with rest stack (zero-flicker hover!)
-        hMesh.position.set(restX, restY, restZ);
-        hMesh.scale.set(restScale, restScale, 1);
-
-        const isFocused = focus === plate.id;
-        const isDimmed = Boolean(focus) && !isFocused;
-
-        let targetX = restX;
-        let targetY = restY;
-        let targetZ = restZ;
-        let targetScale = restScale;
-
-        if (isFocused) {
-          focusedPlateRef = plate;
-          focusedMeshRef = mesh;
-          if (curLayout === 'cascade') {
-            targetX = restX * 0.35;
-            targetY = Math.max(0.88, SECTION_CENTER * (0.015 + spreadRatio * 0.27) * SECTION_GAP_SCALE + 0.34);
-            targetZ = restZ * 0.35;
-            targetScale = 0.96;
-          } else {
-            // 悬停层始终浮到整个剖面顶部之上，无论 Spread 多大
-            targetY = Math.max(0.86, SECTION_CENTER * stackGap + 0.28);
-            targetScale = 1.07;
-          }
-        } else if (isDimmed) {
-          // Gently push other layers slightly downward to accentuate floating separation
-          targetY = restY - (0.10 + spreadRatio * 0.08);
-          targetScale = restScale * 0.965;
-        }
-
-        mesh.position.x += (targetX - mesh.position.x) * 0.14;
-        mesh.position.y += (targetY - mesh.position.y) * 0.14;
-        mesh.position.z += (targetZ - mesh.position.z) * 0.14;
-        const s = mesh.scale.x + (targetScale - mesh.scale.x) * 0.14;
-        mesh.scale.set(s, s, 1);
-
-        // Render ordering & depth: focused layer always surfaces cleanly on top with zero clipping
-        const mat = mesh.material as THREE.ShaderMaterial;
-        mesh.renderOrder = isFocused ? 100 : idx * 2 + 1;
-        mat.depthTest = !isFocused;
-        mat.depthWrite = !focus && plate.opaque;
-
-        // Smooth 60fps HD <-> optical Gaussian blur transition + subtle desaturation
-        const targetBlur = isDimmed ? 1.0 : 0.0;
-        const targetOpacity = isDimmed ? 0.28 : 1.0;
-        const targetDesat = isDimmed ? 0.38 : 0.0;
-        mat.uniforms.uBlurAmount.value +=
-          (targetBlur - mat.uniforms.uBlurAmount.value) * 0.15;
-        mat.uniforms.uOpacity.value +=
-          (targetOpacity - mat.uniforms.uOpacity.value) * 0.15;
-        mat.uniforms.uDesaturate.value +=
-          (targetDesat - mat.uniforms.uDesaturate.value) * 0.15;
-
-        // Soft drop shadow tracks each plate (elevated shadow beneath hero floated layer)
-        sMesh.position.set(
-          mesh.position.x,
-          mesh.position.y - (isFocused ? 0.07 : 0.04),
-          mesh.position.z
-        );
-        sMesh.scale.set(s, s, 1);
-        sMesh.renderOrder = isFocused ? 98 : idx * 2;
-        const sMat = sMesh.material as THREE.MeshBasicMaterial;
-        sMat.depthTest = !isFocused;
-        const targetShadowOp = isFocused
-          ? 0.44
-          : isDimmed
-            ? 0.05
-            : curLayout === 'cascade'
-              ? 0.55
-              : idx === 0
-                ? 0.75
-                : 0.14;
-        sMat.opacity += (targetShadowOp - sMat.opacity) * 0.14;
-      });
-
-      // Sync frosted HD backing sheet right behind focused transparent plates (02–06)
-      const backing = focusBackingRef.current;
-      if (backing) {
-        const bMat = backing.material as THREE.MeshBasicMaterial;
-        const wantBacking =
-          focusedMeshRef !== null &&
-          focusedPlateRef !== null &&
-          !(focusedPlateRef as DeconstructPlate).opaque;
-        if (focusedMeshRef) {
-          const fm = focusedMeshRef as THREE.Mesh;
-          backing.position.set(fm.position.x, fm.position.y - 0.012, fm.position.z);
-          backing.scale.set(fm.scale.x, fm.scale.y, 1);
-        }
-        const targetBackingOp = wantBacking ? 0.90 : 0;
-        bMat.opacity += (targetBackingOp - bMat.opacity) * 0.16;
-        backing.visible = bMat.opacity > 0.01;
+      // Compute continuous live City Growth cycle (5.5s loop) when enabled
+      let growthCycleT: number | null = null;
+      if (growthPlayingRef.current && exportStepRef.current === 0) {
+        const elapsed = ((performance.now() - growthStartMsRef.current) / 5500) % 1;
+        growthCycleT = elapsed;
       }
+
+      applyScenePose({
+        curLayout,
+        spreadRatio: Math.max(0, Math.min(1, spreadRef.current / 100)),
+        cutStyle: cutawayStyleRef.current,
+        focus,
+        growthCycleT,
+        timeSec,
+        dtSec,
+        snap: false,
+      });
 
       renderer.render(scene, camera);
 
@@ -1039,10 +1473,23 @@ export function DeconstructView({
           const hMesh = hitMeshMap.get(plate.id);
           if (!hMesh || !visMap[plate.id]) continue;
           hMesh.updateMatrixWorld();
-          if (curLayout === 'cascade') {
+          if (curLayout === 'cascade' || curLayout === 'blueprint') {
             tempVec
               .set(-plateW * 0.42 * hMesh.scale.x, -plateH * 0.38 * hMesh.scale.x, 0)
               .applyMatrix4(hMesh.matrixWorld);
+          } else if (curLayout === 'lightbox') {
+            tempVec
+              .set(plateW * 0.48 * hMesh.scale.x + 0.18, ((plates.indexOf(plate) - SECTION_CENTER) * 0.36), 0)
+              .applyMatrix4(hMesh.matrixWorld);
+          } else if (curLayout === 'fan') {
+            // Evenly spaced Book Chapter Thumb-Index Tabs along the outer right fore-edge of the open hardcover book!
+            const pIdx = plates.indexOf(plate);
+            const norm = plates.length > 1 ? pIdx / (plates.length - 1) : 0.5;
+            const bookPageW = plateW * BOOK_PAGE_SCALE;
+            const bookPageH = plateH * BOOK_PAGE_SCALE;
+            tempVec.set(bookPageW + 0.28, (norm - 0.5) * bookPageH * 0.88, 0.04);
+            tempVec.applyAxisAngle(xAxisVec, BOOK_TILT_RX);
+            tempVec.y += BOOK_PIVOT_Y + group.position.y;
           } else {
             const xEdge =
               curMask === 'circle'
@@ -1063,7 +1510,10 @@ export function DeconstructView({
             dotColor: plate.dotColor,
             x: sx,
             y: sy,
-            visible: tempVec.z < 1,
+            visible:
+              tempVec.z < 1 &&
+              curLayout !== 'cutaway' &&
+              (curLayout !== 'diorama' || spreadRef.current > 15),
           });
         }
         setProjectedLabels(nextLabels);
@@ -1074,6 +1524,7 @@ export function DeconstructView({
 
     return () => {
       cancelAnimationFrame(rafId);
+      poseAndRenderFrameRef.current = null;
       domEl.removeEventListener('pointerdown', onPointerDown);
       domEl.removeEventListener('pointermove', onCanvasPointerMove);
       domEl.removeEventListener('pointerleave', onCanvasPointerLeave);
@@ -1081,11 +1532,16 @@ export function DeconstructView({
       window.removeEventListener('pointerup', onPointerUp);
       domEl.removeEventListener('wheel', onWheel);
       window.removeEventListener('resize', onResize);
+      propsRig.dispose();
+      propsRigRef.current = null;
       planeGeom.dispose();
+      hitPlaneGeom.dispose();
+      fanHitPlaneGeom.dispose();
       shadowGeom.dispose();
       groundShadowTex.dispose();
       plateShadowTex.dispose();
       blankTex.dispose();
+      flatHeightTex.dispose();
       hitMat.dispose();
       const bMat = focusBackingMesh.material as THREE.MeshBasicMaterial;
       bMat.map?.dispose();
@@ -1108,11 +1564,11 @@ export function DeconstructView({
       sceneRef.current = null;
       cameraRef.current = null;
     };
-  }, [layout, plates, theme.isDarkUi]);
+  }, [isUnfold, plates, theme.isDarkUi]);
 
   // Rebuild crisp HD + optical blur textures & frosted backing whenever plates or mask shape changes
   useEffect(() => {
-    if (layout === 'unfold') return;
+    if (isUnfold) return;
     let cancelled = false;
 
     const backing = focusBackingRef.current;
@@ -1173,21 +1629,31 @@ export function DeconstructView({
     return () => {
       cancelled = true;
     };
-  }, [plates, mask, layout, theme.isDarkUi]);
+  }, [plates, mask, isUnfold, theme.isDarkUi]);
 
   const handleLayoutChange = (next: DeconstructLayout) => {
     setLayout(next);
     setHoveredLayer(null);
     setPinnedLayer(null);
     hoverSourceRef.current = 'none';
-    if (next === 'cascade') {
-      cameraOrbitRef.current.targetYaw = Math.PI * 0.14;
-      cameraOrbitRef.current.targetPitch = 0.56;
-      cameraOrbitRef.current.targetDistance = CASCADE_CAMERA_DISTANCE;
-    } else if (next === 'stack') {
-      cameraOrbitRef.current.targetYaw = Math.PI * 0.21;
-      cameraOrbitRef.current.targetPitch = 0.52;
-      cameraOrbitRef.current.targetDistance = STACK_CAMERA_DISTANCE;
+    if (next === 'fan') {
+      setBookAutoFlip(false);
+      setBookPageIdx(Math.max(0, plates.length - 5));
+    } else {
+      setBookAutoFlip(false);
+    }
+    if (next === 'lightbox') {
+      setLightboxLit(true);
+      setLightboxBrightness(1.0);
+    }
+    if (next !== 'unfold') {
+      const preset = getLayoutCameraPreset(next);
+      cameraOrbitRef.current.targetYaw = preset.yaw;
+      cameraOrbitRef.current.targetPitch = preset.pitch;
+      cameraOrbitRef.current.targetDistance = preset.distance;
+      cameraOrbitRef.current.targetLookY = preset.lookY;
+      cameraOrbitRef.current.targetPanX = 0;
+      cameraOrbitRef.current.targetPanY = 0;
     }
   };
 
@@ -1197,15 +1663,73 @@ export function DeconstructView({
       setUnfoldPan({ x: 0, y: 0 });
       return;
     }
-    cameraOrbitRef.current.targetYaw = layout === 'cascade' ? Math.PI * 0.14 : Math.PI * 0.21;
-    cameraOrbitRef.current.targetPitch = layout === 'cascade' ? 0.56 : 0.52;
-    cameraOrbitRef.current.targetDistance = layout === 'cascade' ? CASCADE_CAMERA_DISTANCE : STACK_CAMERA_DISTANCE;
+    const preset = getLayoutCameraPreset(layout);
+    cameraOrbitRef.current.targetYaw = preset.yaw;
+    cameraOrbitRef.current.targetPitch = preset.pitch;
+    cameraOrbitRef.current.targetDistance = preset.distance;
+    cameraOrbitRef.current.targetLookY = preset.lookY;
     cameraOrbitRef.current.targetPanX = 0;
     cameraOrbitRef.current.targetPanY = 0;
     setZoomPercent(100);
     setHoveredLayer(null);
     setPinnedLayer(null);
     hoverSourceRef.current = 'none';
+  };
+
+  const handleToggleGrowthAnimation = () => {
+    if (layout === 'unfold') {
+      handleLayoutChange('stack');
+    }
+    setGrowthPlaying((prev) => {
+      const next = !prev;
+      if (next) {
+        growthStartMsRef.current = performance.now();
+      }
+      return next;
+    });
+  };
+
+  const handleRecordReel = async (kind: 'video' | 'gif') => {
+    if (recordingKind) return;
+    if (layout === 'unfold') {
+      handleLayoutChange('stack');
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const poser = poseAndRenderFrameRef.current;
+    if (!poser) return;
+
+    setRecordingKind(kind);
+    setRecordingProgress(2);
+    setHoveredLayer(null);
+    setPinnedLayer(null);
+    exportingLockRef.current = true;
+    try {
+      const opts = {
+        renderStep: poser,
+        choreography: reelChoreography,
+        citySlug,
+        cityName,
+        themeId,
+        layoutTag: layout,
+        lat,
+        lng,
+        onProgress: (pct: number) => setRecordingProgress(pct),
+      };
+      if (kind === 'video') {
+        const res = await recordDeconstructVideo(opts);
+        showDownloadToast(fmt(m.deconstruct.recordedToast, { file: res.filename }));
+      } else {
+        const res = await recordDeconstructGif(opts);
+        showDownloadToast(fmt(m.deconstruct.recordedToast, { file: res.filename }));
+      }
+      setReelMenuOpen(false);
+    } catch {
+      showDownloadToast(m.deconstruct.recordUnsupported);
+    } finally {
+      exportingLockRef.current = false;
+      setRecordingKind(null);
+      setRecordingProgress(0);
+    }
   };
 
   const zoomStack = (delta: number) => {
@@ -1233,7 +1757,7 @@ export function DeconstructView({
   const generateDeconstructPosterPreview = useCallback(
     async (withSignature?: boolean) => {
       const includeSig =
-        withSignature !== undefined ? withSignature : exportQuality === '1080p';
+        withSignature !== undefined ? withSignature : TIER_HAS_SIGNATURE[exportQuality];
       const previewMax = 1100;
       const scale = previewMax / Math.max(presetBaseW, presetBaseH);
       const pw = Math.round(presetBaseW * scale);
@@ -1280,7 +1804,7 @@ export function DeconstructView({
           plates,
           visibleLayers,
           mask,
-          layout: layout === 'cascade' ? 'cascade' : 'stack',
+          layout,
           themeId,
           width: pw,
           height: ph,
@@ -1329,7 +1853,7 @@ export function DeconstructView({
   );
 
   // Live update Step 2 left preview on open and when toggling 1080p (subtle signature) vs HD/8K (watermark-free)
-  const is1080pSelected = exportQuality === '1080p';
+  const is1080pSelected = TIER_HAS_SIGNATURE[exportQuality];
   useEffect(() => {
     if (exportStep !== 2) return;
     const t = setTimeout(() => {
@@ -1342,8 +1866,11 @@ export function DeconstructView({
   const handleOpenDownloadFraming = () => {
     setLayersMenuOpen(false);
     setThemeMenuOpen(false);
+    setEffectsMenuOpen(false);
+    setReelMenuOpen(false);
     setShareModalOpen(false);
     setSpinning(false);
+    setGrowthPlaying(false);
     setHoveredLayer(null);
     setPinnedLayer(null);
     setFormatMenuOpen(false);
@@ -1406,7 +1933,7 @@ export function DeconstructView({
           giftMark,
           holidayFrame,
           holidayGreeting,
-          includeSignature: exportQuality === '1080p',
+          includeSignature: TIER_HAS_SIGNATURE[exportQuality],
           onProgress: (pct) => {
             setExportProgress(pct);
             setExportStatus(renderProgressText(m, pct));
@@ -1426,7 +1953,7 @@ export function DeconstructView({
           plates,
           visibleLayers,
           mask,
-          layout: layout === 'cascade' ? 'cascade' : 'stack',
+          layout,
           themeId,
           width: exportTargetDims.width,
           height: exportTargetDims.height,
@@ -1442,7 +1969,7 @@ export function DeconstructView({
           giftMark,
           holidayFrame,
           holidayGreeting,
-          includeSignature: exportQuality === '1080p',
+          includeSignature: TIER_HAS_SIGNATURE[exportQuality],
           onProgress: (pct) => {
             setExportProgress(pct);
             setExportStatus(renderProgressText(m, pct));
@@ -1450,7 +1977,11 @@ export function DeconstructView({
         });
       }
       const layoutTag =
-        layout === 'unfold' ? 'unfold' : layout === 'cascade' ? 'cascade' : `${plates.length}-layers`;
+        layout === 'unfold'
+          ? 'unfold'
+          : layout === 'stack'
+            ? `${plates.length}-layers`
+            : layout;
       const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
       triggerBlobDownload(
         blob,
@@ -1634,15 +2165,53 @@ export function DeconstructView({
     }
   };
 
+  const getTerrainKindLabel = (kind: TerrainKind): string => {
+    switch (kind) {
+      case 'plain':
+        return m.deconstruct.terrainPlain;
+      case 'basin':
+        return m.deconstruct.terrainBasin;
+      case 'mountain':
+        return m.deconstruct.terrainMountain;
+      case 'hills':
+      default:
+        return m.deconstruct.terrainHills;
+    }
+  };
+
+  const handleStepLightboxBrightness = (delta: -1 | 1) => {
+    if (!lightboxLit) {
+      if (delta > 0) {
+        setLightboxLit(true);
+        setLightboxBrightness(LIGHTBOX_BRIGHTNESS_STEPS[0]);
+      }
+      return;
+    }
+    const idx = LIGHTBOX_BRIGHTNESS_STEPS.findIndex(
+      (v) => Math.abs(v - lightboxBrightness) < 0.06
+    );
+    const cur = idx >= 0 ? idx : LIGHTBOX_BRIGHTNESS_STEPS.length - 1;
+    const nextIdx = cur + delta;
+    if (nextIdx < 0) {
+      setLightboxLit(false);
+    } else {
+      const clamped = Math.min(LIGHTBOX_BRIGHTNESS_STEPS.length - 1, nextIdx);
+      setLightboxBrightness(LIGHTBOX_BRIGHTNESS_STEPS[clamped]);
+    }
+  };
+
   const glassPill = theme.isDarkUi
     ? 'border border-white/15 bg-[#151922]/85 text-white shadow-xl backdrop-blur-xl'
     : 'border border-black/8 bg-white/90 text-neutral-900 shadow-[0_6px_26px_rgba(15,23,42,0.10)] backdrop-blur-xl';
 
   return (
     <div
-      className="fixed inset-0 z-40 flex flex-col overflow-hidden select-none"
+      className="fixed inset-0 z-40 flex flex-col overflow-hidden select-none transition-[background] duration-700"
       style={{
-        background: `radial-gradient(circle at 50% 46%, ${theme.palette.deconstructBgInner} 0%, ${theme.palette.deconstructBg} 100%)`,
+        background:
+          layout === 'lightbox' && lightboxLit
+            ? 'radial-gradient(ellipse 68% 58% at 50% 18%, #2e241b 0%, #141110 48%, #070709 100%)'
+            : `radial-gradient(circle at 50% 46%, ${theme.palette.deconstructBgInner} 0%, ${theme.palette.deconstructBg} 100%)`,
       }}
     >
       {/* Top Bar */}
@@ -1839,17 +2408,102 @@ export function DeconstructView({
           )}
         </div>
 
-        {layout !== 'unfold' && exportStep === 0 && (
+        {layout !== 'unfold' && layout !== 'lightbox' && exportStep === 0 && (
           <div
-            className={`hidden md:inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs transition-all ${glassPill} ${
-              focusedLayer ? 'opacity-100' : 'opacity-85'
+            className={`pointer-events-auto hidden md:inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs transition-all ${glassPill} ${
+              focusedLayer || layout === 'fan' ? 'opacity-100' : 'opacity-85'
             }`}
           >
             {(() => {
+              if (layout === 'fan') {
+                const openPlate =
+                  (hoveredLayer ? plates.find((p) => p.id === hoveredLayer) : null) ??
+                  plates[Math.max(0, Math.min(plates.length - 1, bookPageIdx))];
+                return (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="book-prev-page"
+                      title={m.deconstruct.bookPrevPage}
+                      onClick={() => {
+                        setBookAutoFlip(false);
+                        setBookPageIdx((cur) => (cur + 1) % plates.length);
+                      }}
+                      className="rounded-full p-1 opacity-75 transition hover:bg-current/10 hover:opacity-100"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    {openPlate && (
+                      <span className="inline-flex items-center gap-1.5 px-1">
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: openPlate.dotColor }}
+                        />
+                        <span className="font-mono text-[10px] opacity-55">
+                          {openPlate.index}
+                        </span>
+                        <span className="font-semibold">{m.strata[openPlate.id].name}</span>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      data-testid="book-next-page"
+                      title={m.deconstruct.bookNextPage}
+                      onClick={() => {
+                        setBookAutoFlip(false);
+                        setBookPageIdx((cur) => (cur - 1 + plates.length) % plates.length);
+                      }}
+                      className="rounded-full p-1 opacity-75 transition hover:bg-current/10 hover:opacity-100"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="mx-0.5 h-3.5 w-px bg-current opacity-15" />
+                    <button
+                      type="button"
+                      data-testid="book-auto-flip"
+                      onClick={() => {
+                        setBookAutoFlip((prev) => {
+                          const next = !prev;
+                          if (next) bookAutoStartMsRef.current = performance.now();
+                          return next;
+                        });
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                        bookAutoFlip
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-current/8 hover:bg-current/15'
+                      }`}
+                    >
+                      {bookAutoFlip ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                      <span>
+                        {bookAutoFlip ? m.deconstruct.bookStopFlip : m.deconstruct.bookAutoFlip}
+                      </span>
+                    </button>
+                  </div>
+                );
+              }
               const activePlate = focusedLayer
                 ? plates.find((p) => p.id === focusedLayer)
                 : null;
               if (!activePlate) {
+                if (layout === 'diorama') {
+                  return (
+                    <>
+                      <Mountain className="h-3.5 w-3.5 opacity-75" />
+                      <span className="font-semibold" data-testid="diorama-terrain-pill">
+                        {demLoading
+                          ? m.deconstruct.dioramaLoadingDem
+                          : demData
+                            ? fmt(m.deconstruct.dioramaTerrainBadge, {
+                                kind: getTerrainKindLabel(demData.terrainKind),
+                                min: demData.minMeters,
+                                max: demData.maxMeters,
+                              })
+                            : m.deconstruct.effectDioramaName}
+                      </span>
+                    </>
+                  );
+                }
                 return (
                   <span>
                     {m.deconstruct.hoverHint}
@@ -1887,6 +2541,24 @@ export function DeconstructView({
         </div>
       </div>
 
+      {/* Page-Fixed Museum Ceiling Track Spotlight + Apple Minimalist Remote (strictly on Lightbox page, never orbits with 3D box!) */}
+      {layout === 'lightbox' && (
+        <LightboxGalleryRig
+          lit={lightboxLit}
+          brightness={lightboxBrightness}
+          showRemote={exportStep === 0}
+          onTogglePower={() => setLightboxLit((v) => !v)}
+          onStepBrightness={handleStepLightboxBrightness}
+          labels={{
+            lampOn: m.deconstruct.lightboxLampOn,
+            lampOff: m.deconstruct.lightboxLampOff,
+            turnOn: m.deconstruct.lightboxTurnOn,
+            turnOff: m.deconstruct.lightboxTurnOff,
+            brightness: m.deconstruct.lightboxBrightness,
+          }}
+        />
+      )}
+
       {/* Main Stage: 3D WebGL Stack/Cascade OR Gallery Unfold */}
       {layout !== 'unfold' ? (
         <div key="stage-3d" className="relative flex-1 overflow-hidden">
@@ -1897,16 +2569,22 @@ export function DeconstructView({
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
             {projectedLabels.map((lbl) => {
               if (!lbl.visible) return null;
-              const isFocused = focusedLayer === lbl.id;
-              const isOtherDimmed = Boolean(focusedLayer) && !isFocused;
+              const bookCurId =
+                layout === 'fan'
+                  ? hoveredLayer ?? plates[Math.max(0, Math.min(plates.length - 1, bookPageIdx))]?.id
+                  : null;
+              const isFocused = layout === 'fan' ? bookCurId === lbl.id : focusedLayer === lbl.id;
+              const isOtherDimmed = layout !== 'fan' && Boolean(focusedLayer) && !isFocused;
               return (
                 <button
                   key={lbl.id}
                   type="button"
+                  data-layer-pill={lbl.id}
                   onMouseEnter={() => {
                     hoverSourceRef.current = 'pill';
                     hoveredLayerRef.current = lbl.id;
                     setHoveredLayer(lbl.id);
+                    if (layout === 'fan') setBookAutoFlip(false);
                   }}
                   onMouseLeave={() => {
                     if (hoverSourceRef.current === 'pill') {
@@ -1915,9 +2593,17 @@ export function DeconstructView({
                       setHoveredLayer(null);
                     }
                   }}
-                  onClick={() =>
-                    setPinnedLayer((cur) => (cur === lbl.id ? null : lbl.id))
-                  }
+                  onClick={() => {
+                    if (layout === 'fan') {
+                      const pIdx = plates.findIndex((p) => p.id === lbl.id);
+                      if (pIdx >= 0) {
+                        setBookAutoFlip(false);
+                        setBookPageIdx(pIdx);
+                      }
+                      return;
+                    }
+                    setPinnedLayer((cur) => (cur === lbl.id ? null : lbl.id));
+                  }}
                   style={{
                     transform: `translate3d(${Math.round(lbl.x)}px, ${Math.round(lbl.y - 11)}px, 0) scale(${isFocused ? 1.07 : 1})`,
                   }}
@@ -3096,11 +3782,11 @@ export function DeconstructView({
 
       {/* Bottom Floating Studio Control Bar (hidden while in Framing / Download modal) */}
       {exportStep === 0 && (
-      <div className="pointer-events-none fixed bottom-5 left-1/2 z-30 max-w-[calc(100vw-1.5rem)] -translate-x-1/2">
+      <div className="pointer-events-none fixed bottom-5 left-1/2 z-30 max-w-[calc(100vw-1rem)] -translate-x-1/2">
         <div
-          className={`pointer-events-auto relative flex flex-nowrap items-center gap-1 whitespace-nowrap rounded-full p-1.5 text-xs ${glassPill}`}
+          className={`pointer-events-auto relative flex flex-nowrap items-center gap-0.5 whitespace-nowrap rounded-full p-1 text-[11px] sm:gap-1 sm:p-1.5 sm:text-xs ${glassPill}`}
         >
-          {/* Layout Switcher */}
+          {/* Layout Switcher (Core 3 + Sleek 8-Effect Gallery Dropdown!) */}
           {(
             [
               ['stack', m.deconstruct.layoutStack],
@@ -3111,7 +3797,11 @@ export function DeconstructView({
             <button
               key={id}
               type="button"
-              onClick={() => handleLayoutChange(id)}
+              onClick={() => {
+                setEffectsMenuOpen(false);
+                setReelMenuOpen(false);
+                handleLayoutChange(id);
+              }}
               className={`rounded-full px-3 py-1.5 font-medium transition ${
                 layout === id
                   ? theme.isDarkUi
@@ -3123,6 +3813,211 @@ export function DeconstructView({
               {label}
             </button>
           ))}
+
+          {/* 8 Advanced 3D Effects Popover Trigger */}
+          <div className="relative">
+            {(() => {
+              const effectActive = isAdvancedEffect(layout);
+              const effectMeta: Record<
+                AdvancedEffectId,
+                { name: string; desc: string; Icon: typeof Sparkles }
+              > = {
+                cutaway: {
+                  name: m.deconstruct.effectCutawayName,
+                  desc: m.deconstruct.effectCutawayDesc,
+                  Icon: Scissors,
+                },
+                crystal: {
+                  name: m.deconstruct.effectCrystalName,
+                  desc: m.deconstruct.effectCrystalDesc,
+                  Icon: Box,
+                },
+                fan: {
+                  name: m.deconstruct.effectFanName,
+                  desc: m.deconstruct.effectFanDesc,
+                  Icon: BookOpen,
+                },
+                helix: {
+                  name: m.deconstruct.effectHelixName,
+                  desc: m.deconstruct.effectHelixDesc,
+                  Icon: Sparkles,
+                },
+                blueprint: {
+                  name: m.deconstruct.effectBlueprintName,
+                  desc: m.deconstruct.effectBlueprintDesc,
+                  Icon: Compass,
+                },
+                diorama: {
+                  name: m.deconstruct.effectDioramaName,
+                  desc: m.deconstruct.effectDioramaDesc,
+                  Icon: Mountain,
+                },
+                lightbox: {
+                  name: m.deconstruct.effectLightboxName,
+                  desc: m.deconstruct.effectLightboxDesc,
+                  Icon: Lamp,
+                },
+                dome: {
+                  name: m.deconstruct.effectDomeName,
+                  desc: m.deconstruct.effectDomeDesc,
+                  Icon: Globe,
+                },
+              };
+              const ActiveEffectIcon = effectActive ? effectMeta[layout].Icon : Wand2;
+              return (
+                <>
+                  <button
+                    type="button"
+                    data-testid="effects-menu-trigger"
+                    onClick={() => {
+                      setLayersMenuOpen(false);
+                      setThemeMenuOpen(false);
+                      setReelMenuOpen(false);
+                      setEffectsMenuOpen((v) => !v);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition ${
+                      effectActive
+                        ? theme.isDarkUi
+                          ? 'bg-white text-neutral-950 font-semibold'
+                          : 'bg-neutral-950 text-white font-semibold'
+                        : 'opacity-85 hover:bg-current/8 hover:opacity-100'
+                    }`}
+                  >
+                    <ActiveEffectIcon className="h-3.5 w-3.5" />
+                    <span>
+                      {effectActive ? effectMeta[layout].name : m.deconstruct.effectsBtn}
+                    </span>
+                    <ChevronDown
+                      className={`h-3 w-3 opacity-60 transition-transform ${
+                        effectsMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {effectsMenuOpen && (
+                    <div
+                      data-testid="effects-menu-popover"
+                      className={`absolute bottom-12 left-0 w-[336px] max-w-[calc(100vw-2rem)] whitespace-normal rounded-2xl p-3 shadow-2xl ${glassPill}`}
+                    >
+                      <div className="mb-2.5 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                          <Wand2 className="h-3.5 w-3.5 opacity-75" />
+                          <span>{m.deconstruct.effectsTitle}</span>
+                        </span>
+                        {layout === 'diorama' && (
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            {demLoading
+                              ? m.deconstruct.dioramaLoadingDem
+                              : demData
+                                ? fmt(m.deconstruct.dioramaTerrainBadge, {
+                                    kind: getTerrainKindLabel(demData.terrainKind),
+                                    min: demData.minMeters,
+                                    max: demData.maxMeters,
+                                  })
+                                : ''}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {ADVANCED_EFFECT_IDS.map((efId) => {
+                          const meta = effectMeta[efId];
+                          const Icon = meta.Icon;
+                          const selected = layout === efId;
+                          return (
+                            <button
+                              key={efId}
+                              type="button"
+                              data-effect-option={efId}
+                              onClick={() => handleLayoutChange(efId)}
+                              className={`flex items-start gap-2 rounded-xl border p-2 text-left transition ${
+                                selected
+                                  ? theme.isDarkUi
+                                    ? 'border-white bg-white text-neutral-950 shadow-sm'
+                                    : 'border-neutral-950 bg-neutral-950 text-white shadow-sm'
+                                  : theme.isDarkUi
+                                    ? 'border-white/10 bg-white/[0.04] hover:bg-white/10'
+                                    : 'border-black/8 bg-black/[0.025] hover:bg-black/[0.06]'
+                              }`}
+                            >
+                              <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-85" />
+                              <div className="min-w-0">
+                                <div className="truncate text-[11px] font-semibold leading-tight">
+                                  {meta.name}
+                                </div>
+                                <div
+                                  className={`mt-0.5 truncate text-[10px] leading-tight ${
+                                    selected ? 'opacity-75' : 'opacity-55'
+                                  }`}
+                                >
+                                  {meta.desc}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Cutaway Sub-Style Selector (Diagonal / Radial / Step) */}
+                      {layout === 'cutaway' && (
+                        <div className="mt-2.5 flex items-center gap-1 rounded-xl bg-current/6 p-1">
+                          {(
+                            [
+                              ['diagonal', m.deconstruct.cutawayDiagonal],
+                              ['radial', m.deconstruct.cutawayRadial],
+                              ['step', m.deconstruct.cutawayStep],
+                            ] as const
+                          ).map(([cId, cLbl]) => (
+                            <button
+                              key={cId}
+                              type="button"
+                              data-cutaway-style={cId}
+                              onClick={() => setCutawayStyle(cId)}
+                              className={`flex-1 rounded-lg py-1 text-[11px] font-medium transition ${
+                                cutawayStyle === cId
+                                  ? theme.isDarkUi
+                                    ? 'bg-white text-neutral-950 font-semibold'
+                                    : 'bg-white text-neutral-950 font-semibold shadow-2xs'
+                                  : 'opacity-70 hover:opacity-100'
+                              }`}
+                            >
+                              {cLbl}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Direct Spread (0-100%) quick slider inside Effects popover for instant Diorama/Stack/Lightbox expansion! */}
+                      {layout !== 'unfold' && (
+                        <div className="mt-2.5 flex items-center gap-2 border-t border-current/10 pt-2.5">
+                          <span className="text-[11px] font-medium opacity-75">
+                            {m.deconstruct.spread}
+                          </span>
+                          <input
+                            type="range"
+                            data-testid="effects-spread-slider"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={spread}
+                            onChange={(e) => setSpread(Number(e.target.value))}
+                            className={`h-1.5 flex-1 cursor-pointer appearance-none rounded-full ${
+                              theme.isDarkUi
+                                ? 'bg-white/20 accent-white'
+                                : 'bg-black/15 accent-neutral-950'
+                            }`}
+                          />
+                          <span className="w-8 text-right font-mono text-[11px] font-semibold opacity-80">
+                            {spread}%
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
 
           <span className="mx-0.5 h-4 w-px bg-current opacity-15" />
 
@@ -3150,6 +4045,164 @@ export function DeconstructView({
             />
             <span className="hidden sm:inline">{m.deconstruct.spin}</span>
           </button>
+
+          {/* Effect #9: City Growth Animation & Loop Video / GIF Recorder Popover */}
+          <div className="relative">
+            <button
+              type="button"
+              data-testid="reel-menu-trigger"
+              onClick={() => {
+                setLayersMenuOpen(false);
+                setThemeMenuOpen(false);
+                setEffectsMenuOpen(false);
+                setReelMenuOpen((v) => !v);
+              }}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-medium transition ${
+                growthPlaying || recordingKind
+                  ? theme.isDarkUi
+                    ? 'bg-emerald-400 text-neutral-950 font-semibold'
+                    : 'bg-emerald-600 text-white font-semibold'
+                  : 'opacity-80 hover:bg-current/8 hover:opacity-100'
+              }`}
+              title={m.deconstruct.reelTitle}
+            >
+              {recordingKind ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : growthPlaying ? (
+                <Pause className="h-3.5 w-3.5" />
+              ) : (
+                <Film className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden lg:inline">
+                {recordingKind
+                  ? fmt(m.deconstruct.recordingProgress, { pct: recordingProgress })
+                  : m.deconstruct.reelBtn}
+              </span>
+            </button>
+
+            {reelMenuOpen && (
+              <div
+                data-testid="reel-menu-popover"
+                className={`absolute bottom-12 left-1/2 w-[276px] -translate-x-1/2 whitespace-normal rounded-2xl p-3.5 shadow-2xl ${glassPill}`}
+              >
+                <div className="mb-2.5 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                    <Film className="h-3.5 w-3.5 opacity-75" />
+                    <span>{m.deconstruct.reelTitle}</span>
+                  </span>
+                </div>
+
+                {/* Live City Growth Toggle */}
+                <button
+                  type="button"
+                  data-testid="toggle-growth-btn"
+                  disabled={Boolean(recordingKind)}
+                  onClick={handleToggleGrowthAnimation}
+                  className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition disabled:opacity-50 ${
+                    growthPlaying
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : theme.isDarkUi
+                        ? 'bg-white text-neutral-950 hover:bg-neutral-200'
+                        : 'bg-neutral-950 text-white hover:bg-neutral-800'
+                  }`}
+                >
+                  {growthPlaying ? (
+                    <>
+                      <Pause className="h-3.5 w-3.5" />
+                      <span>{m.deconstruct.stopGrowth}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5" />
+                      <span>{m.deconstruct.playGrowth}</span>
+                    </>
+                  )}
+                </button>
+
+                {/* Choreography Picker */}
+                <div className="mt-2.5 space-y-1">
+                  {(
+                    [
+                      ['growth', m.deconstruct.choreoGrowth],
+                      ['turntable', m.deconstruct.choreoTurntable],
+                      ['breathe', m.deconstruct.choreoBreathe],
+                    ] as const
+                  ).map(([cId, cLbl]) => (
+                    <button
+                      key={cId}
+                      type="button"
+                      disabled={Boolean(recordingKind)}
+                      onClick={() => setReelChoreography(cId)}
+                      className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition ${
+                        reelChoreography === cId
+                          ? theme.isDarkUi
+                            ? 'bg-white/16 text-white font-semibold'
+                            : 'bg-black/8 text-neutral-950 font-semibold'
+                          : 'opacity-70 hover:bg-current/5 hover:opacity-100'
+                      }`}
+                    >
+                      <span>{cLbl}</span>
+                      {reelChoreography === cId && <Check className="h-3 w-3" />}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Export Video (6s) + Export Loop GIF (4s) */}
+                <div className="mt-3 grid grid-cols-1 gap-1.5 border-t border-current/10 pt-2.5">
+                  <button
+                    type="button"
+                    data-testid="record-video-btn"
+                    disabled={Boolean(recordingKind)}
+                    onClick={() => void handleRecordReel('video')}
+                    className={`flex w-full items-center justify-center gap-1.5 rounded-xl border py-2 text-[11px] font-semibold transition disabled:opacity-50 ${
+                      theme.isDarkUi
+                        ? 'border-white/18 bg-white/8 hover:bg-white/15'
+                        : 'border-black/12 bg-white hover:bg-neutral-50'
+                    }`}
+                  >
+                    {recordingKind === 'video' ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>
+                          {fmt(m.deconstruct.recordingProgress, { pct: recordingProgress })}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Video className="h-3.5 w-3.5" />
+                        <span>{m.deconstruct.exportVideoBtn}</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="record-gif-btn"
+                    disabled={Boolean(recordingKind)}
+                    onClick={() => void handleRecordReel('gif')}
+                    className={`flex w-full items-center justify-center gap-1.5 rounded-xl border py-2 text-[11px] font-semibold transition disabled:opacity-50 ${
+                      theme.isDarkUi
+                        ? 'border-white/18 bg-white/8 hover:bg-white/15'
+                        : 'border-black/12 bg-white hover:bg-neutral-50'
+                    }`}
+                  >
+                    {recordingKind === 'gif' ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>
+                          {fmt(m.deconstruct.recordingProgress, { pct: recordingProgress })}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>{m.deconstruct.exportGifBtn}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
@@ -3186,6 +4239,8 @@ export function DeconstructView({
               onClick={() => {
                 setLayersMenuOpen(false);
                 setThemeMenuOpen(false);
+                setEffectsMenuOpen(false);
+                setReelMenuOpen(false);
                 onOpenAreaPicker();
               }}
               title={m.deconstruct.areaTooltip}
@@ -3233,6 +4288,8 @@ export function DeconstructView({
             <button
               type="button"
               onClick={() => {
+                setEffectsMenuOpen(false);
+                setReelMenuOpen(false);
                 setLayersMenuOpen((v) => !v);
               }}
               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-medium opacity-85 hover:opacity-100"
@@ -3390,7 +4447,10 @@ export function DeconstructView({
             onClick={() => {
               setLayersMenuOpen(false);
               setThemeMenuOpen(false);
+              setEffectsMenuOpen(false);
+              setReelMenuOpen(false);
               setSpinning(false);
+              setGrowthPlaying(false);
               setHoveredLayer(null);
               setPinnedLayer(null);
               setSharePosterDataUrl(null);

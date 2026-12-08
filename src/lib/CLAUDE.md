@@ -11,8 +11,12 @@ sectionGeometry.ts: 剖面几何——3D 堆叠中心与层距压缩（√(5/(n�
 cities.ts: 65 座策展城市、首页精选与 CuratedViews 静态数据，getCityBySlug 查询
 atmosphere.ts: 城市时钟、太阳位置/日照计算、天气选项；formatCityDate 按界面语言格式化当地日期（解析恒用 en-GB，展示随 locale）
 exportEngine.ts: 离屏 MapLibre 渲染引擎——按分层前缀逐层截图 captureDeconstructPlates（附覆盖率→sparse 标记）、展开图集与 ZIP（文件名/README 由元数据生成）、高清分块海报导出（透传 thematic，专题层随海报导出）；“统一画面尺度”：取景框实测宽度 → 固定设计尺寸与缩放，分辨率只走 pixelRatio，预览与 1080p/300DPI/8K 范围与细节一致；onProgress 百分比是对 UI 的契约
-deconstructPoster.ts: 3D 堆叠/层叠/展开海报的分块合成；堆叠侧标注自动去重叠，展开网格走 chooseSectionGrid
+deconstructPoster.ts: 3D 堆叠/层叠/展开与全部 8 种进阶 3D 特效海报的分块合成；堆叠类侧标注自动去重叠，展开网格走 chooseSectionGrid
+deconstructEffects.ts: 全部 10 种 3D 城市剖面特效核心引擎（0–100% 视口自适应层间距缩放、剖面剥离/亚克力晶块/真实不透明纸张 S 曲线翻页画册/螺旋雕塑塔/工程爆炸图/真实比例可分层展开 3D 地形沙盘/支持开灯关灯暖光切换的纸雕灯箱/近地穹顶的 GLSL 着色器与舞台道具）
+demHeightmap.ts: 真实 30m Mapterhorn Terrarium DEM 160×120 16-bit 高程采样器，按真实水平/垂直比例缩放并自动识别平原/丘陵/盆地/山脉，驱动 3D 地形沙盘与实心底座
+deconstructRecorder.ts: 城市生长动画与循环短视频录制器（MediaRecorder MP4/WebM + 零依赖 GIF89a LZW 循环动图编码）
 exportPresets.ts: 社交/打印/壁纸导出尺寸预设与纸张规格
+exportTiers.ts: 导出三档规则（对齐 everycitymap.com）——社交预览（平面长边 ≤1080 / 3D 1600，带 everycitymap.com 签名）、单城高清（印刷预设原生 300 DPI，否则长边 6400）、全城通享（长边 8000）；画面内容三档一致，差异只在分辨率与签名
 holidayFrames.ts: 节日卡片画框主题、礼物标记与 Canvas 合成器
 artworkz.ts: StudioState 的 URL hash 编解码与本地收藏持久化
 gpx.ts: GPX 解析、路线统计与示例路线

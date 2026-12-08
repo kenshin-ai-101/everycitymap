@@ -52,6 +52,7 @@ import { FormatCompareModal } from './FormatCompareModal';
 import { useI18n } from './I18nProvider';
 import type { ThematicState } from '@/lib/thematic';
 import { isLabeledCuisine, prettifyCuisine } from '@/lib/thematic/food';
+import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/exportTiers';
 import type { FoodLegendLabels } from '@/lib/thematic/foodLegend';
 import { renderProgressText } from '@/lib/i18n';
 import type {
@@ -87,7 +88,7 @@ interface ExportStudioOverlayProps {
   onOpenDeconstruct: () => void;
 }
 
-type QualityScale = '1080p' | 'print' | '8k';
+type QualityScale = ExportTier;
 
 export function ExportStudioOverlay({
   citySlug,
@@ -219,27 +220,10 @@ export function ExportStudioOverlay({
   const baseH = swappedOrientation ? preset.width : preset.height;
   const aspect = baseW / Math.max(1, baseH);
 
-  const tierDims = useMemo(() => {
-    const nativeMax = Math.max(1, baseW, baseH);
-    const s1080 = 1600 / nativeMax;
-    const printLong = nativeMax >= 2000 ? Math.min(8000, nativeMax) : 3000;
-    const sPrint = printLong / nativeMax;
-    const s8k = 8000 / nativeMax;
-    return {
-      '1080p': {
-        width: Math.round(baseW * s1080),
-        height: Math.round(baseH * s1080),
-      },
-      print: {
-        width: Math.round(baseW * sPrint),
-        height: Math.round(baseH * sPrint),
-      },
-      '8k': {
-        width: Math.round(baseW * s8k),
-        height: Math.round(baseH * s8k),
-      },
-    };
-  }, [baseW, baseH]);
+  const tierDims = useMemo(
+    () => computeTierDims(preset, baseW, baseH, 'flat'),
+    [preset, baseW, baseH]
+  );
 
   const targetDims = tierDims[quality];
 
@@ -271,7 +255,7 @@ export function ExportStudioOverlay({
   const generatePreview = useCallback(
     async (nextStyle = posterStyle, withSignature?: boolean) => {
       const includeSig =
-        withSignature !== undefined ? withSignature : quality === '1080p';
+        withSignature !== undefined ? withSignature : TIER_HAS_SIGNATURE[quality];
       setRendering(true);
       setProgress(12);
       setStatusText(m.export.preparingPreview);
@@ -338,7 +322,7 @@ export function ExportStudioOverlay({
     ]
   );
 
-  const isFlat1080p = quality === '1080p';
+  const isFlat1080p = TIER_HAS_SIGNATURE[quality];
   useEffect(() => {
     if (step !== 2) return;
     const t = setTimeout(() => {
@@ -383,7 +367,7 @@ export function ExportStudioOverlay({
         giftMark,
         holidayFrame,
         holidayGreeting,
-        includeSignature: quality === '1080p',
+        includeSignature: TIER_HAS_SIGNATURE[quality],
         foodLegend,
         frameCssWidth,
         onProgress: (p) => {

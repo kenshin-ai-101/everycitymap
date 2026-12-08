@@ -18,7 +18,13 @@ import {
   type HolidayArtworkRect,
   type HolidayFrameId,
 } from './holidayFrames';
-import type { DeconstructLayerId, DeconstructPlate, PlateMaskShape, ThemeId } from './types';
+import type {
+  DeconstructLayerId,
+  DeconstructLayout,
+  DeconstructPlate,
+  PlateMaskShape,
+  ThemeId,
+} from './types';
 
 export interface DeconstructPosterOptions {
   renderer: THREE.WebGLRenderer;
@@ -28,7 +34,7 @@ export interface DeconstructPosterOptions {
   plates: DeconstructPlate[];
   visibleLayers: Record<DeconstructLayerId, boolean>;
   mask: PlateMaskShape;
-  layout: 'stack' | 'cascade';
+  layout: Exclude<DeconstructLayout, 'unfold'>;
   themeId: ThemeId;
   /** Target output image dimensions (up to 8000 × 8000 px) */
   width: number;
@@ -156,7 +162,11 @@ export async function renderTiledDeconstructPosterCanvas(
   // Clone live camera and match vertical framing of the crop box
   const exportCam = camera.clone();
   exportCam.aspect = artW / Math.max(1, artH);
-  const marginBoost = isHoliday ? 1.06 : showCallouts && layout === 'stack' ? 1.12 : 1.02;
+  const marginBoost = isHoliday
+    ? 1.06
+    : showCallouts && (layout === 'stack' || layout === 'crystal' || layout === 'helix' || layout === 'dome')
+      ? 1.12
+      : 1.02;
   const clampedRatio = Math.max(0.35, Math.min(1.24, frameHeightRatio * marginBoost));
   const halfTan = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * clampedRatio;
   exportCam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfTan));
@@ -235,7 +245,11 @@ export async function renderTiledDeconstructPosterCanvas(
   }
 
   // Crisp vector callout labels with dotted leaders along right margin (skip inside Holiday Cards unless toggled)
-  if (showCallouts && !isHoliday && layout === 'stack') {
+  if (
+    showCallouts &&
+    !isHoliday &&
+    (layout === 'stack' || layout === 'crystal' || layout === 'helix' || layout === 'dome')
+  ) {
     const plateW = 4.6;
     const plateH = 3.45;
     const tempVec = new THREE.Vector3();

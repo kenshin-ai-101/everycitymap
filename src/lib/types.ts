@@ -33,7 +33,22 @@ export type DeconstructLayerId = Exclude<LayerGroupId, 'all'>;
 
 export type WeatherType = 'clear' | 'rain' | 'fog' | 'snow';
 
-export type DeconstructLayout = 'stack' | 'cascade' | 'unfold';
+export type DeconstructLayout =
+  | 'stack'
+  | 'cascade'
+  | 'unfold'
+  | 'cutaway'
+  | 'crystal'
+  | 'fan'
+  | 'helix'
+  | 'blueprint'
+  | 'diorama'
+  | 'lightbox'
+  | 'dome';
+
+export type CutawayStyle = 'diagonal' | 'radial' | 'step';
+
+export type ReelChoreography = 'growth' | 'turntable' | 'breathe';
 
 export type PlateMaskShape = 'plate' | 'organic' | 'circle';
 
@@ -199,6 +214,10 @@ export interface DeconstructPlate {
   height: number;
   /** 该层在当前尺度几乎无数据（如小城市或数据稀疏地区），UI 据此提示放大 */
   sparse?: boolean;
+  /** 离屏捕捉时的真实地理边界 [west, south, east, north]，用于 3D 地形沙盘精准采样 DEM 高程 */
+  bbox?: BBox;
+  /** 捕捉时的缩放级别 */
+  zoom?: number;
 }
 
 export interface GeocoderResult {
