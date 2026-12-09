@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 maplibre-gl，依赖 @/lib/mapStyle 的 buildMapStyle，依赖 @/lib/mapProtocols，依赖 @/lib/atmosphere、@/lib/gpx，依赖 @/lib/thematic 的 ThematicState
+ * [INPUT]: 依赖 maplibre-gl，依赖 @/lib/mapStyle 的 buildMapStyle，依赖 @/lib/mapProtocols，依赖 @/lib/atmosphere、@/lib/gpx，依赖专题状态与城市 slug
  * [OUTPUT]: 对外提供 MapCanvas 组件与 MapCanvasHandle（相机、截图、反投影、要素查询）
- * [POS]: components 的实时地图封装，被 StudioWorkspace 持有；样式随主题/图层/专题变化以 diff 方式 setStyle
+ * [POS]: components 的实时地图封装，被 StudioWorkspace 持有；地图样式按专题与城市身份更新，潮汐时段驱动客流源切换
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -12,6 +12,7 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -22,6 +23,7 @@ import { computeSolarInfo, getAtmosphereVisuals } from '@/lib/atmosphere';
 import { getRouteBounds } from '@/lib/gpx';
 import { WeatherOverlay } from './WeatherOverlay';
 import type { ThematicState } from '@/lib/thematic';
+import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import type {
   AtmosphereState,
   BBox,
@@ -64,6 +66,9 @@ export interface MapCanvasHandle {
 interface MapCanvasProps {
   initialCamera: CameraState;
   initialBbox?: BBox;
+  cityBounds?: BBox;
+  citySlug?: string;
+  cityBoundary?: CityBoundaryGeometry | null;
   themeId: ThemeId;
   customColors?: ThemeColorTriplet;
   mode: '2d' | '3d';
@@ -89,6 +94,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     {
       initialCamera,
       initialBbox,
+      cityBounds,
+      citySlug,
+      cityBoundary,
       themeId,
       customColors,
       mode,
@@ -113,6 +121,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const mapRef = useRef<maplibregl.Map | null>(null);
     const pinMarkerRef = useRef<maplibregl.Marker | null>(null);
     const styleLoadedRef = useRef(false);
+    const [styleRevision, setStyleRevision] = useState(0);
     const onCameraChangeRef = useRef(onCameraChange);
     const onMapClickRef = useRef(onMapClick);
     const onMapReadyRef = useRef(onMapReady);
@@ -157,6 +166,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         includeTerrainDem: true,
         customColors,
         thematic,
+        cityBounds,
+        citySlug,
+        cityBoundary,
       });
 
       const map = new maplibregl.Map({
@@ -203,6 +215,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       map.on('style.load', () => {
         styleLoadedRef.current = true;
+        setStyleRevision((revision) => revision + 1);
         try {
           map.setLight({
             anchor: 'map',
@@ -290,7 +303,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     // Update style when theme, customColors, mode, layers, or isolatedLayer changes
     const firstRenderRef = useRef(true);
     const customColorKey = customColors ? customColors.join('|') : '';
-    const thematicKey = thematic ? JSON.stringify(thematic) : '';
+    const thematicKey = thematic
+      ? JSON.stringify({
+          ...thematic,
+          cityGrowthYear: thematic.id === 'cityGrowth' ? undefined : thematic.cityGrowthYear,
+        })
+      : '';
     useEffect(() => {
       if (firstRenderRef.current) {
         firstRenderRef.current = false;
@@ -306,12 +324,42 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         includeTerrainDem: true,
         customColors,
         thematic,
+        cityBounds,
+        citySlug,
+        cityBoundary,
       });
 
       styleLoadedRef.current = false;
       map.setStyle(nextStyle, { diff: true });
+      // thematicKey and customColorKey represent the serialized style inputs.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [themeId, customColorKey, mode, layers, isolatedLayer, thematicKey]);
+    }, [themeId, customColorKey, mode, layers, isolatedLayer, thematicKey, cityBounds, cityBoundary, citySlug]);
+
+    // GHSL snapshots share one source. Changing year swaps only its tile URL, not the map style.
+    const cityGrowthYear = thematic?.id === 'cityGrowth' ? thematic.cityGrowthYear : null;
+    useEffect(() => {
+      const map = mapRef.current;
+      if (cityGrowthYear === null || !map || !styleLoadedRef.current) return;
+      const nextStyle = buildMapStyle(themeId, {
+        mode,
+        layers,
+        isolatedLayer,
+        includeTerrainDem: true,
+        customColors,
+        thematic,
+        cityBounds,
+        citySlug,
+        cityBoundary,
+      });
+      const sourceSpec = nextStyle.sources?.['story-growth-ghsl'];
+      if (sourceSpec?.type !== 'raster' || !sourceSpec.tiles) return;
+      const source = map.getSource<maplibregl.RasterTileSource>('story-growth-ghsl');
+      if (source && JSON.stringify(source.serialize().tiles) !== JSON.stringify(sourceSpec.tiles)) {
+        source.setTiles(sourceSpec.tiles);
+      }
+      // Style changes trigger styleRevision; thematic year changes trigger cityGrowthYear.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cityGrowthYear, styleRevision]);
 
     // Update directional light smoothly when atmosphere changes
     useEffect(() => {

@@ -1,15 +1,17 @@
 /**
- * [INPUT]: 依赖 @/lib/thematic 的 ThematicState/THEMATIC_IDS，依赖 @/lib/thematic/contours 的 contourInterval，
- *          依赖 ./I18nProvider 的 useI18n，依赖 lucide-react 图标
+ * [INPUT]: 依赖 @/lib/thematic 的 ThematicState/THEMATIC_IDS，依赖 storyLayers 的 GHSL 年份归一化，
+ *          依赖 @/lib/thematic/contours 的 contourInterval，
+ *          依赖 ./I18nProvider 的 useI18n，依赖 lucide-react 图标；潮汐专题切换三种代表时段
  * [OUTPUT]: 对外提供 ThematicPanel 组件、THEMATIC_ICONS（专题图标，底部工具条复用）
  * [POS]: components 的“城市故事”选择面板，嵌在 StudioWorkspace 左侧浮层中；
- *        只负责选择与参数（受控组件），不读取地图——统计展示交给 ThematicInsightCard
+ *        只负责选择与参数（受控组件）；GHSL 年份独立提交，城市功能与人口模式互斥，统计展示交给 ThematicInsightCard
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import {
   Building2,
+  ChartNoAxesCombined,
   Compass,
   Landmark,
   Leaf,
@@ -22,6 +24,7 @@ import {
 } from 'lucide-react';
 import { THEMATIC_IDS, type ThematicId, type ThematicState } from '@/lib/thematic';
 import { contourInterval } from '@/lib/thematic/contours';
+import { normalizeCityGrowthYear } from '@/lib/thematic/storyLayers';
 import { useI18n } from './I18nProvider';
 
 /** 专题图标：面板与底部工具条共用 */
@@ -30,6 +33,7 @@ export const THEMATIC_ICONS: Record<Exclude<ThematicId, 'none'>, typeof Compass>
   publicLife: TreePine,
   cityMemory: Landmark,
   natureShape: Leaf,
+  cityGrowth: ChartNoAxesCombined,
   cityMovement: TrainFront,
   cityFunction: Building2,
   dayNight: MoonStar,
@@ -40,12 +44,13 @@ export const THEMATIC_ICONS: Record<Exclude<ThematicId, 'none'>, typeof Compass>
 interface ThematicPanelProps {
   value: ThematicState;
   onChange: (next: ThematicState) => void;
+  onCityGrowthYearChange: (year: number) => void;
   onClose: () => void;
   isDark: boolean;
   zoom: number;
 }
 
-export function ThematicPanel({ value, onChange, onClose, isDark, zoom }: ThematicPanelProps) {
+export function ThematicPanel({ value, onChange, onCityGrowthYearChange, onClose, isDark, zoom }: ThematicPanelProps) {
   const { m, fmt } = useI18n();
   const t = m.thematic;
   const meta: Record<Exclude<ThematicId, 'none'>, { name: string; desc: string }> = {
@@ -53,6 +58,7 @@ export function ThematicPanel({ value, onChange, onClose, isDark, zoom }: Themat
     publicLife: { name: t.publicLifeName, desc: t.publicLifeDesc },
     cityMemory: { name: t.cityMemoryName, desc: t.cityMemoryDesc },
     natureShape: { name: t.natureShapeName, desc: t.natureShapeDesc },
+    cityGrowth: { name: t.cityGrowthName, desc: t.cityGrowthDesc },
     cityMovement: { name: t.cityMovementName, desc: t.cityMovementDesc },
     cityFunction: { name: t.cityFunctionName, desc: t.cityFunctionDesc },
     dayNight: { name: t.dayNightName, desc: t.dayNightDesc },
@@ -153,6 +159,76 @@ export function ThematicPanel({ value, onChange, onClose, isDark, zoom }: Themat
             />
           </div>
           <p className="m-0 text-[10px] leading-snug opacity-50">{t.terrainDsmNote}</p>
+        </div>
+      )}
+
+      {value.id === 'cityGrowth' && (
+        <div className="space-y-2 border-t border-current/10 pt-3 text-xs">
+          <div className="flex items-center justify-between">
+            <label htmlFor="city-growth-year" className="font-medium">{t.cityGrowthYear}</label>
+            <span className="font-mono text-[11px] opacity-75">{value.cityGrowthYear}</span>
+          </div>
+          <input
+            id="city-growth-year"
+            type="range"
+            min={1975}
+            max={2020}
+            step={1}
+            value={value.cityGrowthYear}
+            aria-label={t.cityGrowthYear}
+            onChange={(e) => onCityGrowthYearChange(normalizeCityGrowthYear(Number(e.target.value)))}
+            className="w-full accent-neutral-900 dark:accent-white"
+          />
+        </div>
+      )}
+
+      {value.id === 'cityMovement' && (
+        <div className="space-y-2 border-t border-current/10 pt-3 text-xs">
+          <span className="font-medium">{t.cityTidePeriodLabel}</span>
+          <div className="grid grid-cols-3 gap-1" role="group" aria-label={t.cityTidePeriodLabel}>
+            {([
+              ['weekday-am', t.cityTideWeekdayAm],
+              ['weekday-pm', t.cityTideWeekdayPm],
+              ['weekend', t.cityTideWeekend],
+            ] as const).map(([period, label]) => (
+              <button
+                key={period}
+                type="button"
+                aria-pressed={value.cityTidePeriod === period}
+                onClick={() => onChange({ ...value, cityTidePeriod: period })}
+                className={`rounded-lg border px-1.5 py-2 text-[10px] font-medium transition ${
+                  value.cityTidePeriod === period ? activeCls : 'border-current/10 hover:bg-current/5'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="m-0 text-[10px] leading-snug opacity-55">{t.cityTideSource}</p>
+        </div>
+      )}
+
+      {value.id === 'cityFunction' && (
+        <div className="space-y-1.5 border-t border-current/10 pt-3 text-xs">
+          <span className="font-medium">{t.cityFunctionViewLabel}</span>
+          <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={t.cityFunctionViewLabel}>
+            {([
+              ['landuse', t.cityFunctionLandUse],
+              ['population', t.cityFunctionPopulation],
+            ] as const).map(([view, label]) => (
+              <button
+                key={view}
+                type="button"
+                aria-pressed={value.cityFunctionView === view}
+                onClick={() => onChange({ ...value, cityFunctionView: view })}
+                className={`rounded-lg border px-2 py-2 text-[11px] font-medium transition ${
+                  value.cityFunctionView === view ? activeCls : 'border-current/10 hover:bg-current/5'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>

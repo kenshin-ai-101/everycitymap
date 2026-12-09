@@ -50,8 +50,16 @@ interface ShareModalProps {
   } | null;
 }
 
-export function ShareModal({
-  open,
+export function ShareModal(props: ShareModalProps) {
+  if (!props.open) return null;
+  const sessionKey = JSON.stringify([
+    props.initialStyle ?? 'classic',
+    props.initialHolidayGreeting ?? 'Merry Christmas 2026',
+  ]);
+  return <ShareModalSession key={sessionKey} {...props} />;
+}
+
+function ShareModalSession({
   onClose,
   getCanvas,
   getArtworkSource,
@@ -73,37 +81,25 @@ export function ShareModal({
   const [identityOpen, setIdentityOpen] = useState(false);
   const [authorName, setAuthorName] = useState('');
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(null);
-  const [avatarImg, setAvatarImg] = useState<HTMLImageElement | null>(null);
+  const [decodedAvatar, setDecodedAvatar] = useState<{
+    dataUrl: string;
+    image: HTMLImageElement;
+  } | null>(null);
+  const avatarImg = decodedAvatar?.dataUrl === avatarDataUrl ? decodedAvatar.image : null;
   const [cardStyle, setCardStyle] = useState<ShareCardStyleId>(initialStyle);
   const [holidayGreeting, setHolidayGreeting] = useState(initialHolidayGreeting);
   const [artworkSource, setArtworkSource] = useState<
     HTMLCanvasElement | HTMLImageElement | null
   >(null);
-  const [cardUrl, setCardUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
-  const cardCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const coordinatesText = useMemo(() => formatCoordinates(lat, lng), [lat, lng]);
 
-  // Sync initial style when modal opens
-  useEffect(() => {
-    if (open) {
-      setCardStyle(initialStyle);
-      if (initialHolidayGreeting) setHolidayGreeting(initialHolidayGreeting);
-      setShareFeedback(null);
-    }
-  }, [open, initialStyle, initialHolidayGreeting]);
-
   // Capture artwork snapshot once when modal opens
   useEffect(() => {
-    if (!open) {
-      setArtworkSource(null);
-      setCardUrl(null);
-      return;
-    }
     let cancelled = false;
     (async () => {
       const src = getArtworkSource
@@ -116,22 +112,18 @@ export function ShareModal({
     return () => {
       cancelled = true;
     };
-  }, [open, getArtworkSource, getCanvas]);
+  }, [getArtworkSource, getCanvas]);
 
   // Decode uploaded local avatar image if present
   useEffect(() => {
-    if (!avatarDataUrl) {
-      setAvatarImg(null);
-      return;
-    }
+    if (!avatarDataUrl) return;
     const img = new Image();
-    img.onload = () => setAvatarImg(img);
+    img.onload = () => setDecodedAvatar({ dataUrl: avatarDataUrl, image: img });
     img.src = avatarDataUrl;
   }, [avatarDataUrl]);
 
-  // Re-render editorial share card live whenever any option changes
-  useEffect(() => {
-    if (!open || !artworkSource) return;
+  const renderedCard = useMemo(() => {
+    if (!artworkSource) return null;
     const canvas = renderEditorialShareCardCanvas({
       artworkSource,
       artworkFit,
@@ -146,10 +138,8 @@ export function ShareModal({
       authorName,
       authorAvatarImg: avatarImg,
     });
-    cardCanvasRef.current = canvas;
-    setCardUrl(canvas.toDataURL('image/png'));
+    return { canvas, url: canvas.toDataURL('image/png') };
   }, [
-    open,
     artworkSource,
     artworkFit,
     artworkBg,
@@ -163,11 +153,10 @@ export function ShareModal({
     authorName,
     avatarImg,
   ]);
-
-  if (!open) return null;
+  const cardUrl = renderedCard?.url ?? null;
 
   const exportCardBlob = async (): Promise<Blob | null> => {
-    const c = cardCanvasRef.current;
+    const c = renderedCard?.canvas;
     if (!c) return null;
     return await new Promise<Blob | null>((resolve) =>
       c.toBlob((b) => resolve(b), 'image/png')

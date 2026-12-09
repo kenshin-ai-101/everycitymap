@@ -1,18 +1,22 @@
 /**
- * [INPUT]: 依赖 maplibre-gl 离屏渲染，依赖 ./themes 的 buildMapStyle/buildDeconstructStyle，依赖 ./mapProtocols，依赖 ./holidayFrames、./qrcode，依赖 ./thematic 的 ThematicState 与专题图例采集/绘制
+ * [INPUT]: 依赖 maplibre-gl 离屏渲染，依赖 ./mapStyle、./deconstructStyle、./roadHierarchyStyle 与 ./heightBandStyle 的样式，依赖城市 slug 与 ./thematic 的专题状态和图例
  * [OUTPUT]: 对外提供 captureDeconstructPlates、renderHighResPoster(Blob)、renderShareCardFromCanvas、formatCoordinates、triggerBlobDownload/triggerDataUrlDownload
  * [POS]: lib 的离屏渲染引擎，被 StudioWorkspace（六层拆解）与 ExportStudioOverlay/ShareModal（海报、分享卡）调用；onProgress 只承诺百分比语义；饮食与公共生活专题时在海报右上角合成对应图例；
- *        地理范围由 Step 1 取景框实测宽度唯一决定，输出分辨率只改变 pixelRatio，因此预览 = 各档成品的缩小版
+ *        城市潮汐 GeoJSON 与实时地图复用城市 slug 和时段；地理范围由取景框宽度决定，输出分辨率只改变 pixelRatio
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import * as maplibregl from 'maplibre-gl';
 import JSZip from 'jszip';
-import { DECONSTRUCT_LAYERS, getTheme } from './themes';
+import { getTheme } from './themes';
 import { buildMapStyle } from './mapStyle';
 import { buildDeconstructStyle } from './deconstructStyle';
+import { buildRoadHierarchyStyle } from './roadHierarchyStyle';
+import { SECTION_AXES, SECTION_AXIS_MIN_ZOOM } from './sectionAxes';
+import { buildHeightBandStyle } from './heightBandStyle';
 import type { ThematicState } from './thematic';
+import type { CityBoundaryGeometry } from './cityBoundary';
 import {
   createFoodPointCollector,
   drawFoodLegend,
@@ -34,6 +38,7 @@ import type {
   MapLayerVisibility,
   PosterOverlayStyle,
   ThemeColorTriplet,
+  SectionAxisId,
   ThemeId,
 } from './types';
 import { computeSolarInfo, getAtmosphereVisuals } from './atmosphere';
@@ -110,6 +115,8 @@ export interface CaptureDeconstructOptions {
   viewportWidth?: number;
   viewportHeight?: number;
   cityBbox?: BBox;
+  /** 剖面切分轴：决定分层清单与切片样式 */
+  axis?: SectionAxisId;
   onProgress?: (stepIndex: number, label: string) => void;
 }
 
@@ -132,6 +139,7 @@ export async function captureDeconstructPlates(
     customAreaBbox,
     viewportWidth = 1440,
     cityBbox,
+    axis = 'vertical',
     onProgress,
   } = options;
 
@@ -159,7 +167,13 @@ export async function captureDeconstructPlates(
     Math.min(15.5, camera.zoom + viewportScaleZoomOffset + pitchComp + spanOffset)
   );
 
-  const style = buildDeconstructStyle(themeId, customColors);
+  const sectionLayers = SECTION_AXES[axis];
+  const style =
+    axis === 'roads'
+      ? buildRoadHierarchyStyle(themeId, customColors)
+      : axis === 'heights'
+        ? buildHeightBandStyle(themeId, customColors)
+        : buildDeconstructStyle(themeId, customColors);
 
   let map: maplibregl.Map | null = null;
   try {
@@ -217,6 +231,10 @@ export async function captureDeconstructPlates(
       );
     }
 
+    // 部分切分轴依赖高缩放瓦片字段（如建筑高度仅在 z14）：取景放大到下限，中心不变
+    const minZoom = SECTION_AXIS_MIN_ZOOM[axis];
+    if (minZoom !== undefined && map.getZoom() < minZoom) map.jumpTo({ zoom: minZoom });
+
     onProgress?.(0, 'Streaming 4× HD city geometry…');
     await waitForMapIdle(map, 22000);
 
@@ -231,8 +249,8 @@ export async function captureDeconstructPlates(
     const capturedZoom = map.getZoom();
     const plates: DeconstructPlate[] = [];
 
-    for (let i = 0; i < DECONSTRUCT_LAYERS.length; i++) {
-      const meta = DECONSTRUCT_LAYERS[i];
+    for (let i = 0; i < sectionLayers.length; i++) {
+      const meta = sectionLayers[i];
       onProgress?.(i + 1, `Splitting ${meta.index} · ${meta.name}…`);
 
       for (const lid of allStyleLayerIds) {
@@ -284,6 +302,10 @@ export interface RenderPosterOptions {
   customColors?: ThemeColorTriplet;
   /** 专题层随海报一起导出（所见即所得） */
   thematic?: ThematicState;
+  citySlug?: string;
+  /** City bounds used to clip city-scoped GHSL imagery */
+  cityBounds?: BBox;
+  cityBoundary?: CityBoundaryGeometry | null;
   /** 饮食版图的海报图例文案（由 UI 按当前语言注入）；仅 thematic.id === 'food' 时生效 */
   foodLegend?: FoodLegendLabels;
   /** 公共生活版图的海报图例文案（由 UI 按当前语言注入） */
@@ -324,6 +346,9 @@ async function renderHighResPosterCanvas(
     themeId,
     customColors,
     thematic,
+    citySlug,
+    cityBounds,
+    cityBoundary,
     foodLegend,
     publicLifeLegend,
     frameCssWidth,
@@ -417,6 +442,9 @@ async function renderHighResPosterCanvas(
     includeTerrainDem: true,
     customColors,
     thematic,
+    citySlug,
+    cityBounds,
+    cityBoundary,
   });
 
 

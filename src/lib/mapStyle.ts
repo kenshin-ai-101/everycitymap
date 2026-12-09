@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 ./themes 的调色板与颜色工具、./mapSources 的数据源、./deconstructStyle（单层隔离视图）、
+ * [INPUT]: 依赖 ./themes 的调色板与颜色工具、./mapSources 的数据源、./deconstructStyle（单层隔离视图）、城市标识与边界、
  *          ./thematic 的 applyThematicLayers、./types
  * [OUTPUT]: 对外提供 buildMapStyle、BuildStyleOptions
  * [POS]: lib 的实时地图样式门面，被 MapCanvas 与 exportEngine（海报）调用；
@@ -7,6 +7,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
+import type { CityBoundaryGeometry } from './cityBoundary';
 import {
   DECONSTRUCT_LAYERS,
   getEffectiveThemeColors,
@@ -18,6 +19,7 @@ import { makeReliefSource, makeVectorSource, OPENFREEMAP_GLYPHS } from './mapSou
 import { buildDeconstructStyle } from './deconstructStyle';
 import { applyThematicLayers, type ThematicState } from './thematic';
 import type {
+  BBox,
   LayerGroupId,
   MapLayerVisibility,
   ThemeColorTriplet,
@@ -33,6 +35,12 @@ export interface BuildStyleOptions {
   customColors?: ThemeColorTriplet;
   /** 专题层（饮食版图 / 地形等高线…），叠加在 6 层地理底图之上 */
   thematic?: ThematicState;
+  /** Metropolitan bounds for city-scoped GHSL raster rendering */
+  cityBounds?: BBox;
+  /** Administrative polygon used to mask and outline GHSL inside the city */
+  cityBoundary?: CityBoundaryGeometry | null;
+  /** Curated city identity for city-specific mobility feeds */
+  citySlug?: string;
 }
 
 function vis(show: boolean): 'visible' | 'none' {
@@ -626,5 +634,5 @@ export function buildMapStyle(
     labelHalo: p.labelPlaceHalo,
     isDark: theme.isDarkUi,
     mix: mixHex,
-  });
+  }, options.cityBounds, options.cityBoundary, options.citySlug);
 }

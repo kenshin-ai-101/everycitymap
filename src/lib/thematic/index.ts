@@ -1,8 +1,8 @@
 /**
- * [INPUT]: 依赖 ./food 与 ./publicLife 的专题图层构建器、./terrain 的 buildTerrainLayers、./types 的 ThematicState
+ * [INPUT]: 依赖 food、publicLife、storyLayers 与 terrain 的图层构建器、./types 的 ThematicState、城市边界与城市标识
  * [OUTPUT]: 对外提供 applyThematicLayers（把当前专题层编排进底图样式），并转出 thematic 的类型
  * [POS]: thematic 模块门面；themes.buildMapStyle 只调用这一个函数，
- *        因此 Studio 实时地图与离屏导出引擎天然得到同一份专题层（所见即所得）
+ *        城市潮汐按城市标识和时段接入 GeoJSON；Studio 与离屏导出共享其样式编排
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
@@ -11,6 +11,8 @@ import { buildPublicLifeLayers } from './publicLife';
 import { buildStoryLayers } from './storyLayers';
 import { buildTerrainLayers, type AnchoredLayer } from './terrain';
 import type { ThematicState } from './types';
+import type { BBox } from '@/lib/types';
+import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 
 export * from './types';
 
@@ -37,7 +39,10 @@ function insertAnchored(layers: LayerSpecification[], anchored: AnchoredLayer[])
 export function applyThematicLayers(
   style: StyleSpecification,
   thematic: ThematicState | undefined,
-  ctx: ThematicStyleContext
+  ctx: ThematicStyleContext,
+  cityBounds?: BBox,
+  cityBoundary?: CityBoundaryGeometry | null,
+  citySlug?: string
 ): StyleSpecification {
   if (!thematic || thematic.id === 'none' || thematic.id === 'compass') return style;
 
@@ -68,18 +73,37 @@ export function applyThematicLayers(
   if (
     thematic.id === 'cityMemory' ||
     thematic.id === 'natureShape' ||
+    thematic.id === 'cityGrowth' ||
     thematic.id === 'cityMovement' ||
     thematic.id === 'cityFunction' ||
     thematic.id === 'dayNight'
   ) {
-    const story = buildStoryLayers(thematic.id, { background: ctx.background, isDark: ctx.isDark });
+    const story = buildStoryLayers(thematic.id, {
+      background: ctx.background,
+      isDark: ctx.isDark,
+      growthYear: thematic.cityGrowthYear,
+      cityFunctionView: thematic.cityFunctionView,
+      cityTidePeriod: thematic.cityTidePeriod,
+      citySlug,
+      growthBounds: cityBounds,
+      growthBoundary: cityBoundary ?? undefined,
+    });
     return {
       ...style,
       sources: { ...style.sources, ...story.sources },
-      layers: insertAnchored(
-        style.layers,
-        story.layers.map((layer) => ({ before: 'labels-roads', layer }))
-      ),
+      layers:
+        thematic.id === 'cityGrowth'
+          ? [
+              ...insertAnchored(
+                style.layers,
+                story.layers.slice(0, 1).map((layer) => ({ before: 'labels-roads', layer }))
+              ),
+              ...story.layers.slice(1),
+            ]
+          : insertAnchored(
+              style.layers,
+              story.layers.map((layer) => ({ before: 'labels-roads', layer }))
+            ),
     };
   }
 

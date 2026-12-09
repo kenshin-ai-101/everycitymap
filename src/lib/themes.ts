@@ -7,6 +7,7 @@
  */
 import type {
   DeconstructLayerId,
+  VerticalLayerId,
   ThemeCategory,
   ThemeColorTriplet,
   ThemeId,
@@ -558,8 +559,8 @@ export function getEffectiveThemeColors(
  * prefix 是“样式图层 → 分层”归属的唯一来源：deconstructStyle 以它命名图层，
  * exportEngine 逐层截图、mapStyle 单层视图都按它筛选
  * ======================================================================== */
-export interface DeconstructLayerMeta {
-  id: DeconstructLayerId;
+export interface DeconstructLayerMeta<Id extends DeconstructLayerId = DeconstructLayerId> {
+  id: Id;
   index: string;
   /** 样式图层 id 前缀（互不为前缀，避免误归属） */
   prefix: string;
@@ -570,7 +571,7 @@ export interface DeconstructLayerMeta {
   opaque: boolean;
 }
 
-export const DECONSTRUCT_LAYERS: DeconstructLayerMeta[] = [
+export const DECONSTRUCT_LAYERS: DeconstructLayerMeta<VerticalLayerId>[] = [
   {
     id: 'underground',
     index: '01',
@@ -655,6 +656,6 @@ export const DECONSTRUCT_LAYERS: DeconstructLayerMeta[] = [
 
 export const DECONSTRUCT_LAYER_COUNT = DECONSTRUCT_LAYERS.length;
 
-export function getDeconstructLayerMeta(id: DeconstructLayerId): DeconstructLayerMeta {
+export function getDeconstructLayerMeta(id: VerticalLayerId): DeconstructLayerMeta<VerticalLayerId> {
   return DECONSTRUCT_LAYERS.find((l) => l.id === id) ?? DECONSTRUCT_LAYERS[1];
 }

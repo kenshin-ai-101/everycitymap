@@ -2,6 +2,7 @@
 
 import { Check, FileArchive, Grid2x2, Sparkles, X } from 'lucide-react';
 import { useI18n } from './I18nProvider';
+import { DECONSTRUCT_LAYERS } from '@/lib/themes';
 
 export interface FormatCompareModalProps {
   open: boolean;
@@ -185,7 +186,7 @@ export function FormatCompareModal({
                   className="inline-flex items-center gap-1.5 rounded-full border border-black/14 bg-white px-3.5 py-1.5 text-xs font-semibold text-neutral-900 hover:bg-neutral-100"
                 >
                   <FileArchive className="h-3.5 w-3.5" />
-                  <span>{m.export.zipPackLabel}</span>
+                  <span>{fmt(m.export.zipPackLabel, { count: DECONSTRUCT_LAYERS.length })}</span>
                 </button>
               )}
               {onDownloadUnfolded && (

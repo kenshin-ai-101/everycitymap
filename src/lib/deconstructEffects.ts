@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 three 与 ./types（DeconstructLayout/CutawayStyle/PlateMaskShape）、./sectionGeometry、./demHeightmap
+ * [INPUT]: 依赖 three 与 ./types（DeconstructLayout/CutawayStyle/PlateMaskShape）、./sectionGeometry（按层数计算的相机距离与层叠缩放）、./demHeightmap
  * [OUTPUT]: 对外提供全部 10 种 3D 展示特效的几何/材质/布局计算、安全视口层间距相机自适应、灯箱开关灯特效与真实实体纸张 S 曲线翻页画册引擎
  * [POS]: lib 的 3D 城市剖面特效核心引擎，被 DeconstructView 与 8K 分块海报渲染共享消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -7,11 +7,7 @@
 'use client';
 
 import * as THREE from 'three';
-import {
-  CASCADE_CAMERA_DISTANCE,
-  CASCADE_PLATE_SCALE,
-  STACK_CAMERA_DISTANCE,
-} from './sectionGeometry';
+import { cascadeCameraDistance, cascadePlateScale, stackCameraDistance } from './sectionGeometry';
 import type { DemHeightmapData } from './demHeightmap';
 import type { DeconstructLayout, PlateMaskShape } from './types';
 
@@ -84,10 +80,10 @@ export interface LayoutCameraPreset {
   lookY: number;
 }
 
-export function getLayoutCameraPreset(layout: DeconstructLayout): LayoutCameraPreset {
+export function getLayoutCameraPreset(layout: DeconstructLayout, total: number): LayoutCameraPreset {
   switch (layout) {
     case 'cascade':
-      return { yaw: Math.PI * 0.14, pitch: 0.56, distance: CASCADE_CAMERA_DISTANCE, lookY: 0.28 };
+      return { yaw: Math.PI * 0.14, pitch: 0.56, distance: cascadeCameraDistance(total), lookY: 0.28 };
     case 'cutaway':
       return { yaw: Math.PI * 0.20, pitch: 0.56, distance: 8.6, lookY: 0.34 };
     case 'crystal':
@@ -109,7 +105,7 @@ export function getLayoutCameraPreset(layout: DeconstructLayout): LayoutCameraPr
       return { yaw: Math.PI * 0.20, pitch: 0.46, distance: 9.6, lookY: 0.36 };
     case 'stack':
     default:
-      return { yaw: Math.PI * 0.21, pitch: 0.52, distance: STACK_CAMERA_DISTANCE, lookY: 0.28 };
+      return { yaw: Math.PI * 0.21, pitch: 0.52, distance: stackCameraDistance(total), lookY: 0.28 };
   }
 }
 
@@ -182,7 +178,7 @@ export function computePlateRestTransform(opts: {
     base.x = rel * cXGap;
     base.y = rel * cYGap;
     base.z = rel * cZGap;
-    base.scale = CASCADE_PLATE_SCALE;
+    base.scale = cascadePlateScale(total);
     return base;
   }
 

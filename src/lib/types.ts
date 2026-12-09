@@ -29,7 +29,31 @@ export type LayerGroupId =
   | 'buildings'
   | 'streets';
 
-export type DeconstructLayerId = Exclude<LayerGroupId, 'all'>;
+/** 垂直剖面分层（与实时地图的单层隔离共用 id） */
+export type VerticalLayerId = Exclude<LayerGroupId, 'all'>;
+
+/** 路网等级剖面分层：自下（步行小径）而上（快速路） */
+export type RoadTierId =
+  | 'roadPaths'
+  | 'roadLanes'
+  | 'roadLocal'
+  | 'roadCollector'
+  | 'roadArterial'
+  | 'roadExpress';
+
+/** 建筑高度剖面分层：自下（低层）而上（超高层） */
+export type HeightBandId =
+  | 'heightLow'
+  | 'heightMid'
+  | 'heightHigh'
+  | 'heightTower'
+  | 'heightSky'
+  | 'heightSuper';
+
+/** 剖面切分轴：垂直位置（地下 → 地面）、路网等级（毛细 → 动脉）或建筑高度（低层 → 超高层） */
+export type SectionAxisId = 'vertical' | 'roads' | 'heights';
+
+export type DeconstructLayerId = VerticalLayerId | RoadTierId | HeightBandId;
 
 export type WeatherType = 'clear' | 'rain' | 'fog' | 'snow';
 

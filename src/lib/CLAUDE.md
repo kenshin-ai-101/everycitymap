@@ -5,12 +5,16 @@
 types.ts: 全局领域类型（ThemeId、LayerGroupId/DeconstructLayerId、City、StudioState、SavedMap 等），所有层的共同语言
 themes.ts: 视觉数据层（不构建样式）——8 套主题调色板、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
 mapSources.ts: 数据源工厂——OpenFreeMap、vtdense、晕渲、VersaTiles 原始瓦片（地下网络与轨道依赖其 z10–13 的 tunnel 标记）
-mapStyle.ts: 实时地图样式门面 buildMapStyle；单层视图按 DECONSTRUCT_LAYERS[].prefix 从剖面样式中筛选；末尾注入专题层
-deconstructStyle.ts: 剖面切片样式 buildDeconstructStyle；图层 id 以所属分层前缀命名（dec-under- / dec-topo- / … / dec-streets-）。轨道按物理位置严格互斥（VT_TUNNEL → 地下网络 / VT_NOT_TUNNEL → 道路与轨交，统一取自 VersaTiles，OFM 在 z<14 缺地铁与轻轨）；道路隧道归地下网络，道路桥归道路与轨交。公共领域两级层次：公共设施用地浅色打底 + 广场/步行区/码头深色压顶；分区只含商业/工业/物流/机场
-sectionGeometry.ts: 剖面几何——3D 堆叠中心与层距压缩（√(5/(n−1))）、相机距离、展开网格 chooseSectionGrid（枚举列数按“宽高比贴合 + 空格/末行惩罚”打分；层数变化无需改规则）
+mapStyle.ts: 实时地图样式门面 buildMapStyle；单层视图按 DECONSTRUCT_LAYERS[].prefix 从剖面样式中筛选；末尾注入专题层并传递城市身份给潮汐数据源
+cityBoundary.ts: GHSL 城市轮廓契约与遮罩几何生成器：将行政边界外部构造成带洞多边形，隐藏城市范围外的专题栅格
+deconstructStyle.ts: 垂直剖面切片样式 buildDeconstructStyle；图层 id 以所属分层前缀命名（dec-under- / dec-topo- / … / dec-streets-）。轨道按物理位置严格互斥（VT_TUNNEL → 地下网络 / VT_NOT_TUNNEL → 道路与轨交，统一取自 VersaTiles，OFM 在 z<14 缺地铁与轻轨）；道路隧道归地下网络，道路桥归道路与轨交。公共领域两级层次：公共设施用地浅色打底 + 广场/步行区/码头深色压顶；分区只含商业/工业/物流/机场
+roadHierarchyStyle.ts: 路网等级剖面切片样式 buildRoadHierarchyStyle；6 层各画一个 OSM 道路等级（小径 → 快速路），图层 id 以 dec-rh-* 前缀命名，低等级道路加墨保证单独成层可读
+heightBandStyle.ts: 建筑高度剖面切片样式 buildHeightBandStyle；按 render_height 分 6 个高度带（<10 m → 150 m+），颜色自底色到主题强调色逐级加深，图层 id 以 dec-hb-* 前缀命名
+sectionAxes.ts: 剖面切分轴注册表 SECTION_AXES（vertical = DECONSTRUCT_LAYERS / roads = ROAD_HIERARCHY_LAYERS / heights = HEIGHT_BAND_LAYERS）；SECTION_AXIS_MIN_ZOOM 规定截取缩放下限（heights = 14，高度字段只在 z14 瓦片）；ALL_SECTION_LAYERS 为可见性状态的并集
+sectionGeometry.ts: 剖面几何——层数 n 的函数：堆叠中心、层距压缩（√(5/(n−1))）、相机距离、层叠缩放；展开网格 chooseSectionGrid（枚举列数按“宽高比贴合 + 空格/末行惩罚”打分）
 cities.ts: 65 座策展城市、首页精选与 CuratedViews 静态数据，getCityBySlug 查询
 atmosphere.ts: 城市时钟、太阳位置/日照计算、天气选项；formatCityDate 按界面语言格式化当地日期（解析恒用 en-GB，展示随 locale）
-exportEngine.ts: 离屏 MapLibre 渲染引擎——按分层前缀逐层截图 captureDeconstructPlates（附覆盖率→sparse 标记）、展开图集与 ZIP（文件名/README 由元数据生成）、高清分块海报导出（透传 thematic，专题层随海报导出）；“统一画面尺度”：取景框实测宽度 → 固定设计尺寸与缩放，分辨率只走 pixelRatio，预览与 1080p/300DPI/8K 范围与细节一致；onProgress 百分比是对 UI 的契约
+exportEngine.ts: 离屏 MapLibre 渲染引擎——按切分轴取分层清单与样式、按分层前缀逐层截图、展开图集与 ZIP、高清分块海报导出；专题导出透传 thematic、citySlug 与城市边界；分辨率只走 pixelRatio
 deconstructPoster.ts: 3D 堆叠/层叠/展开与全部 8 种进阶 3D 特效海报的分块合成；堆叠类侧标注自动去重叠，展开网格走 chooseSectionGrid
 deconstructEffects.ts: 全部 10 种 3D 城市剖面特效核心引擎（0–100% 视口自适应层间距缩放、剖面剥离/亚克力晶块/真实不透明纸张 S 曲线翻页画册/螺旋雕塑塔/工程爆炸图/真实比例可分层展开 3D 地形沙盘/支持开灯关灯暖光切换的纸雕灯箱/近地穹顶的 GLSL 着色器与舞台道具）
 demHeightmap.ts: 真实 30m Mapterhorn Terrarium DEM 160×120 16-bit 高程采样器，按真实水平/垂直比例缩放并自动识别平原/丘陵/盆地/山脉，驱动 3D 地形沙盘与实心底座
@@ -26,6 +30,6 @@ tileFetch.ts: 远程瓦片抓取层（Mapterhorn DEM 解码、VersaTiles 原始 
 mvt.ts: 零依赖 MVT v2 编解码器——protobuf 原语 + 单图层 decode/encode + 点/线 geometry 辅助
 qrcode.ts: 零依赖 QR 矩阵生成与 Canvas 绘制
 i18n/: 多语言字典与运行时，见 i18n/CLAUDE.md
-thematic/: 专题层（城市故事：饮食、公共生活、城市记忆、自然、移动、城市功能人口、昼夜节奏、街道罗盘与地形），见 thematic/CLAUDE.md
+thematic/: 专题层（城市故事：饮食、公共生活、城市记忆、自然、城市扩张、移动、城市功能人口、昼夜节奏、街道罗盘与地形），见 thematic/CLAUDE.md
 
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

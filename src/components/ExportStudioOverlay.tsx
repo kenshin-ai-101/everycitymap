@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 @/lib/exportEngine 的 renderHighResPoster(Blob)，依赖 @/lib/exportPresets、@/lib/holidayFrames，依赖 ./I18nProvider 的 useI18n 与 @/lib/i18n 的 renderProgressText
+ * [INPUT]: 依赖 @/lib/exportEngine 的 renderHighResPoster(Blob)，依赖 @/lib/exportPresets、@/lib/holidayFrames，依赖当前 citySlug 与 ./I18nProvider
  * [OUTPUT]: 对外提供 ExportStudioOverlay 组件（接收 thematic 并透传给导出引擎；饮食专题时注入本地化图例文案；离开 Step 1 时实测取景框 CSS 宽度并传给引擎作为尺度基准）
- * [POS]: components 的平面地图导出流程（Step1 框选构图 → Step2 三档下载），由 StudioWorkspace 打开；导出 UI 与 DeconstructView 内的导出流程同构
+ * [POS]: components 的平面地图导出流程（Step1 框选构图 → Step2 三档下载），由 StudioWorkspace 打开；尺寸菜单用 listbox 语义，导出 UI 与 DeconstructView 内的导出流程同构
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -56,9 +56,11 @@ import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/expo
 import type { FoodLegendLabels } from '@/lib/thematic/foodLegend';
 import type { PublicLifeLegendLabels } from '@/lib/thematic/publicLifeLegend';
 import type { PublicLifeGroupId } from '@/lib/thematic';
+import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import { renderProgressText } from '@/lib/i18n';
 import type {
   AtmosphereState,
+  BBox,
   CameraState,
   ExportCategory,
   GpxRoute,
@@ -70,6 +72,8 @@ import type {
 
 interface ExportStudioOverlayProps {
   citySlug: string;
+  cityBounds?: BBox;
+  cityBoundary?: CityBoundaryGeometry | null;
   cityName: string;
   country: string;
   camera: CameraState;
@@ -94,6 +98,8 @@ type QualityScale = ExportTier;
 
 export function ExportStudioOverlay({
   citySlug,
+  cityBounds,
+  cityBoundary,
   cityName,
   country,
   camera,
@@ -288,6 +294,7 @@ export function ExportStudioOverlay({
           themeId,
           customColors,
           thematic,
+          citySlug,
           mode,
           layers,
           atmosphere,
@@ -324,6 +331,7 @@ export function ExportStudioOverlay({
       themeId,
       customColors,
       thematic,
+      citySlug,
       mode,
       layers,
       atmosphere,
@@ -375,6 +383,8 @@ export function ExportStudioOverlay({
         themeId,
         customColors,
         thematic,
+        cityBounds,
+        cityBoundary,
         mode,
         layers,
         atmosphere,
@@ -589,8 +599,9 @@ export function ExportStudioOverlay({
                 <div className="relative mt-2.5 flex items-center gap-1.5">
                   <button
                     type="button"
-                    role="combobox"
+                    aria-haspopup="listbox"
                     aria-expanded={sizeDropdownOpen}
+                    aria-controls="export-output-size-options"
                     aria-label={m.export.outputSizeAria}
                     onClick={() => setSizeDropdownOpen((v) => !v)}
                     className="flex flex-1 items-center justify-between gap-2 truncate rounded-xl border border-black/14 bg-white px-3 py-2 text-left text-xs font-medium text-neutral-900 transition hover:border-black/28"
@@ -622,6 +633,7 @@ export function ExportStudioOverlay({
 
                   {sizeDropdownOpen && (
                     <div
+                      id="export-output-size-options"
                       role="listbox"
                       className="absolute bottom-full left-0 right-0 z-50 mb-1.5 max-h-[260px] overflow-y-auto rounded-xl border border-black/12 bg-white p-1 shadow-2xl"
                     >

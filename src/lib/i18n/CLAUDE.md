@@ -2,7 +2,7 @@
 > L2 | 父级: /src/lib/CLAUDE.md
 
 成员清单
-types.ts: 契约中心。Locale 联合类型、LOCALE_OPTIONS（含 htmlLang / BigDataCloud / Nominatim / Wikipedia 语言码，为后续本地化地理编码预留）、Messages 接口；themes/strata（剖面分层）/holidayThemes/giftMarks 以领域 ID 为键（Record<ThemeId,…> 等），领域模型增删 ID 时编译器会强制所有字典同步
+types.ts: 契约中心。Locale 联合类型、LOCALE_OPTIONS（含 htmlLang / BigDataCloud / Nominatim / Wikipedia 语言码）、Messages 接口；专题功能图例、视图切换与各语言文案由类型约束同步
 index.ts: 运行时门面。MESSAGES 注册表、isLocale/getMessages/getLocaleOption、formatMsg（`{var}` 插值）、detectBrowserLocale（zh-TW/HK/MO/Hant → 繁体）、renderProgressText（导出引擎百分比 → 本地化阶段文案）
 en.ts: 基准字典，其他语言的 key 集合与 `{占位符}` 必须与之完全一致
 zh-CN.ts: 简体中文字典

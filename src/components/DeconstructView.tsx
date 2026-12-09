@@ -1,14 +1,14 @@
 /**
- * [INPUT]: 依赖 three 的 WebGL 渲染，依赖 @/lib/themes 的 DECONSTRUCT_LAYERS 与主题工具，依赖 @/lib/sectionGeometry 的剖面几何，
+ * [INPUT]: 依赖 three 的 WebGL 渲染，依赖 @/lib/themes 的主题工具，依赖 @/lib/sectionAxes 的剖面切分轴，依赖 @/lib/sectionGeometry 的层数几何，
  *          依赖 @/lib/deconstructPoster 的海报合成与 @/lib/exportEngine 的展开图集/ZIP，依赖 @/lib/holidayFrames，依赖 ./I18nProvider 的 useI18n
  * [OUTPUT]: 对外提供 DeconstructView 组件
  * [POS]: components 的城市剖面视图（Stack/Cascade/Unfold，网格随层数自适应）与两步导出，由 StudioWorkspace 在拆解完成后挂载；
- *        层距、相机距离、展开网格均由层数推导，稀疏层（当前尺度无数据）在展开卡片上提示
+ *        地形高程按捕获区域缓存并绑定 Three.js 材质，导出标题随城市变化重置
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   ArrowLeft,
@@ -55,7 +55,6 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
-  DECONSTRUCT_LAYERS,
   DECONSTRUCT_THEME_ORDER,
   getEffectiveThemeColors,
   getTheme,
@@ -89,11 +88,12 @@ import {
 import { useI18n } from './I18nProvider';
 import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/exportTiers';
 import {
-  SECTION_CENTER,
-  SECTION_GAP_SCALE,
-  STACK_CAMERA_DISTANCE,
   chooseSectionGrid,
+  sectionCenter,
+  sectionGapScale,
+  stackCameraDistance,
 } from '@/lib/sectionGeometry';
+import { ALL_SECTION_LAYERS, SECTION_AXIS_IDS } from '@/lib/sectionAxes';
 import {
   ADVANCED_EFFECT_IDS,
   BOOK_PAGE_SCALE,
@@ -135,6 +135,7 @@ import type {
   BBox,
   CutawayStyle,
   DeconstructLayerId,
+  SectionAxisId,
   DeconstructLayout,
   DeconstructPlate,
   ExportCategory,
@@ -156,6 +157,9 @@ interface DeconstructViewProps {
   shareUrl?: string;
   plates: DeconstructPlate[];
   reloading?: boolean;
+  /** 当前剖面切分轴；切换时由 StudioWorkspace 重新截取图板 */
+  sectionAxis?: SectionAxisId;
+  onChangeSectionAxis?: (axis: SectionAxisId) => void;
   onChangeTheme?: (nextTheme: ThemeId) => void;
   onChangeThemeColors?: (tId: ThemeId, nextColors?: ThemeColorTriplet) => void;
   onOpenAreaPicker?: () => void;
@@ -368,6 +372,8 @@ export function DeconstructView({
   shareUrl,
   plates,
   reloading = false,
+  sectionAxis = 'vertical',
+  onChangeSectionAxis,
   onChangeTheme,
   onChangeThemeColors,
   onOpenAreaPicker,
@@ -384,7 +390,7 @@ export function DeconstructView({
   const [cutawayStyle, setCutawayStyle] = useState<CutawayStyle>('diagonal');
   const [lightboxLit, setLightboxLit] = useState<boolean>(true);
   const [lightboxBrightness, setLightboxBrightness] = useState<number>(1.0);
-  const [bookPageIdx, setBookPageIdx] = useState<number>(() => Math.max(0, DECONSTRUCT_LAYERS.length - 5));
+  const [bookPageIdx, setBookPageIdx] = useState<number>(() => Math.max(0, plates.length - 5));
   const [bookAutoFlip, setBookAutoFlip] = useState<boolean>(false);
   const [effectsMenuOpen, setEffectsMenuOpen] = useState(false);
   const [reelMenuOpen, setReelMenuOpen] = useState(false);
@@ -392,16 +398,21 @@ export function DeconstructView({
   const [reelChoreography, setReelChoreography] = useState<ReelChoreography>('growth');
   const [recordingKind, setRecordingKind] = useState<null | 'video' | 'gif'>(null);
   const [recordingProgress, setRecordingProgress] = useState(0);
-  const [demData, setDemData] = useState<DemHeightmapData | null>(null);
-  const [demLoading, setDemLoading] = useState(false);
+  const demRegionKey = `${plates[0]?.bbox?.join(',') ?? `${lng},${lat}`}`;
+  const [demDataState, setDemDataState] = useState<{
+    regionKey: string;
+    data: DemHeightmapData;
+  } | null>(null);
+  const demData = demDataState?.regionKey === demRegionKey ? demDataState.data : null;
+  const demLoading = layout === 'diorama' && !demData;
   const [mask, setMask] = useState<PlateMaskShape>('plate');
   const [spinning, setSpinning] = useState(false);
   const [spread, setSpread] = useState<number>(78);
   const isUnfold = layout === 'unfold';
-  const unfoldGrid = useMemo(() => chooseSectionGrid(DECONSTRUCT_LAYERS.length, 1.6), []);
+  const unfoldGrid = useMemo(() => chooseSectionGrid(plates.length, 1.6), [plates.length]);
   const [visibleLayers, setVisibleLayers] = useState<Record<DeconstructLayerId, boolean>>(
     () =>
-      Object.fromEntries(DECONSTRUCT_LAYERS.map((l) => [l.id, true])) as Record<DeconstructLayerId, boolean>
+      Object.fromEntries(ALL_SECTION_LAYERS.map((l) => [l.id, true])) as Record<DeconstructLayerId, boolean>
   );
   const [hoveredLayer, setHoveredLayer] = useState<DeconstructLayerId | null>(null);
   const [pinnedLayer, setPinnedLayer] = useState<DeconstructLayerId | null>(null);
@@ -435,10 +446,11 @@ export function DeconstructView({
   const [exportQuality, setExportQuality] = useState<ExportTier>('1080p');
   const [showCityName, setShowCityName] = useState(true);
   const [posterTitle, setPosterTitle] = useState(cityName);
+  const [posterTitleCityName, setPosterTitleCityName] = useState(cityName);
   const [posterSubtitle, setPosterSubtitle] = useState('');
   const [showPosterCoords, setShowPosterCoords] = useState(true);
   const [showPosterCallouts, setShowPosterCallouts] = useState(true);
-  const [showPosterBorder, setShowPosterBorder] = useState(true);
+  const showPosterBorder = true;
   const [giftMark, setGiftMark] = useState<GiftMarkId>('none');
   const [holidayFrame, setHolidayFrame] = useState<HolidayFrameId>('none');
   const [holidayGreeting, setHolidayGreeting] = useState('Merry Christmas 2026');
@@ -480,9 +492,10 @@ export function DeconstructView({
     [lat, lng]
   );
 
-  useEffect(() => {
+  if (cityName !== posterTitleCityName) {
+    setPosterTitleCityName(cityName);
     setPosterTitle(cityName);
-  }, [cityName]);
+  }
 
   const focusedLayer = exportStep === 0 ? hoveredLayer ?? pinnedLayer : null;
 
@@ -506,11 +519,11 @@ export function DeconstructView({
   const cameraOrbitRef = useRef({
     yaw: Math.PI * 0.21,
     pitch: 0.52,
-    distance: STACK_CAMERA_DISTANCE,
+    distance: stackCameraDistance(plates.length),
     lookY: 0.28,
     targetYaw: Math.PI * 0.21,
     targetPitch: 0.52,
-    targetDistance: STACK_CAMERA_DISTANCE,
+    targetDistance: stackCameraDistance(plates.length),
     targetLookY: 0.28,
     panX: 0,
     panY: 0,
@@ -519,7 +532,6 @@ export function DeconstructView({
   });
 
   const activeAccentColorRef = useRef(activeColors[2]);
-  activeAccentColorRef.current = activeColors[2];
   const layoutRef = useRef(layout);
   const cutawayStyleRef = useRef(cutawayStyle);
   const lightboxLitRef = useRef(lightboxLit);
@@ -536,36 +548,42 @@ export function DeconstructView({
   const hoveredLayerRef = useRef(hoveredLayer);
   const exportStepRef = useRef(exportStep);
   const frameToolRef = useRef(frameTool);
-  layoutRef.current = layout;
-  cutawayStyleRef.current = cutawayStyle;
-  lightboxLitRef.current = lightboxLit;
-  lightboxBrightnessRef.current = lightboxBrightness;
-  bookPageIdxRef.current = bookPageIdx;
-  bookAutoFlipRef.current = bookAutoFlip;
-  growthPlayingRef.current = growthPlaying;
-  demDataRef.current = demData;
-  maskRef.current = mask;
-  spinningRef.current = spinning;
-  spreadRef.current = spread;
-  visibleLayersRef.current = visibleLayers;
-  focusedLayerRef.current = focusedLayer;
-  hoveredLayerRef.current = hoveredLayer;
-  exportStepRef.current = exportStep;
-  frameToolRef.current = frameTool;
+  useLayoutEffect(() => {
+    activeAccentColorRef.current = activeColors[2];
+    layoutRef.current = layout;
+    cutawayStyleRef.current = cutawayStyle;
+    lightboxLitRef.current = lightboxLit;
+    lightboxBrightnessRef.current = lightboxBrightness;
+    bookPageIdxRef.current = bookPageIdx;
+    bookAutoFlipRef.current = bookAutoFlip;
+    growthPlayingRef.current = growthPlaying;
+    if (demData) demDataRef.current = demData;
+    maskRef.current = mask;
+    spinningRef.current = spinning;
+    spreadRef.current = spread;
+    visibleLayersRef.current = visibleLayers;
+    focusedLayerRef.current = focusedLayer;
+    hoveredLayerRef.current = hoveredLayer;
+    exportStepRef.current = exportStep;
+    frameToolRef.current = frameTool;
+  }, [
+    activeColors, layout, cutawayStyle, lightboxLit, lightboxBrightness, bookPageIdx,
+    bookAutoFlip, growthPlaying, demData, mask, spinning, spread, visibleLayers,
+    focusedLayer, hoveredLayer, exportStep, frameTool,
+  ]);
 
-  // Reset cached DEM whenever captured geographic plates change
+  // Dispose the previous regional DEM when the captured area changes or the view unmounts.
   useEffect(() => {
-    setDemData((prev) => {
-      prev?.texture.dispose();
-      return null;
-    });
-  }, [plates]);
+    return () => {
+      demDataRef.current?.texture.dispose();
+      demDataRef.current = null;
+    };
+  }, [demRegionKey]);
 
   // Lazily sample real 30m Mapterhorn DEM elevation grid when user opens 3D Relief Diorama!
   useEffect(() => {
     if (layout !== 'diorama' || demData) return;
     let cancelled = false;
-    setDemLoading(true);
     const bbox: BBox = plates[0]?.bbox ?? [
       lng - 0.08,
       lat - 0.06,
@@ -579,8 +597,7 @@ export function DeconstructView({
           sampled.texture.dispose();
           return;
         }
-        setDemData(sampled);
-        setDemLoading(false);
+        setDemDataState({ regionKey: demRegionKey, data: sampled });
         demDataRef.current = sampled;
         // Bind live 16-bit DEM texture onto all plate shaders immediately
         meshesRef.current.forEach((mesh) => {
@@ -596,7 +613,7 @@ export function DeconstructView({
     return () => {
       cancelled = true;
     };
-  }, [layout, demData, plates, lat, lng]);
+  }, [layout, demData, demRegionKey, plates, lat, lng]);
 
   // Keep solid Diorama museum plinth skirt synced whenever Mask shape changes
   useEffect(() => {
@@ -638,8 +655,8 @@ export function DeconstructView({
   }, [presetAspect, presetBaseW, presetBaseH]);
 
   const activeLayerCount = useMemo(
-    () => Object.values(visibleLayers).filter(Boolean).length,
-    [visibleLayers]
+    () => plates.filter((pl) => visibleLayers[pl.id]).length,
+    [plates, visibleLayers]
   );
 
   // Initialize unified Three.js Scene for all 10 3D modes (zero teardown when morphing between 3D effects!)
@@ -785,7 +802,7 @@ export function DeconstructView({
       });
       const sMesh = new THREE.Mesh(shadowGeom, sMat);
       sMesh.rotation.x = -Math.PI / 2;
-      sMesh.position.y = (idx - SECTION_CENTER) * 0.34 * SECTION_GAP_SCALE - 0.04;
+      sMesh.position.y = (idx - sectionCenter(plates.length)) * 0.34 * sectionGapScale(plates.length) - 0.04;
       sMesh.renderOrder = idx * 2;
       group.add(sMesh);
       shadowMap.set(plate.id, sMesh);
@@ -798,7 +815,7 @@ export function DeconstructView({
       );
       const mesh = new THREE.Mesh(planeGeom, mat);
       mesh.rotation.x = -Math.PI / 2;
-      mesh.position.y = (idx - SECTION_CENTER) * 0.34 * SECTION_GAP_SCALE;
+      mesh.position.y = (idx - sectionCenter(plates.length)) * 0.34 * sectionGapScale(plates.length);
       mesh.renderOrder = idx * 2 + 1;
       mesh.userData.layerId = plate.id;
       group.add(mesh);
@@ -807,7 +824,7 @@ export function DeconstructView({
       // Static rest-position hit plane for 100% zero-flicker raycasting when a plate floats up!
       const hMesh = new THREE.Mesh(hitPlaneGeom, hitMat);
       hMesh.rotation.x = -Math.PI / 2;
-      hMesh.position.y = (idx - SECTION_CENTER) * 0.34 * SECTION_GAP_SCALE;
+      hMesh.position.y = (idx - sectionCenter(plates.length)) * 0.34 * sectionGapScale(plates.length);
       hMesh.userData.layerId = plate.id;
       group.add(hMesh);
       hitMeshMap.set(plate.id, hMesh);
@@ -1149,9 +1166,9 @@ export function DeconstructView({
         let targetX = rest.x;
         let targetY = rest.y + growthDropY;
         let targetZ = rest.z;
-        let targetRx = rest.rx;
-        let targetRy = rest.ry;
-        let targetRz = rest.rz;
+        const targetRx = rest.rx;
+        const targetRy = rest.ry;
+        const targetRz = rest.rz;
         let targetScale = rest.scale * (0.76 + 0.24 * growthEase);
 
         if (isFocused) {
@@ -1439,7 +1456,7 @@ export function DeconstructView({
       );
 
       if (frameCount % 8 === 0 && exportStepRef.current === 1) {
-        const baseD = getLayoutCameraPreset(curLayout).distance;
+        const baseD = getLayoutCameraPreset(curLayout, plates.length).distance;
         const pct = Math.round((baseD / Math.max(3.5, orb.distance)) * 100);
         setZoomPercent((prev) => (prev === pct ? prev : pct));
       }
@@ -1479,7 +1496,7 @@ export function DeconstructView({
               .applyMatrix4(hMesh.matrixWorld);
           } else if (curLayout === 'lightbox') {
             tempVec
-              .set(plateW * 0.48 * hMesh.scale.x + 0.18, ((plates.indexOf(plate) - SECTION_CENTER) * 0.36), 0)
+              .set(plateW * 0.48 * hMesh.scale.x + 0.18, ((plates.indexOf(plate) - sectionCenter(plates.length)) * 0.36), 0)
               .applyMatrix4(hMesh.matrixWorld);
           } else if (curLayout === 'fan') {
             // Evenly spaced Book Chapter Thumb-Index Tabs along the outer right fore-edge of the open hardcover book!
@@ -1631,6 +1648,12 @@ export function DeconstructView({
     };
   }, [plates, mask, isUnfold, theme.isDarkUi]);
 
+  // 层数变化即切换了剖面轴：相机回到当前布局在新层数下的预设距离；主题/遮罩变化不触发，保留用户缩放
+  useEffect(() => {
+    if (layoutRef.current === 'unfold') return;
+    cameraOrbitRef.current.targetDistance = getLayoutCameraPreset(layoutRef.current, plates.length).distance;
+  }, [plates.length]);
+
   const handleLayoutChange = (next: DeconstructLayout) => {
     setLayout(next);
     setHoveredLayer(null);
@@ -1647,7 +1670,7 @@ export function DeconstructView({
       setLightboxBrightness(1.0);
     }
     if (next !== 'unfold') {
-      const preset = getLayoutCameraPreset(next);
+      const preset = getLayoutCameraPreset(next, plates.length);
       cameraOrbitRef.current.targetYaw = preset.yaw;
       cameraOrbitRef.current.targetPitch = preset.pitch;
       cameraOrbitRef.current.targetDistance = preset.distance;
@@ -1663,7 +1686,7 @@ export function DeconstructView({
       setUnfoldPan({ x: 0, y: 0 });
       return;
     }
-    const preset = getLayoutCameraPreset(layout);
+    const preset = getLayoutCameraPreset(layout, plates.length);
     cameraOrbitRef.current.targetYaw = preset.yaw;
     cameraOrbitRef.current.targetPitch = preset.pitch;
     cameraOrbitRef.current.targetDistance = preset.distance;
@@ -2126,11 +2149,11 @@ export function DeconstructView({
         lng,
         stackSnapshotDataUrl: snap,
       });
-      showDownloadToast(fmt(m.deconstruct.downloadedZipToast, { city: cityName }));
+      showDownloadToast(fmt(m.deconstruct.downloadedZipToast, { city: cityName, count: plates.length }));
       if (exportStep === 2) {
         setSharePosterDataUrl(exportPreviewUrl);
         setPostDownloadBanner({
-          message: fmt(m.deconstruct.zipBannerMsg, { city: cityName }),
+          message: fmt(m.deconstruct.zipBannerMsg, { city: cityName, count: plates.length }),
           actionLabel: m.deconstruct.backToDownloads,
           onAction: () => {
             setShareModalOpen(false);
@@ -2217,7 +2240,8 @@ export function DeconstructView({
       {/* Top Bar */}
       <div className="pointer-events-none relative z-30 flex items-center justify-between px-5 py-4">
         {/* City & inline 8-Theme Switcher with 3 Color Settings per Theme (aligned to everycitymap.com) */}
-        <div className="pointer-events-auto relative">
+        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="relative">
           <button
             type="button"
             onClick={() => setThemeMenuOpen((v) => !v)}
@@ -2404,6 +2428,39 @@ export function DeconstructView({
                   );
                 })}
               </div>
+            </div>
+          )}
+        </div>
+          {onChangeSectionAxis && (
+            <div
+              role="radiogroup"
+              aria-label={m.deconstruct.sectionAxis}
+              className={`inline-flex items-center gap-0.5 rounded-full p-0.5 text-xs ${glassPill}`}
+            >
+              {SECTION_AXIS_IDS.map((axisId) => (
+                <button
+                  key={axisId}
+                  type="button"
+                  role="radio"
+                  aria-checked={sectionAxis === axisId}
+                  data-section-axis={axisId}
+                  disabled={reloading}
+                  onClick={() => axisId !== sectionAxis && onChangeSectionAxis(axisId)}
+                  className={`rounded-full px-3 py-1 font-medium transition disabled:opacity-60 ${
+                    sectionAxis === axisId
+                      ? theme.isDarkUi
+                        ? 'bg-white text-neutral-950'
+                        : 'bg-neutral-950 text-white'
+                      : 'opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  {axisId === 'vertical'
+                    ? m.deconstruct.axisVertical
+                    : axisId === 'roads'
+                      ? m.deconstruct.axisRoads
+                      : m.deconstruct.axisHeights}
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -2978,8 +3035,9 @@ export function DeconstructView({
                     <div className="relative mt-2.5 flex items-center gap-1.5">
                       <button
                         type="button"
-                        role="combobox"
+                        aria-haspopup="listbox"
                         aria-expanded={sizeDropdownOpen}
+                        aria-controls="deconstruct-output-size-options"
                         aria-label={m.export.outputSizeAria}
                         onClick={() => setSizeDropdownOpen((v) => !v)}
                         className="flex flex-1 items-center justify-between gap-2 truncate rounded-xl border border-black/14 bg-white px-3 py-2 text-left text-xs font-medium text-neutral-900 transition hover:border-black/28"
@@ -3012,6 +3070,7 @@ export function DeconstructView({
 
                       {sizeDropdownOpen && (
                         <div
+                          id="deconstruct-output-size-options"
                           role="listbox"
                           className="absolute bottom-full left-0 right-0 z-50 mb-1.5 max-h-[260px] overflow-y-auto rounded-xl border border-black/12 bg-white p-1 shadow-2xl"
                         >
@@ -3689,7 +3748,7 @@ export function DeconstructView({
                           ) : (
                             <FileArchive className="h-4 w-4 text-neutral-700" />
                           )}
-                          <span>{m.export.zipPackLabel}</span>
+                          <span>{fmt(m.export.zipPackLabel, { count: plates.length })}</span>
                         </span>
                         <span className="rounded-full border border-black/12 px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
                           {m.export.zipPackBadge}
@@ -3791,7 +3850,7 @@ export function DeconstructView({
             [
               ['stack', m.deconstruct.layoutStack],
               ['cascade', m.deconstruct.layoutCascade],
-              ['unfold', m.deconstruct.layoutUnfold],
+              ['unfold', fmt(m.deconstruct.layoutUnfold, { count: plates.length })],
             ] as const
           ).map(([id, label]) => (
             <button

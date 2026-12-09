@@ -1,9 +1,9 @@
 /**
  * [INPUT]: 无
- * [OUTPUT]: 对外提供 ThematicId、TerrainThematicOptions、ThematicState、DEFAULT_THEMATIC_STATE、
+ * [OUTPUT]: 对外提供 ThematicId、TerrainThematicOptions、CityFunctionView、CityTidePeriod、ThematicState、DEFAULT_THEMATIC_STATE、
  *           CuisineGroupId、CUISINE_GROUP_IDS、OrientationStats、FoodStats
  * [POS]: thematic 模块的类型契约；被 i18n/types（字典键）、themes.buildMapStyle（样式注入）、
- *        StudioWorkspace（状态）与各 Insight 卡片共同依赖
+ *        StudioWorkspace（状态）、ThematicPanel（控制）与 Insight 卡片共同依赖
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -16,6 +16,7 @@ export type ThematicId =
   | 'publicLife'
   | 'cityMemory'
   | 'natureShape'
+  | 'cityGrowth'
   | 'cityMovement'
   | 'cityFunction'
   | 'dayNight'
@@ -27,6 +28,7 @@ export const THEMATIC_IDS: Exclude<ThematicId, 'none'>[] = [
   'publicLife',
   'cityMemory',
   'natureShape',
+  'cityGrowth',
   'cityMovement',
   'cityFunction',
   'dayNight',
@@ -43,14 +45,26 @@ export interface TerrainThematicOptions {
   seaLevel: number;
 }
 
+export type CityFunctionView = 'landuse' | 'population';
+export type CityTidePeriod = 'weekday-am' | 'weekday-pm' | 'weekend';
+
 export interface ThematicState {
   id: ThematicId;
   terrain: TerrainThematicOptions;
+  /** GHSL built-up surface epoch, 1975–2020 in five-year steps */
+  cityGrowthYear: number;
+  /** Mutually exclusive rendering mode for land use and population proxy */
+  cityFunctionView: CityFunctionView;
+  /** Representative time window used by the city-tide story */
+  cityTidePeriod: CityTidePeriod;
 }
 
 export const DEFAULT_THEMATIC_STATE: ThematicState = {
   id: 'none',
   terrain: { tint: true, contours: true, seaLevel: 0 },
+  cityGrowthYear: 2020,
+  cityFunctionView: 'landuse',
+  cityTidePeriod: 'weekday-am',
 };
 
 /* ========================================================================

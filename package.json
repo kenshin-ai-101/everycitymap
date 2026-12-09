@@ -13,6 +13,8 @@
     "check": "pnpm run typecheck && pnpm run lint:fast"
   },
   "dependencies": {
+    "hyparquet": "^1.34.3",
+    "hyparquet-compressors": "^1.1.4",
     "jszip": "^3.10.2",
     "lucide-react": "^1.88.0",
     "maplibre-gl": "^6.21.0",

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 MapCanvas/DeconstructView/ExportStudioOverlay/ShareModal/AreaCropOverlay/CitySearchModal/ThematicPanel/ThematicInsightCard 子组件，依赖 @/lib/thematic 的统计与罗盘海报，依赖 @/lib 的 themes/atmosphere/artworkz/gpx/exportEngine/reverseGeocode，依赖 ./I18nProvider 的 useI18n
- * [OUTPUT]: 对外提供 StudioWorkspace 组件
- * [POS]: components 的 Studio 编排中枢：持有城市/相机/主题/图层/氛围全部状态，被 app/studio 路由渲染；地图点击与平移经 reverseGeocode 自动同步城市信息；持有专题层状态（左侧望远镜面板与底部工具条 tab 共享，与图层隔离互斥）并在地图 idle 时计算饮食/罗盘统计；打开导出时把地图移到定位钉，保证取景框中心即海报中心
+ * [INPUT]: 依赖 MapCanvas/DeconstructView/ExportStudioOverlay/ShareModal/AreaCropOverlay/CitySearchModal/ThematicPanel/ThematicInsightCard 子组件，依赖 @/lib/thematic 的统计、罗盘海报与 GHSL 年份归一化，依赖 @/lib 的 themes/atmosphere/artworkz/gpx/exportEngine/reverseGeocode，依赖 ./I18nProvider 的 useI18n
+ * [OUTPUT]: 对外提供 StudioWorkspace 组件；依赖 @/lib/sectionAxes 的 SECTION_AXES 生成按轴拆解进度
+ * [POS]: components 的 Studio 编排中枢：持有城市/相机/主题/图层/氛围、潮汐时段与剖面切分轴状态；GHSL 年份播放和城市边界请求按身份同步
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -51,10 +51,12 @@ import { CitySearchModal } from './CitySearchModal';
 import { ExportStudioOverlay } from './ExportStudioOverlay';
 import { ShareModal } from './ShareModal';
 import { DeconstructView } from './DeconstructView';
+import { SECTION_AXES, SECTION_AXIS_MIN_ZOOM } from '@/lib/sectionAxes';
 import { AreaCropOverlay, type ScreenSelectionRect } from './AreaCropOverlay';
 import { useI18n } from './I18nProvider';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { THEMATIC_ICONS, ThematicPanel } from './ThematicPanel';
+import type { CityBoundaryGeometry, CityBoundaryResponse } from '@/lib/cityBoundary';
 import { ThematicInsightCard } from './ThematicInsightCard';
 import {
   DEFAULT_THEMATIC_STATE,
@@ -84,6 +86,7 @@ import {
   computeOrientation,
   renderCompassPosterBlob,
 } from '@/lib/thematic/compass';
+import { normalizeCityGrowthYear } from '@/lib/thematic/storyLayers';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
 import { getCityBySlug } from '@/lib/cities';
 import {
@@ -133,7 +136,19 @@ import type {
   ThemeColorTriplet,
   ThemeId,
   WeatherType,
+  SectionAxisId,
 } from '@/lib/types';
+
+function cityFocusBounds(lng: number, lat: number): BBox {
+  const latPad = 0.25;
+  const lngPad = Math.min(0.9, latPad / Math.max(Math.cos((lat * Math.PI) / 180), 0.15));
+  return [
+    Math.max(-180, lng - lngPad),
+    Math.max(-85, lat - latPad),
+    Math.min(180, lng + lngPad),
+    Math.min(85, lat + latPad),
+  ];
+}
 
 type LeftPanelId =
   | null
@@ -195,7 +210,9 @@ export function StudioWorkspace({
   const [cityName, setCityName] = useState(defaultCityName);
   const [country, setCountry] = useState(defaultCountry);
   const [timezone, setTimezone] = useState(defaultTz);
-  const [cityBbox, setCityBbox] = useState<BBox | undefined>(curated?.bbox);
+  const [cityBbox, setCityBbox] = useState<BBox>(
+    curated?.bbox ?? cityFocusBounds(defaultLng, defaultLat)
+  );
   const [themeId, setThemeId] = useState<ThemeId>(initialTheme);
   const [themeColorOverrides, setThemeColorOverrides] = useState<ThemeColorOverrides>({});
   const [activeStudioColorSlot, setActiveStudioColorSlot] = useState<0 | 1 | 2>(0);
@@ -224,6 +241,17 @@ export function StudioWorkspace({
 
   // 专题层（城市故事）：选择状态 + 在地图 idle 时刷新的统计
   const [thematic, setThematic] = useState<ThematicState>(DEFAULT_THEMATIC_STATE);
+  const growthPlaybackTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopGrowthPlayback = useCallback(() => {
+    if (growthPlaybackTimerRef.current) clearInterval(growthPlaybackTimerRef.current);
+    growthPlaybackTimerRef.current = null;
+  }, []);
+  useEffect(() => () => stopGrowthPlayback(), [stopGrowthPlayback]);
+  const [cityBoundaryResult, setCityBoundaryResult] = useState<{
+    requestKey: string;
+    geometry: CityBoundaryGeometry | null;
+    status: 'ready' | 'error';
+  } | null>(null);
   const [foodStats, setFoodStats] = useState<FoodStats | null>(null);
   const [publicLifeStats, setPublicLifeStats] = useState<PublicLifeStats | null>(null);
   const [orientation, setOrientation] = useState<OrientationStats | null>(null);
@@ -237,6 +265,46 @@ export function StudioWorkspace({
     month: initClock.month,
     weather: 'clear',
   });
+
+  const boundaryRequestKey = thematic.id === 'cityGrowth'
+    ? JSON.stringify([citySlug, cityName, country])
+    : null;
+  const currentBoundary = boundaryRequestKey && cityBoundaryResult?.requestKey === boundaryRequestKey
+    ? cityBoundaryResult
+    : null;
+  const cityBoundary = currentBoundary?.status === 'ready' ? currentBoundary.geometry : null;
+  const cityBoundaryStatus = boundaryRequestKey
+    ? currentBoundary?.status ?? 'loading'
+    : 'idle';
+
+  useEffect(() => {
+    if (!boundaryRequestKey) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ slug: citySlug, name: cityName, country });
+    fetch(`/api/city-boundary?${params}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Boundary lookup failed');
+        return (await response.json()) as CityBoundaryResponse;
+      })
+      .then((boundary) => {
+        if (controller.signal.aborted) return;
+        setCityBoundaryResult({
+          requestKey: boundaryRequestKey,
+          geometry: boundary.geometry,
+          status: 'ready',
+        });
+      })
+      .catch((error: unknown) => {
+        if ((error as { name?: string })?.name === 'AbortError') return;
+        setCityBoundaryResult({
+          requestKey: boundaryRequestKey,
+          geometry: null,
+          status: 'error',
+        });
+      });
+
+    return () => controller.abort();
+  }, [boundaryRequestKey, citySlug, cityName, country]);
 
   // Panels & Modals
   const [activePanel, setActivePanel] = useState<LeftPanelId>(
@@ -278,6 +346,7 @@ export function StudioWorkspace({
   const [splitting, setSplitting] = useState(false);
   const [splitProgressText, setSplitProgressText] = useState('');
   const [areaPickerOpen, setAreaPickerOpen] = useState(false);
+  const [sectionAxis, setSectionAxis] = useState<SectionAxisId>('vertical');
   const [customDeconstructBbox, setCustomDeconstructBbox] = useState<BBox | undefined>(
     undefined
   );
@@ -300,25 +369,28 @@ export function StudioWorkspace({
 
   // Load saved maps & decode #artworkz hash on mount
   useEffect(() => {
-    setSavedMaps(loadSavedMaps());
+    const frameId = window.requestAnimationFrame(() => {
+      setSavedMaps(loadSavedMaps());
 
-    if (typeof window !== 'undefined' && window.location.hash.includes('artworkz=')) {
-      const decoded = decodeArtworkz(window.location.hash);
-      if (decoded) {
-        if (decoded.citySlug) setCitySlug(decoded.citySlug);
-        if (decoded.cityName) setCityName(decoded.cityName);
-        if (decoded.country !== undefined) setCountry(decoded.country);
-        if (decoded.timezone) setTimezone(decoded.timezone);
-        if (decoded.theme) setThemeId(decoded.theme);
-        if (decoded.mode) setMode(decoded.mode);
-        if (decoded.layers) setLayers(decoded.layers);
-        if (decoded.atmosphere) setAtmosphere(decoded.atmosphere);
-        if (decoded.camera) {
-          setCamera(decoded.camera);
-          setTimeout(() => mapRef.current?.jumpTo(decoded.camera!), 80);
+      if (window.location.hash.includes('artworkz=')) {
+        const decoded = decodeArtworkz(window.location.hash);
+        if (decoded) {
+          if (decoded.citySlug) setCitySlug(decoded.citySlug);
+          if (decoded.cityName) setCityName(decoded.cityName);
+          if (decoded.country !== undefined) setCountry(decoded.country);
+          if (decoded.timezone) setTimezone(decoded.timezone);
+          if (decoded.theme) setThemeId(decoded.theme);
+          if (decoded.mode) setMode(decoded.mode);
+          if (decoded.layers) setLayers(decoded.layers);
+          if (decoded.atmosphere) setAtmosphere(decoded.atmosphere);
+          if (decoded.camera) {
+            setCamera(decoded.camera);
+            setTimeout(() => mapRef.current?.jumpTo(decoded.camera!), 80);
+          }
         }
       }
-    }
+    });
+    return () => window.cancelAnimationFrame(frameId);
   }, []);
 
   // Auto-open Deconstruct if ?deconstruct=1 was passed
@@ -327,9 +399,12 @@ export function StudioWorkspace({
     async (
       overrideTheme?: ThemeId,
       overrideColors?: ThemeColorTriplet | null,
-      overrideBbox?: BBox | null
+      overrideBbox?: BBox | null,
+      overrideAxis?: SectionAxisId
     ) => {
       if (splitting) return;
+      const targetAxis = overrideAxis ?? sectionAxis;
+      if (overrideAxis) setSectionAxis(overrideAxis);
       const targetTheme = overrideTheme ?? themeId;
       const targetColors =
         overrideColors === null
@@ -358,8 +433,9 @@ export function StudioWorkspace({
           viewportWidth: vp.width,
           viewportHeight: vp.height,
           cityBbox,
+          axis: targetAxis,
           onProgress: (idx) => {
-            const meta = DECONSTRUCT_LAYERS[idx - 1];
+            const meta = SECTION_AXES[targetAxis][idx - 1];
             setSplitProgressText(
               meta
                 ? fmt(m.studio.splittingLayer, { index: meta.index, name: m.strata[meta.id].name })
@@ -369,13 +445,14 @@ export function StudioWorkspace({
         });
         setDeconstructPlates(plates);
         setAreaPickerOpen(false);
+        if (SECTION_AXIS_MIN_ZOOM[targetAxis] !== undefined) showToast(m.deconstruct.axisHeightsHint);
       } catch {
         showToast(m.studio.toastSplitFailed);
       } finally {
         setSplitting(false);
       }
     },
-    [splitting, camera, themeId, themeColorOverrides, customDeconstructBbox, cityBbox, showToast, m, fmt]
+    [splitting, sectionAxis, camera, themeId, themeColorOverrides, customDeconstructBbox, cityBbox, showToast, m, fmt]
   );
 
   const handleChangeThemeColors = useCallback(
@@ -531,19 +608,43 @@ export function StudioWorkspace({
 
   const handleThematicChange = useCallback(
     (next: ThematicState) => {
+      const enteringGrowth = next.id === 'cityGrowth' && thematic.id !== 'cityGrowth';
+      stopGrowthPlayback();
       if (next.id !== thematic.id) {
         setFoodStats(null);
         setPublicLifeStats(null);
         setOrientation(null);
       }
-      setThematic(next);
+      setThematic(enteringGrowth ? { ...next, cityGrowthYear: 1975 } : next);
       if (next.id !== 'none') setIsolatedLayer('all');
       if (next.id === 'compass') refreshThematicStats('compass');
       if (next.id === 'food' && thematic.id !== 'food') zoomToFoodView(true);
       if (next.id === 'publicLife' && thematic.id !== 'publicLife') zoomToPublicLifeView(true);
+
+      if (enteringGrowth) {
+        let year = 1975;
+        growthPlaybackTimerRef.current = setInterval(() => {
+          year += 1;
+          setThematic((current) =>
+            current.id === 'cityGrowth'
+              ? { ...current, cityGrowthYear: normalizeCityGrowthYear(year) }
+              : current
+          );
+          if (year >= 2020) stopGrowthPlayback();
+        }, 650);
+      }
     },
-    [thematic.id, refreshThematicStats, zoomToFoodView, zoomToPublicLifeView]
+    [thematic.id, refreshThematicStats, zoomToFoodView, zoomToPublicLifeView, stopGrowthPlayback]
   );
+
+  const handleCityGrowthYearChange = useCallback((year: number) => {
+    stopGrowthPlayback();
+    setThematic((current) =>
+      current.id === 'cityGrowth'
+        ? { ...current, cityGrowthYear: normalizeCityGrowthYear(year) }
+        : current
+    );
+  }, [stopGrowthPlayback]);
 
   const handleDownloadCompass = async () => {
     if (!orientation) return;
@@ -581,7 +682,7 @@ export function StudioWorkspace({
     setCitySlug(info.slug);
     setTimezone(info.timezone);
     const curated = getCityBySlug(info.slug);
-    setCityBbox(curated?.bbox);
+    setCityBbox(curated?.bbox ?? cityFocusBounds(info.lng, info.lat));
     lastResolvedCoordsRef.current = { lat: info.lat, lng: info.lng };
   }, []);
 
@@ -626,7 +727,6 @@ export function StudioWorkspace({
     lastLocaleForPinRef.current = locale;
     if (!pinnedLocation) return;
     const controller = new AbortController();
-    setPinLoading(true);
     void reverseGeocodeCoords(pinnedLocation.lat, pinnedLocation.lng, {
       lang: locale,
       signal: controller.signal,
@@ -844,7 +944,7 @@ export function StudioWorkspace({
     setCityName(place.name);
     setCountry(place.country);
     setTimezone(nextTz);
-    setCityBbox(nextBbox);
+    setCityBbox(nextBbox ?? cityFocusBounds(place.lng, place.lat));
     setCustomDeconstructBbox(undefined);
     setPinnedLocation(null);
     setPinnedInfo(null);
@@ -944,7 +1044,7 @@ export function StudioWorkspace({
     setPinnedInfo(null);
     lastResolvedCoordsRef.current = { lat: item.camera.lat, lng: item.camera.lng };
     const matched = getCityBySlug(item.citySlug);
-    setCityBbox(matched?.bbox);
+    setCityBbox(matched?.bbox ?? cityFocusBounds(item.camera.lng, item.camera.lat));
     mapRef.current?.flyTo(item.camera, 1100);
     setActivePanel(null);
   };
@@ -980,6 +1080,7 @@ export function StudioWorkspace({
         setCityName(c.name);
         setCountry(c.country);
         setTimezone(c.timezone);
+        setCityBbox(c.bbox);
       }
     }
     setTimeout(() => mapRef.current?.fitRoute(r), 120);
@@ -1023,6 +1124,9 @@ export function StudioWorkspace({
         ref={mapRef}
         initialCamera={camera}
         initialBbox={initialBbox}
+        cityBounds={cityBbox}
+        citySlug={citySlug}
+        cityBoundary={cityBoundary}
         themeId={themeId}
         customColors={themeColorOverrides[themeId]}
         mode={mode}
@@ -1164,6 +1268,8 @@ export function StudioWorkspace({
       {!exportOpen && !areaPickerOpen && !deconstructPlates && (
         <ThematicInsightCard
           thematic={thematic}
+          citySlug={citySlug}
+          cityBoundaryStatus={cityBoundaryStatus}
           food={foodStats}
           publicLife={publicLifeStats}
           orientation={orientation}
@@ -1902,6 +2008,7 @@ export function StudioWorkspace({
             <ThematicPanel
               value={thematic}
               onChange={handleThematicChange}
+              onCityGrowthYearChange={handleCityGrowthYearChange}
               onClose={() => setActivePanel(null)}
               isDark={theme.isDarkUi}
               zoom={mapZoom}
@@ -2226,15 +2333,17 @@ export function StudioWorkspace({
                       ? m.thematic.cityMemoryName
                       : id === 'natureShape'
                         ? m.thematic.natureShapeName
-                        : id === 'cityMovement'
-                          ? m.thematic.cityMovementName
-                          : id === 'cityFunction'
-                            ? m.thematic.cityFunctionName
-                            : id === 'dayNight'
-                              ? m.thematic.dayNightName
-                              : id === 'compass'
-                                ? m.thematic.compassName
-                                : m.thematic.terrainName;
+                        : id === 'cityGrowth'
+                          ? m.thematic.cityGrowthName
+                          : id === 'cityMovement'
+                            ? m.thematic.cityMovementName
+                            : id === 'cityFunction'
+                              ? m.thematic.cityFunctionName
+                              : id === 'dayNight'
+                                ? m.thematic.dayNightName
+                                : id === 'compass'
+                                  ? m.thematic.compassName
+                                  : m.thematic.terrainName;
               return (
                 <button
                   key={id}
@@ -2318,6 +2427,8 @@ export function StudioWorkspace({
       {exportOpen && (
         <ExportStudioOverlay
           citySlug={citySlug}
+          cityBounds={cityBbox}
+          cityBoundary={cityBoundary}
           cityName={cityName}
           country={country}
           camera={camera}
@@ -2356,6 +2467,15 @@ export function StudioWorkspace({
           shareUrl={shareUrl}
           plates={deconstructPlates}
           reloading={splitting}
+          sectionAxis={sectionAxis}
+          onChangeSectionAxis={(axis) =>
+            void handleStartDeconstruct(
+              undefined,
+              undefined,
+              customDeconstructBbox ?? null,
+              axis
+            )
+          }
           onChangeTheme={(nextTheme) =>
             void handleStartDeconstruct(
               nextTheme,

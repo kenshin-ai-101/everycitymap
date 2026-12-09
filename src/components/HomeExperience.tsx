@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 @/lib/cities 的精选城市与策展视图，依赖 @/lib/themes、@/lib/atmosphere，依赖 ./I18nProvider 的 useI18n
  * [OUTPUT]: 对外提供 HomeExperience 组件
- * [POS]: components 的首页体验，被 app/page 渲染
+ * [POS]: components 的首页体验，被 app/page 渲染；本地时钟通过定时器客户端更新以保持 SSR 水合一致
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -232,9 +232,12 @@ export function HomeExperience() {
 
   // Tick real-time city clocks on client only (prevents SSR hydration mismatch)
   useEffect(() => {
-    setNow(new Date());
+    const initialTick = setTimeout(() => setNow(new Date()), 0);
     const id = setInterval(() => setNow(new Date()), 15000);
-    return () => clearInterval(id);
+    return () => {
+      clearTimeout(initialTick);
+      clearInterval(id);
+    };
   }, []);
 
   const theme = useMemo(() => getTheme(themeId), [themeId]);
