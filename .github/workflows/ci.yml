@@ -42,3 +42,19 @@ jobs:
 
       - name: Production Build
         run: pnpm run build
+
+      - name: Route JS Bundle Budget Gate
+        run: pnpm run check:budgets
+
+      - name: Cache Playwright Browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-1.58
+
+      - name: Playwright E2E Smoke Test
+        run: |
+          mkdir -p /tmp/pw-runner
+          npm --prefix /tmp/pw-runner install --no-audit --no-fund playwright@1.58.2
+          /tmp/pw-runner/node_modules/.bin/playwright install chromium
+          NODE_PATH=/tmp/pw-runner/node_modules pnpm run e2e:smoke

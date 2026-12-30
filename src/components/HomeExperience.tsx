@@ -1,22 +1,28 @@
 /**
- * [INPUT]: 依赖 @/lib/cities 的精选城市、@/lib/themes、@/lib/atmosphere、./HomeEditorialSections 与 ./I18nProvider
+ * [INPUT]: 依赖 @/lib/cities 的精选城市、@/lib/themes、@/lib/atmosphere、./HomeHeroBackdrop、按需懒加载 ./HomeHeroLiveMap / ./CitySearchModal / ./ShareModal、./HomeEditorialSections 与 ./I18nProvider
  * [OUTPUT]: 对外提供 HomeExperience 组件
- * [POS]: components 的首页体验壳层，持有 3D 实时 Hero 地图、世界城市云、页脚与搜索/分享弹窗，被 app/page 渲染
+ * [POS]: components 的首页体验壳层，首屏瞬显静态主题建筑画布并在空闲或交互时渐进挂载 MapLibre 实时 3D 地图，被 app/page 渲染
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Route, Search, Share2 } from 'lucide-react';
-import { MapCanvas, type MapCanvasHandle } from './MapCanvas';
+import type { MapCanvasHandle } from './MapCanvas';
 import { SiteHeader } from './SiteHeader';
 import { ThemeSwatch } from './ThemeSwatch';
 import { BrandLockup } from './BrandMark';
 import { HomeEditorialSections } from './HomeEditorialSections';
+import { HomeHeroBackdrop } from './HomeHeroBackdrop';
 import { useI18n } from './I18nProvider';
+
+const HomeHeroLiveMap = dynamic(
+  () => import('./HomeHeroLiveMap').then((mod) => mod.HomeHeroLiveMap),
+  { ssr: false }
+);
 
 const CitySearchModal = dynamic(
   () => import('./CitySearchModal').then((mod) => mod.CitySearchModal),
@@ -72,6 +78,12 @@ export function HomeExperience() {
   const [now, setNow] = useState<Date | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [liveMapEnabled, setLiveMapEnabled] = useState(false);
+  const [liveMapReady, setLiveMapReady] = useState(false);
+
+  const enableLiveMap = useCallback(() => {
+    setLiveMapEnabled(true);
+  }, []);
 
   // Tick real-time city clocks on client only (prevents SSR hydration mismatch)
   useEffect(() => {
@@ -82,6 +94,19 @@ export function HomeExperience() {
       clearInterval(id);
     };
   }, []);
+
+  // Progressively mount the 1 MB MapLibre hero once the main thread is idle (or earlier on interaction)
+  useEffect(() => {
+    if (liveMapEnabled) return;
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const idleId = window.requestIdleCallback(() => setLiveMapEnabled(true), {
+        timeout: 900,
+      });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timer = setTimeout(() => setLiveMapEnabled(true), 600);
+    return () => clearTimeout(timer);
+  }, [liveMapEnabled]);
 
   const theme = useMemo(() => getTheme(themeId), [themeId]);
   const activeClock = useMemo(
@@ -131,6 +156,7 @@ export function HomeExperience() {
   const switchHeroCity = (city: City, overrideTheme?: ThemeId) => {
     setActiveCity(city);
     if (overrideTheme) setThemeId(overrideTheme);
+    setLiveMapEnabled(true);
     const feat = HERO_FEATURED_CITIES.find((f) => f.slug === city.slug);
     mapRef.current?.flyTo(
       feat
@@ -192,20 +218,28 @@ export function HomeExperience() {
       <section
         id="map"
         data-ui-theme={theme.isDarkUi ? 'night' : 'light'}
+        onPointerDown={enableLiveMap}
+        onWheel={enableLiveMap}
         className="relative h-screen min-h-[680px] w-full overflow-hidden"
       >
-        {/* Interactive 3D Map Background */}
+        {/* Instant SSR architectural preview + progressively mounted live 3D WebGL Map */}
         <div className="absolute inset-0 z-0">
-          <MapCanvas
-            ref={mapRef}
-            initialCamera={heroCamera}
+          <HomeHeroBackdrop
+            citySlug={activeCity.slug}
             themeId={themeId}
-            mode="3d"
-            layers={heroLayers}
-            isolatedLayer="all"
-            atmosphere={heroAtmosphere}
-            timezone={activeCity.timezone}
+            hidden={liveMapReady}
           />
+          {liveMapEnabled && (
+            <HomeHeroLiveMap
+              mapHandleRef={mapRef}
+              initialCamera={heroCamera}
+              themeId={themeId}
+              layers={heroLayers}
+              atmosphere={heroAtmosphere}
+              timezone={activeCity.timezone}
+              onMapReady={() => setLiveMapReady(true)}
+            />
+          )}
         </div>
 
         {/* Soft radial editorial legibility halo behind top-left title & bottom strip */}
@@ -334,7 +368,10 @@ export function HomeExperience() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShareOpen(true)}
+                  onClick={() => {
+                    setLiveMapEnabled(true);
+                    setShareOpen(true);
+                  }}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition ${
                     theme.isDarkUi
                       ? 'text-white/80 hover:bg-white/12 hover:text-white'

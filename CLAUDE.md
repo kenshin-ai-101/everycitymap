@@ -7,9 +7,10 @@ Next.js 16.5 (App Router) + React 19.3 + TypeScript + Tailwind 4 + MapLibre GL 6
 src/app/ - 路由层：首页、Studio、城市指南 SSG、打印尺寸计算器与反向地理编码、城市边界、GHSL 与历史地形图瓦片 API（6 子目录：studio、city、cities、tools、random、api）
 src/components/ - 客户端交互层：Studio 工作台、全主题联展与 JSON 主题弹窗、3D 城市剖面与空间故事标注、共享导出/分享弹窗、i18n 上下文（2 个子目录：deconstruct、studio）
 src/lib/ - 领域与引擎层：16 套主题与 JSON 编解码、城市剖面样式、离屏导出引擎、海报合成、P3 历史策展与合规数据源注册表、GPX、地理编码、MVT 编解码、i18n 字典、专题层 (2子目录: i18n, thematic)
-tests/ - 零依赖 Node 24 原生单元测试与 GEB/i18n/数据源授权门禁（ts-loader.mjs、core-engines.test.mts、shackles-geb.test.mts）
+tests/ - 零依赖 Node 24 原生单元测试与 GEB/i18n/数据源授权/Bundle 边界门禁（ts-loader.mjs、core-engines.test.mts、shackles-geb.test.mts）
+scripts/ - 构建产物校验与生产冒烟脚本（check-bundle-budgets.mjs 路由体积预算门禁、e2e-smoke.mjs Playwright 端到端冒烟）
 docs/ - 调研报告与数据审计归档（2 子目录：data-audits、reports）
-.github/ - GitHub Actions CI 工作流（workflows/ci.yml：typecheck + lint + test + build）
+.github/ - GitHub Actions CI 工作流（workflows/ci.yml：typecheck + lint + test + build + check:budgets + e2e:smoke）
 public/ - 静态资源，含 postinstall 拷入的 maplibre-gl-worker.mjs
 </directory>
 

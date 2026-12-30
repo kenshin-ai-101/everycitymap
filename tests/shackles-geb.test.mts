@@ -378,15 +378,16 @@ test('shackles: bundle boundaries block static jszip/mp4-muxer, full i18n barrel
   }
 
   // 2. Transitive static reachability guard from first-load shells (Homepage, static routes & Studio shell)
-  const FIRST_LOAD_ENTRIES = [
+  const NON_MAP_FIRST_LOAD_ENTRIES = [
     'src/app/layout.tsx',
     'src/app/page.tsx',
     'src/app/cities/page.tsx',
     'src/app/city/[slug]/page.tsx',
     'src/app/tools/print-size-calculator/page.tsx',
-    'src/components/StudioWorkspace.tsx',
   ];
-  const FORBIDDEN_FIRST_LOAD_PACKAGES = new Set(['three', 'jszip', 'mp4-muxer']);
+  const STUDIO_FIRST_LOAD_ENTRIES = ['src/components/StudioWorkspace.tsx'];
+  const FORBIDDEN_ALL_FIRST_LOAD_PACKAGES = new Set(['three', 'jszip', 'mp4-muxer']);
+  const FORBIDDEN_NON_MAP_PACKAGES = new Set(['maplibre-gl', 'three', 'jszip', 'mp4-muxer']);
   const FORBIDDEN_FIRST_LOAD_FILES = new Set([
     FULL_I18N_BARREL,
     ...['zh-CN', 'zh-TW', 'ja', 'ko', 'es', 'de', 'fr'].map((code) =>
@@ -394,7 +395,18 @@ test('shackles: bundle boundaries block static jszip/mp4-muxer, full i18n barrel
     ),
   ]);
 
-  for (const entryRel of FIRST_LOAD_ENTRIES) {
+  const entryChecks: Array<{ entryRel: string; forbiddenPkgs: Set<string> }> = [
+    ...NON_MAP_FIRST_LOAD_ENTRIES.map((entryRel) => ({
+      entryRel,
+      forbiddenPkgs: FORBIDDEN_NON_MAP_PACKAGES,
+    })),
+    ...STUDIO_FIRST_LOAD_ENTRIES.map((entryRel) => ({
+      entryRel,
+      forbiddenPkgs: FORBIDDEN_ALL_FIRST_LOAD_PACKAGES,
+    })),
+  ];
+
+  for (const { entryRel, forbiddenPkgs } of entryChecks) {
     const entryAbs = path.normalize(path.join(ROOT, entryRel));
     assert.ok(internalAdj.has(entryAbs), `Missing first-load entry: ${entryRel}`);
 
@@ -413,7 +425,7 @@ test('shackles: bundle boundaries block static jszip/mp4-muxer, full i18n barrel
     while (queue.length > 0) {
       const cur = queue.shift()!;
       for (const pkg of externalDeps.get(cur) ?? []) {
-        if (FORBIDDEN_FIRST_LOAD_PACKAGES.has(pkg)) {
+        if (forbiddenPkgs.has(pkg)) {
           violations.push(`First-load leak [${entryRel}] reaches "${pkg}": ${tracePath(cur)} -> ${pkg}`);
         }
       }

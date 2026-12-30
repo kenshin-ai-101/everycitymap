@@ -11,6 +11,8 @@
     "lint:fast": "eslint --cache --cache-location .next/cache/eslintcache",
     "typecheck": "tsc --noEmit",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/ts-loader.mjs --test tests/*.test.mts",
+    "check:budgets": "node scripts/check-bundle-budgets.mjs",
+    "e2e:smoke": "node scripts/e2e-smoke.mjs",
     "check": "pnpm run typecheck && pnpm run lint:fast && pnpm run test"
   },
   "dependencies": {

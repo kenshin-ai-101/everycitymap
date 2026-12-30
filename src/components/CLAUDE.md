@@ -24,7 +24,9 @@ FormatCompareModal.tsx: 三档导出规格对比弹窗
 CitySearchModal.tsx: 城市搜索（策展城市 + 在线地理编码）
 HolidayCardOverlay.tsx: 节日画框的 DOM 实时预览（画布内容，不随界面语言变化）
 WeatherOverlay.tsx: 雨/雾/雪天气粒子覆盖层
-HomeExperience.tsx: 首页实时 3D Hero 地图、世界城市云、页脚与按需懒加载搜索/分享弹窗壳层，主体编辑区段委派给 HomeEditorialSections
+HomeExperience.tsx: 首页体验壳层，首屏瞬显 HomeHeroBackdrop 并在空闲或交互时渐进挂载 HomeHeroLiveMap，含世界城市云、页脚与按需懒加载搜索/分享弹窗
+HomeHeroBackdrop.tsx: 零 MapLibre 依赖的首页 SSR/首屏主题化等轴测建筑底图预览画布，实时地图就绪后平滑淡出
+HomeHeroLiveMap.tsx: 首页实时 3D MapCanvas 动态懒加载桥接壳，由 HomeExperience 在空闲或交互时按需挂载
 HomeEditorialSections.tsx: 首页精选地图画廊、三步流程与 8 层城市剖面展示区段，被 HomeExperience 渲染
 CityGuideClient.tsx: 城市指南页的客户端部分（推荐主题、图层说明）
 SiteHeader.tsx: 站点顶部导航
