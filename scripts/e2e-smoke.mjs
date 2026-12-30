@@ -265,6 +265,9 @@ async function main() {
     // Open Split-Screen Comparison Poster Export Modal (PNG + 300 DPI PDF controls)
     await page.locator('[data-testid="compare-export-btn"]').click();
     await page.waitForSelector('[data-testid="compare-export-modal"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="compare-print-marks-toggle"]', { timeout: 5000 });
+    await page.locator('[data-testid="compare-print-marks-toggle"]').click();
+    await page.locator('[data-testid="compare-print-marks-toggle"]').click();
     await page.waitForSelector('[data-testid="compare-export-pdf-btn"]', { timeout: 5000 });
     await page.locator('[data-testid="compare-layout-diagonal"]').click();
     await page.locator('[data-testid="compare-layout-diptych"]').click();
@@ -331,6 +334,12 @@ async function main() {
     await page.locator('button:has-text("37.7749° N, 122.4194° W")').first().click();
     await page.locator('[data-testid="triptych-layout-panoramic"]').click();
     await page.locator('[data-testid="triptych-tier-8k"]').click();
+    await page.waitForSelector('[data-testid="triptych-copy-link-btn"]', { timeout: 5000 });
+    const triptychUrl = await page.locator('[data-testid="triptych-copy-link-btn"]').getAttribute('data-share-url');
+    const triptychPayload = decodeArtworkzPayload(triptychUrl || '');
+    if (!Array.isArray(triptychPayload?.tr) || triptychPayload.tr[5] !== 'HOME · STUDY · LIFE') {
+      throw new Error(`Expected #artworkz= triptych share URL with series title, got ${triptychUrl}`);
+    }
     await page.locator('[data-testid="triptych-preview-stage"] [data-testid="mockup-scene-living"]').click();
     await page.waitForSelector('[data-testid="triptych-preview-stage"] [data-testid="mockup-stage-living"]', { timeout: 5000 });
     await page.locator('[data-testid="studio-triptych-modal"] button[aria-label="Close"]').first().click();

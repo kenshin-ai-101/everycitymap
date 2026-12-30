@@ -172,6 +172,8 @@ export const esCore: MessagesCore = {
     triptychLayoutGallery: 'Tríptico galería',
     triptychLayoutPanoramic: 'Trío panorámico',
     triptychEqualScale: 'Escala real 1:1',
+    triptychCopyLinkBtn: 'Copiar enlace del tríptico',
+    triptychShareCopied: 'Enlace del tríptico copiado',
     triptychDownloadPng: 'Descargar tríptico PNG',
     triptychDownloaded: 'Tríptico guardado: {cities}',
     themeJsonTitle: 'Tema JSON personalizado',

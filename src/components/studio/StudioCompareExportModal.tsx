@@ -7,7 +7,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Columns2, Download, FileText, Loader2, Slash, SplitSquareHorizontal, X } from 'lucide-react';
+import { Columns2, Crop, Download, FileText, Loader2, Slash, SplitSquareHorizontal, X } from 'lucide-react';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import {
   COMPARE_POSTER_TIERS,
@@ -74,6 +74,7 @@ export function StudioCompareExportModal(props: StudioCompareExportModalProps) {
   const { m } = useI18n();
   const [layout, setLayout] = useState<ComparePosterLayout>(initialLayout);
   const [tier, setTier] = useState<ComparePosterTier>('4k');
+  const [printMarks, setPrintMarks] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [rendering, setRendering] = useState(true);
   const [downloading, setDownloading] = useState(false);
@@ -211,10 +212,13 @@ export function StudioCompareExportModal(props: StudioCompareExportModalProps) {
         right,
         onProgress: setProgress,
       });
-      const pdfBlob = await canvasToPrintPdfBlob(canvas, 300);
+      const pdfBlob = await canvasToPrintPdfBlob(canvas, 300, 0.96, {
+        includePrintMarks: printMarks,
+      });
+      const printSuffix = printMarks ? '-print-bleed' : '';
       triggerBlobDownload(
         pdfBlob,
-        `everycitymap-${citySlug}-compare-${layout}-${selectedTier.width}x${selectedTier.height}.pdf`
+        `everycitymap-${citySlug}-compare-${layout}-${selectedTier.width}x${selectedTier.height}${printSuffix}.pdf`
       );
     } finally {
       setDownloading(false);
@@ -377,6 +381,30 @@ export function StudioCompareExportModal(props: StudioCompareExportModalProps) {
                   {downloading
                     ? `${m.studio.compareRendering} ${progress}%`
                     : `${m.studio.compareDownloadBtn} (${selectedTier.width}×${selectedTier.height})`}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="compare-print-marks-toggle"
+                aria-pressed={printMarks}
+                onClick={() => setPrintMarks((v) => !v)}
+                className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-[11px] font-medium transition disabled:opacity-50 ${
+                  printMarks
+                    ? 'border-neutral-950 bg-neutral-950/6 text-neutral-950'
+                    : 'border-black/10 bg-neutral-50/70 text-neutral-600 hover:border-black/22 hover:text-neutral-950'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Crop className="h-3.5 w-3.5 shrink-0" />
+                  <span>{m.export.svgPrintMarksLabel}</span>
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    printMarks ? 'bg-neutral-950 text-white' : 'bg-black/8 text-neutral-500'
+                  }`}
+                >
+                  {printMarks ? '3mm ON' : 'OFF'}
                 </span>
               </button>
               <button

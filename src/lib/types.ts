@@ -205,6 +205,26 @@ export interface AtmosphereState {
   weather: WeatherType;
 }
 
+export interface TriptychShareSlot {
+  /** 策展城市 slug；非策展全球自定义地点时省略 */
+  slug?: string;
+  name?: string;
+  country?: string;
+  lat?: number;
+  lng?: number;
+  defaultZoom?: number;
+}
+
+export interface TriptychShareSnapshot {
+  slots: [TriptychShareSlot, TriptychShareSlot, TriptychShareSlot];
+  themes: [ThemeId, ThemeId, ThemeId];
+  layout: 'gallery' | 'panoramic';
+  darkFrame: boolean;
+  equalScale: boolean;
+  seriesTitle: string;
+  baseZoom: number;
+}
+
 export interface StudioState {
   citySlug: string;
   cityName: string;
@@ -219,6 +239,7 @@ export interface StudioState {
   atmosphere: AtmosphereState;
   storyPins?: CustomStoryPin[];
   showJourneyLine?: boolean;
+  triptych?: TriptychShareSnapshot;
 }
 
 export interface SavedMap {

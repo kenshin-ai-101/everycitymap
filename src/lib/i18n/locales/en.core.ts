@@ -172,6 +172,8 @@ export const enCore: MessagesCore = {
     triptychLayoutGallery: 'Gallery Triptych',
     triptychLayoutPanoramic: 'Panoramic Trio',
     triptychEqualScale: '1:1 Equal Scale',
+    triptychCopyLinkBtn: 'Copy 3-City Share Link',
+    triptychShareCopied: '3-City share link copied',
     triptychDownloadPng: 'Download Triptych PNG',
     triptychDownloaded: 'Saved City Triptych: {cities}',
     themeJsonTitle: 'Custom Theme JSON',

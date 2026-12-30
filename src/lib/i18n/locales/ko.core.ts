@@ -171,6 +171,8 @@ export const koCore: MessagesCore = {
     triptychLayoutGallery: '갤러리 3연작',
     triptychLayoutPanoramic: '파노라마 3연작',
     triptychEqualScale: '1:1 동일 축척',
+    triptychCopyLinkBtn: '3도시 공유 링크 복사',
+    triptychShareCopied: '3도시 공유 링크를 복사했습니다',
     triptychDownloadPng: '3연작 PNG 저장',
     triptychDownloaded: '3도시 트립티크 저장 완료: {cities}',
     themeJsonTitle: '사용자 정의 테마 JSON',

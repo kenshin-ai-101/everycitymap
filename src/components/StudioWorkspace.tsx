@@ -21,6 +21,7 @@ import type {
   ThemeColorOverrides,
   ThemeColorTriplet,
   ThemeId,
+  TriptychShareSnapshot,
 } from '@/lib/types';
 import { MapCanvas, type MapCanvasHandle } from './MapCanvas';
 import { ThematicInsightCard } from './ThematicInsightCard';
@@ -78,6 +79,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
   const [expandedColorThemeId, setExpandedColorThemeId] = useState<ThemeId | null>(null);
   const [contactSheetOpen, setContactSheetOpen] = useState(false);
   const [triptychOpen, setTriptychOpen] = useState(false);
+  const [triptychSnapshot, setTriptychSnapshot] = useState<TriptychShareSnapshot | null>(null);
   const [themeJsonOpen, setThemeJsonOpen] = useState(false);
   const [mode, setMode] = useState<'2d' | '3d'>(initialMode);
   const [camera, setCamera] = useState<CameraState>({
@@ -223,6 +225,11 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     }
   }, [compareOpen, story]);
 
+  const handleHydrateTriptych = useCallback((snap: TriptychShareSnapshot) => {
+    setTriptychSnapshot(snap);
+    setTriptychOpen(true);
+  }, []);
+
   const session = useStudioSessionSync({
     mapRef,
     initialSlug,
@@ -260,6 +267,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     setAtmosphere,
     onApplyThematic: them.handleThematicChange,
     replaceStoryPins: story.replacePins,
+    onHydrateTriptych: handleHydrateTriptych,
     showToast,
     onEscapeKey: handleEscapeKey,
   });
@@ -598,12 +606,17 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
           setExpandedColorThemeId(null);
         }}
         triptychOpen={triptychOpen}
+        triptychInitialSnapshot={triptychSnapshot}
         onOpenTriptych={() => {
           setCompareOpen(false);
           setCompareThematicOverride(null);
+          setTriptychSnapshot(null);
           setTriptychOpen(true);
         }}
-        onCloseTriptych={() => setTriptychOpen(false)}
+        onCloseTriptych={() => {
+          setTriptychOpen(false);
+          setTriptychSnapshot(null);
+        }}
         themeJsonOpen={themeJsonOpen}
         onCloseThemeJson={() => setThemeJsonOpen(false)}
         onApplyImportedTheme={(baseTheme, colors) => {

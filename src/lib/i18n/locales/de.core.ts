@@ -172,6 +172,8 @@ export const deCore: MessagesCore = {
     triptychLayoutGallery: 'Galerie-Triptychon',
     triptychLayoutPanoramic: 'Panorama-Trio',
     triptychEqualScale: '1:1 Maßstab',
+    triptychCopyLinkBtn: '3-Städte-Link kopieren',
+    triptychShareCopied: '3-Städte-Link kopiert',
     triptychDownloadPng: 'Triptychon PNG laden',
     triptychDownloaded: 'Städte-Triptychon gespeichert: {cities}',
     themeJsonTitle: 'Benutzerdefiniertes Theme-JSON',

@@ -167,6 +167,8 @@ export const zhCNCore: MessagesCore = {
     triptychLayoutGallery: '画廊三联',
     triptychLayoutPanoramic: '全景三联',
     triptychEqualScale: '1:1 同比例尺',
+    triptychCopyLinkBtn: '复制三城分享链接',
+    triptychShareCopied: '已复制三城分享链接',
     triptychDownloadPng: '下载三联画 PNG',
     triptychDownloaded: '已保存三城联画：{cities}',
     themeJsonTitle: '自定义主题 JSON',

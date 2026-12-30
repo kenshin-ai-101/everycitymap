@@ -27,6 +27,7 @@ import type {
   ThemeColorOverrides,
   ThemeColorTriplet,
   ThemeId,
+  TriptychShareSnapshot,
 } from '@/lib/types';
 import type { ScreenSelectionRect } from '../AreaCropOverlay';
 import { useI18n } from '../I18nProvider';
@@ -114,6 +115,7 @@ export interface StudioOverlaysProps {
   onCloseContactSheet: () => void;
   onSelectThemeFromSheet: (nextId: ThemeId) => void;
   triptychOpen: boolean;
+  triptychInitialSnapshot: TriptychShareSnapshot | null;
   onOpenTriptych: () => void;
   onCloseTriptych: () => void;
   themeJsonOpen: boolean;
@@ -188,6 +190,7 @@ export function StudioOverlays(props: StudioOverlaysProps) {
     onCloseContactSheet,
     onSelectThemeFromSheet,
     triptychOpen,
+    triptychInitialSnapshot,
     onOpenTriptych,
     onCloseTriptych,
     themeJsonOpen,
@@ -324,11 +327,15 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           citySlug={citySlug}
           cityName={cityName}
           country={country}
+          timezone={timezone}
+          mode={mode}
           camera={camera}
           layers={layers}
+          atmosphere={atmosphere}
           activeThemeId={themeId}
           themeColorOverrides={themeColorOverrides}
           isDarkUi={isDarkUi}
+          initialSnapshot={triptychInitialSnapshot}
           onDownloadedToast={showToast}
         />
       )}

@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 依赖 ./exportPackaging 的 formatCoordinates、./mapScale 的 computeEquivalentZoom/estimateViewportSpanKm/formatScaleSpan、./posterTypography、./themes 与 ./types
- * [OUTPUT]: 对外提供 TriptychLayout、TriptychTier、TriptychTierSpec、TRIPTYCH_TIERS、TriptychPreset、TRIPTYCH_PRESETS、TriptychPanelRect、TriptychGeometry、TriptychCitySlot、computeTriptychGeometry、computeTriptychPanelCameras 与 renderTriptychPosterCanvas
+ * [INPUT]: 依赖 ./cities 的 getCityBySlug、./exportPackaging 的 formatCoordinates、./mapScale 的 computeEquivalentZoom/estimateViewportSpanKm/formatScaleSpan、./posterTypography、./themes 与 ./types
+ * [OUTPUT]: 对外提供 TriptychLayout、TriptychTier、TriptychTierSpec、TRIPTYCH_TIERS、TriptychPreset、TRIPTYCH_PRESETS、TriptychPanelRect、TriptychGeometry、TriptychCitySlot、TriptychCustomPlaceSlot、buildTriptychSlotFromSlug、pickInitialTriptychSlugs、resolveInitialTriptychPlaces、computeTriptychGeometry、computeTriptychPanelCameras 与 renderTriptychPosterCanvas
  * [POS]: lib 的多城三联挂画纯数学布局与 Canvas 2D 合成内核（零 MapLibre 依赖），支持 3 座同比例尺城市联排成幅（画廊三联/全景三联）与 1080p/4K/8K 输出
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+import { getCityBySlug } from './cities';
 import { formatCoordinates } from './exportPackaging';
 import {
   computeEquivalentZoom,
@@ -16,7 +17,83 @@ import {
   POSTER_DISPLAY_SPACING_EM,
 } from './posterTypography';
 import { getTheme } from './themes';
-import type { ThemeId } from './types';
+import type { ThemeId, TriptychShareSnapshot } from './types';
+
+export type TriptychCustomPlaceSlot = Omit<TriptychCitySlot, 'themeId'> | null;
+
+export function buildTriptychSlotFromSlug(
+  slug: string,
+  themeId: ThemeId,
+  fallback?: { slug: string; name: string; country: string; lat: number; lng: number; zoom: number }
+): TriptychCitySlot {
+  const found = getCityBySlug(slug);
+  if (found) {
+    return {
+      slug: found.slug,
+      name: found.name,
+      country: found.country,
+      lat: found.lat,
+      lng: found.lng,
+      defaultZoom: found.defaultZoom,
+      themeId,
+    };
+  }
+  return {
+    slug: fallback?.slug ?? 'tokyo',
+    name: fallback?.name ?? 'Tokyo',
+    country: fallback?.country ?? 'Japan',
+    lat: fallback?.lat ?? 35.6762,
+    lng: fallback?.lng ?? 139.6503,
+    defaultZoom: fallback?.zoom ?? 11.4,
+    themeId,
+  };
+}
+
+export function pickInitialTriptychSlugs(currentSlug: string): [string, string, string] {
+  const defaults = ['tokyo', 'paris', 'newyork', 'london'];
+  const second = defaults.find((s) => s !== currentSlug) ?? 'paris';
+  const third = defaults.find((s) => s !== currentSlug && s !== second) ?? 'newyork';
+  return [currentSlug, second, third];
+}
+
+export function resolveInitialTriptychPlaces(
+  citySlug: string,
+  snapshot?: TriptychShareSnapshot | null
+): {
+  slugs: [string, string, string];
+  customPlaces: [TriptychCustomPlaceSlot, TriptychCustomPlaceSlot, TriptychCustomPlaceSlot];
+} {
+  const fallback = pickInitialTriptychSlugs(citySlug);
+  if (!snapshot) return { slugs: fallback, customPlaces: [null, null, null] };
+
+  const slugs: [string, string, string] = [...fallback];
+  const customPlaces: [TriptychCustomPlaceSlot, TriptychCustomPlaceSlot, TriptychCustomPlaceSlot] = [
+    null,
+    null,
+    null,
+  ];
+  snapshot.slots.forEach((slot, idx) => {
+    if (typeof slot.lat === 'number' && typeof slot.lng === 'number') {
+      const name = slot.name || `${slot.lat.toFixed(4)}, ${slot.lng.toFixed(4)}`;
+      const cleanSlug =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || `spot-${idx + 1}`;
+      customPlaces[idx] = {
+        slug: cleanSlug,
+        name,
+        country: slot.country || '',
+        lat: slot.lat,
+        lng: slot.lng,
+        defaultZoom: slot.defaultZoom ?? 12,
+      };
+    } else if (slot.slug) {
+      slugs[idx] = slot.slug;
+    }
+  });
+  return { slugs, customPlaces };
+}
 
 export type TriptychLayout = 'gallery' | 'panoramic';
 export type TriptychTier = '1080p' | '4k' | '8k';

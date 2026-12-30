@@ -701,6 +701,50 @@ test('artworkz & posterMockupRenderer: round-trips StoryPins in URL hash and com
   assert.equal(decodedDelicate?.layers?.roadWeight, 'delicate');
   assert.equal(decodedDelicate?.layers?.neonGlow, true);
 
+  // 3-City Life Triptych #artworkz= round-trip (curated + worldwide custom coord + series heading)
+  const encodedTriptych = encodeArtworkz({
+    citySlug: 'tokyo',
+    cityName: 'Tokyo',
+    country: 'Japan',
+    timezone: 'Asia/Tokyo',
+    theme: 'paper',
+    mode: '2d',
+    camera: { lng: 139.6503, lat: 35.6762, zoom: 11.8, bearing: 0, pitch: 0 },
+    layers: {
+      hideAllLabels: false,
+      showPoi: false,
+      showPlaceLabels: false,
+      showRoadLabels: false,
+      showBuildings: true,
+    },
+    isolatedLayer: 'all',
+    atmosphere: { live: false, minutes: 720, month: 5, weather: 'clear' },
+    triptych: {
+      slots: [
+        { slug: 'tokyo' },
+        { name: 'Kyoto Spot', country: 'Japan', lat: 35.0116, lng: 135.7681, defaultZoom: 12.2 },
+        { slug: 'paris' },
+      ],
+      themes: ['paper', 'terracotta', 'midnight'],
+      layout: 'panoramic',
+      darkFrame: true,
+      equalScale: true,
+      seriesTitle: 'HOME · UNIVERSITY · LIFE',
+      baseZoom: 11.8,
+    },
+  });
+  const decodedTriptych = decodeArtworkz(`#artworkz=${encodedTriptych}`);
+  assert.ok(decodedTriptych?.triptych, 'Expected decoded triptych snapshot');
+  assert.equal(decodedTriptych?.triptych?.slots[0].slug, 'tokyo');
+  assert.equal(decodedTriptych?.triptych?.slots[1].name, 'Kyoto Spot');
+  assert.equal(decodedTriptych?.triptych?.slots[1].lat, 35.0116);
+  assert.equal(decodedTriptych?.triptych?.slots[2].slug, 'paris');
+  assert.deepEqual(decodedTriptych?.triptych?.themes, ['paper', 'terracotta', 'midnight']);
+  assert.equal(decodedTriptych?.triptych?.layout, 'panoramic');
+  assert.equal(decodedTriptych?.triptych?.darkFrame, true);
+  assert.equal(decodedTriptych?.triptych?.seriesTitle, 'HOME · UNIVERSITY · LIFE');
+  assert.equal(decodedTriptych?.triptych?.baseZoom, 11.8);
+
   assert.equal(Object.keys(FRAME_STYLES).length, 3);
   const portrait = computeMockupFrameRect(1000, 1500, {
     centerX: 1000,

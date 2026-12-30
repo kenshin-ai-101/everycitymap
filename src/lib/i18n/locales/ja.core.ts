@@ -172,6 +172,8 @@ export const jaCore: MessagesCore = {
     triptychLayoutGallery: 'ギャラリー三連',
     triptychLayoutPanoramic: 'パノラマ三連',
     triptychEqualScale: '1:1 同一縮尺',
+    triptychCopyLinkBtn: '3都市共有リンクをコピー',
+    triptychShareCopied: '共有リンクをコピーしました',
     triptychDownloadPng: '三連ポスター PNG 保存',
     triptychDownloaded: '3都市トリプティクを保存しました：{cities}',
     themeJsonTitle: 'カスタムテーマ JSON',

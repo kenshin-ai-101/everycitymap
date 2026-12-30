@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 pako 的 deflateRaw/inflate/inflateRaw、./cities 的 CURATED_CITIES、./customStoryPins 的校验常量、./mapScale 的坐标解析与 ./types 领域类型
- * [OUTPUT]: 提供 encodeArtworkz / decodeArtworkz（含路网粗细、暗黑霓虹发光、自定义地标钉与旅程线的 URL hash 压缩编解码）、本地收藏存取与支持精准经纬度直达的全球地点搜索
+ * [OUTPUT]: 提供 encodeArtworkz / decodeArtworkz（含路网粗细、暗黑霓虹发光、自定义地标钉、旅程线与人生三城三联快照的 URL hash 压缩编解码）、本地收藏存取与支持精准经纬度直达的全球地点搜索
  * [POS]: lib 的状态持久化与分享协议层，被 StudioWorkspace、CitySearchModal 与城市目录页消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -15,14 +15,28 @@ import type {
   StudioState,
   ThemeColorTriplet,
   ThemeId,
+  TriptychShareSlot,
+  TriptychShareSnapshot,
 } from './types';
 import { CURATED_CITIES } from './cities';
 import { sanitizeStoryPin, STORY_PIN_MAX } from './customStoryPins';
 import { parseCoordinateQuery } from './mapScale';
+import { THEMES } from './themes';
 
 const SAVED_MAPS_KEY = 'everycitymap.savedMaps.v1';
+const VALID_THEME_SET = new Set<string>(THEMES.map((t) => t.id));
 
 type CompactPinTuple = [number, number, string, string, string, string, string];
+type CompactTriptychSlot = string | [string, string, number, number, number];
+type CompactTriptychTuple = [
+  [CompactTriptychSlot, CompactTriptychSlot, CompactTriptychSlot],
+  [ThemeId, ThemeId, ThemeId],
+  0 | 1, // layout: 0=gallery, 1=panoramic
+  0 | 1, // darkFrame
+  0 | 1, // equalScale
+  string, // seriesTitle
+  number, // baseZoom
+];
 
 interface ArtworkzPayload {
   v: 1;
@@ -40,6 +54,92 @@ interface ArtworkzPayload {
   a?: [number, number, number, string]; // live, minutes, month, weather
   p?: CompactPinTuple[]; // custom story pins: [lng, lat, title, date, note, icon, color]
   pj?: 0 | 1; // showJourneyLine (omitted when true)
+  tr?: CompactTriptychTuple; // 3-city triptych snapshot
+}
+
+function encodeTriptychTuple(snap: TriptychShareSnapshot): CompactTriptychTuple {
+  const slots = snap.slots.map((s): CompactTriptychSlot => {
+    if (s.slug && typeof s.lat !== 'number') return s.slug.slice(0, 48);
+    if (
+      typeof s.lat === 'number' &&
+      typeof s.lng === 'number' &&
+      Number.isFinite(s.lat) &&
+      Number.isFinite(s.lng)
+    ) {
+      return [
+        (s.name ?? 'Custom').slice(0, 60),
+        (s.country ?? '').slice(0, 48),
+        Number(s.lat.toFixed(4)),
+        Number(s.lng.toFixed(4)),
+        Number((s.defaultZoom ?? 12).toFixed(2)),
+      ];
+    }
+    return (s.slug ?? 'tokyo').slice(0, 48);
+  }) as [CompactTriptychSlot, CompactTriptychSlot, CompactTriptychSlot];
+
+  return [
+    slots,
+    [snap.themes[0], snap.themes[1], snap.themes[2]],
+    snap.layout === 'panoramic' ? 1 : 0,
+    snap.darkFrame ? 1 : 0,
+    snap.equalScale ? 1 : 0,
+    snap.seriesTitle.trim().slice(0, 64),
+    Number(Math.max(8, Math.min(16, snap.baseZoom)).toFixed(2)),
+  ];
+}
+
+function decodeTriptychTuple(raw: unknown): TriptychShareSnapshot | undefined {
+  if (!Array.isArray(raw) || raw.length < 7) return undefined;
+  const [rawSlots, rawThemes, rawLayout, rawDark, rawEqual, rawTitle, rawZoom] = raw;
+  if (!Array.isArray(rawSlots) || rawSlots.length !== 3) return undefined;
+  if (!Array.isArray(rawThemes) || rawThemes.length !== 3) return undefined;
+
+  const parsedSlots: TriptychShareSlot[] = [];
+  for (const item of rawSlots) {
+    if (typeof item === 'string' && item.trim()) {
+      parsedSlots.push({ slug: item.trim().slice(0, 48) });
+    } else if (
+      Array.isArray(item) &&
+      item.length >= 4 &&
+      typeof item[0] === 'string' &&
+      typeof item[2] === 'number' &&
+      typeof item[3] === 'number' &&
+      Number.isFinite(item[2]) &&
+      Number.isFinite(item[3]) &&
+      Math.abs(item[2]) <= 90 &&
+      Math.abs(item[3]) <= 180
+    ) {
+      parsedSlots.push({
+        name: item[0].slice(0, 60),
+        country: typeof item[1] === 'string' ? item[1].slice(0, 48) : '',
+        lat: item[2],
+        lng: item[3],
+        defaultZoom:
+          typeof item[4] === 'number' && Number.isFinite(item[4])
+            ? Math.max(4, Math.min(18, item[4]))
+            : 12,
+      });
+    } else {
+      return undefined;
+    }
+  }
+
+  const themes = rawThemes.map((t) =>
+    typeof t === 'string' && VALID_THEME_SET.has(t) ? (t as ThemeId) : 'paper'
+  ) as [ThemeId, ThemeId, ThemeId];
+
+  return {
+    slots: parsedSlots as [TriptychShareSlot, TriptychShareSlot, TriptychShareSlot],
+    themes,
+    layout: rawLayout === 1 ? 'panoramic' : 'gallery',
+    darkFrame: rawDark === 1,
+    equalScale: rawEqual !== 0,
+    seriesTitle: typeof rawTitle === 'string' ? rawTitle.slice(0, 64) : '',
+    baseZoom:
+      typeof rawZoom === 'number' && Number.isFinite(rawZoom)
+        ? Math.max(8, Math.min(16, rawZoom))
+        : 11.4,
+  };
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -115,6 +215,7 @@ export function encodeArtworkz(state: StudioState): string {
           ...(state.showJourneyLine === false ? { pj: 0 as const } : {}),
         }
       : {}),
+    ...(state.triptych ? { tr: encodeTriptychTuple(state.triptych) } : {}),
   };
 
   try {
@@ -196,6 +297,8 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
           .filter((pin): pin is CustomStoryPin => pin !== null)
       : undefined;
 
+    const triptych = decodeTriptychTuple(data.tr);
+
     return {
       citySlug: data.citySlug,
       cityName: data.cityName,
@@ -210,6 +313,7 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
       ...(storyPins && storyPins.length > 0
         ? { storyPins, showJourneyLine: data.pj !== 0 }
         : {}),
+      ...(triptych ? { triptych } : {}),
     };
   } catch {
     return null;

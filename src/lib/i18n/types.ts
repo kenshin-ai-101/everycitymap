@@ -255,6 +255,8 @@ export interface MessagesCore {
     triptychLayoutGallery: string;
     triptychLayoutPanoramic: string;
     triptychEqualScale: string;
+    triptychCopyLinkBtn: string;
+    triptychShareCopied: string;
     triptychDownloadPng: string;
     triptychDownloaded: string;
     themeJsonTitle: string;

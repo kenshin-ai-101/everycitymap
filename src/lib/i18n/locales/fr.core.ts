@@ -172,6 +172,8 @@ export const frCore: MessagesCore = {
     triptychLayoutGallery: 'Triptyque galerie',
     triptychLayoutPanoramic: 'Trio panoramique',
     triptychEqualScale: 'Échelle réelle 1:1',
+    triptychCopyLinkBtn: 'Copier le lien du triptyque',
+    triptychShareCopied: 'Lien du triptyque copié',
     triptychDownloadPng: 'Télécharger PNG',
     triptychDownloaded: 'Triptyque enregistré : {cities}',
     themeJsonTitle: 'Thème JSON personnalisé',

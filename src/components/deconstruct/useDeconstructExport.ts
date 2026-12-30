@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 react、@/lib/exportPresets、@/lib/exportPackaging、@/lib/deconstructPoster、@/lib/deconstructRecorder、@/lib/videoExporter、@/lib/exportTiers、@/lib/i18n/runtime 与 ../I18nProvider、./types
- * [OUTPUT]: 对外提供 useDeconstructExport Hook，统一管理 3D 剖面两步导出、预览合成、8K 瓦片导出、ZIP/展开 PNG 打包、WebCodecs/GIF 录屏、分享取图与下载轻提示
- * [POS]: components/deconstruct 的导出与录制编排 Hook，消费 DeconstructSceneControls，由 DeconstructView 挂载
+ * [INPUT]: 依赖 react、@/lib/exportPresets、@/lib/exportPackaging、@/lib/deconstructPoster、@/lib/exportTiers、@/lib/i18n/runtime、@/lib/pdfExport、../I18nProvider、./useDeconstructMediaActions 与 ./types
+ * [OUTPUT]: 对外提供 useDeconstructExport Hook，统一管理 3D 剖面两步导出、预览合成、8K 瓦片导出、3mm 印前 PDF 并组合衍生媒体录制/打包动作
+ * [POS]: components/deconstruct 的导出编排主 Hook，组合 useDeconstructMediaActions 并消费 DeconstructSceneControls，由 DeconstructView 挂载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -13,37 +13,24 @@ import {
   renderUnfoldedDeconstructPosterBlob,
   renderUnfoldedDeconstructPosterCanvas,
 } from '@/lib/deconstructPoster';
-import {
-  recordDeconstructGif,
-  recordDeconstructVideo,
-} from '@/lib/deconstructRecorder';
-import {
-  downloadDeconstructZipPack,
-  renderUnfoldedSheetPng,
-  triggerBlobDownload,
-  triggerDataUrlDownload,
-} from '@/lib/exportPackaging';
+import { triggerBlobDownload } from '@/lib/exportPackaging';
 import { EXPORT_PRESETS } from '@/lib/exportPresets';
 import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/exportTiers';
 import type { GiftMarkId, HolidayFrameId } from '@/lib/holidayFrames';
 import { renderProgressText } from '@/lib/i18n/runtime';
 import { pngBlobToPrintPdfBlob } from '@/lib/pdfExport';
-import {
-  exportDeconstructHdVideo,
-  isWebCodecsVideoSupported,
-} from '@/lib/videoExporter';
 import type {
   DeconstructLayerId,
   DeconstructLayout,
   DeconstructPlate,
   ExportCategory,
   PlateMaskShape,
-  ReelChoreography,
   ThemeColorTriplet,
   ThemeId,
 } from '@/lib/types';
 import { useI18n } from '../I18nProvider';
 import type { DeconstructSceneControls } from './types';
+import { useDeconstructMediaActions } from './useDeconstructMediaActions';
 
 export interface UseDeconstructExportOptions {
   citySlug: string;
@@ -119,10 +106,6 @@ export function useDeconstructExport({
   const [exportingHd, setExportingHd] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportStatus, setExportStatus] = useState('');
-  const [downloadingZip, setDownloadingZip] = useState(false);
-  const [reelChoreography, setReelChoreography] = useState<ReelChoreography>('growth');
-  const [recordingKind, setRecordingKind] = useState<null | 'video' | 'gif' | 'hd'>(null);
-  const [recordingProgress, setRecordingProgress] = useState(0);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
   const [sharePosterDataUrl, setSharePosterDataUrl] = useState<string | null>(null);
   const [postDownloadBanner, setPostDownloadBanner] = useState<{
@@ -197,6 +180,43 @@ export function useDeconstructExport({
     return 0.74;
   }, [frameBoxRef, sceneControls]);
 
+  const commonPosterArgs = useMemo(
+    () => ({
+      plates,
+      visibleLayers,
+      mask,
+      themeId,
+      title: posterTitle,
+      showCityName,
+      subtitle: posterSubtitle,
+      lat,
+      lng,
+      showCoords: showPosterCoords,
+      showCallouts: showPosterCallouts,
+      showBorder: showPosterBorder,
+      giftMark,
+      holidayFrame,
+      holidayGreeting,
+    }),
+    [
+      plates,
+      visibleLayers,
+      mask,
+      themeId,
+      posterTitle,
+      showCityName,
+      posterSubtitle,
+      lat,
+      lng,
+      showPosterCoords,
+      showPosterCallouts,
+      showPosterBorder,
+      giftMark,
+      holidayFrame,
+      holidayGreeting,
+    ]
+  );
+
   const generateDeconstructPosterPreview = useCallback(
     async (withSignature?: boolean) => {
       const includeSig =
@@ -208,24 +228,10 @@ export function useDeconstructExport({
 
       if (layout === 'unfold') {
         const canvas = await renderUnfoldedDeconstructPosterCanvas({
-          plates,
-          visibleLayers,
-          mask,
-          themeId,
+          ...commonPosterArgs,
           cardBgHex: activeColors[0],
           width: pw,
           height: ph,
-          title: posterTitle,
-          showCityName,
-          subtitle: posterSubtitle,
-          lat,
-          lng,
-          showCoords: showPosterCoords,
-          showCallouts: showPosterCallouts,
-          showBorder: showPosterBorder,
-          giftMark,
-          holidayFrame,
-          holidayGreeting,
           includeSignature: includeSig,
         });
         setExportPreviewUrl(canvas.toDataURL('image/png'));
@@ -238,29 +244,15 @@ export function useDeconstructExport({
       sceneControls.setExportingLock(true);
       try {
         const canvas = await renderTiledDeconstructPosterCanvas({
+          ...commonPosterArgs,
           renderer: bundle.renderer,
           scene: bundle.scene,
           camera: bundle.camera,
           meshes: bundle.meshes,
-          plates,
-          visibleLayers,
-          mask,
           layout,
-          themeId,
           width: pw,
           height: ph,
           frameHeightRatio: getFrameHeightRatio(),
-          title: posterTitle,
-          showCityName,
-          subtitle: posterSubtitle,
-          lat,
-          lng,
-          showCoords: showPosterCoords,
-          showCallouts: showPosterCallouts,
-          showBorder: showPosterBorder,
-          giftMark,
-          holidayFrame,
-          holidayGreeting,
           includeSignature: includeSig,
         });
         setExportPreviewUrl(canvas.toDataURL('image/png'));
@@ -272,24 +264,10 @@ export function useDeconstructExport({
       exportQuality,
       presetBaseW,
       presetBaseH,
-      plates,
-      visibleLayers,
-      mask,
+      commonPosterArgs,
       layout,
-      themeId,
       activeColors,
       getFrameHeightRatio,
-      posterTitle,
-      showCityName,
-      posterSubtitle,
-      lat,
-      lng,
-      showPosterCoords,
-      showPosterCallouts,
-      showPosterBorder,
-      giftMark,
-      holidayFrame,
-      holidayGreeting,
       sceneControls,
     ]
   );
@@ -304,52 +282,41 @@ export function useDeconstructExport({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [is1080pSelected, exportStep]);
 
-  const runReelRecording = async (kind: 'video' | 'gif' | 'hd') => {
-    if (recordingKind) return;
-    if (layout === 'unfold') {
-      onEnsureStackLayout();
-      await new Promise((r) => setTimeout(r, 200));
-    }
-    const poser = sceneControls.getFramePoser();
-    if (!poser) return;
-
-    setRecordingKind(kind);
-    setRecordingProgress(2);
-    onClearInteractiveOverlays();
-    sceneControls.setExportingLock(true);
-    try {
-      const base = {
-        renderStep: poser,
-        choreography: reelChoreography,
-        citySlug,
-        cityName,
-        themeId,
-        layoutTag: layout,
-        lat,
-        lng,
-        onProgress: (pct: number) => setRecordingProgress(pct),
-        getBadge: () => sceneControls.getFrameBadge(),
-      };
-      const res =
-        kind === 'gif'
-          ? await recordDeconstructGif(base)
-          : kind === 'hd' && isWebCodecsVideoSupported()
-            ? await exportDeconstructHdVideo({
-                ...base,
-                beginViewport: (size) => sceneControls.setExportViewport(size),
-                endViewport: () => sceneControls.setExportViewport(null),
-              })
-            : await recordDeconstructVideo(base);
-      showDownloadToast(fmt(m.deconstruct.recordedToast, { file: res.filename }));
-      onCloseReelMenu();
-    } catch {
-      showDownloadToast(m.deconstruct.recordUnsupported);
-    } finally {
-      sceneControls.setExportingLock(false);
-      setRecordingKind(null);
-      setRecordingProgress(0);
-    }
-  };
+  const media = useDeconstructMediaActions({
+    citySlug,
+    cityName,
+    themeId,
+    deconstructBg,
+    deconstructBgInner,
+    lat,
+    lng,
+    plates,
+    layout,
+    exportStep,
+    exportPreviewUrl,
+    sharePosterDataUrl,
+    sceneControls,
+    onSetExportStep,
+    onEnsureStackLayout,
+    onClearInteractiveOverlays,
+    onCloseReelMenu,
+    showDownloadToast,
+    onOpenZipShareModal: ({ posterDataUrl, message, actionLabel }) => {
+      setSharePosterDataUrl(posterDataUrl);
+      setPostDownloadBanner({
+        message,
+        actionLabel,
+        onAction: () => {
+          setShareModalOpen(false);
+          setPostDownloadBanner(null);
+          setSharePosterDataUrl(null);
+          onSetExportStep(2);
+        },
+      });
+      onSetExportStep(1);
+      setShareModalOpen(true);
+    },
+  });
 
   const handleOpenDownloadFraming = () => {
     onClearInteractiveOverlays();
@@ -377,65 +344,41 @@ export function useDeconstructExport({
   };
 
   const renderMaster3dBlob = async (): Promise<Blob | null> => {
+    const onProgress = (pct: number) => {
+      setExportProgress(pct);
+      setExportStatus(renderProgressText(m, pct));
+    };
+    const shared = {
+      ...commonPosterArgs,
+      width: exportTargetDims.width,
+      height: exportTargetDims.height,
+      includeSignature: TIER_HAS_SIGNATURE[exportQuality],
+      onProgress,
+    };
     if (layout === 'unfold') {
       return await renderUnfoldedDeconstructPosterBlob({
-        plates,
-        visibleLayers,
-        mask,
-        themeId,
+        ...shared,
         cardBgHex: activeColors[0],
-        width: exportTargetDims.width,
-        height: exportTargetDims.height,
-        title: posterTitle,
-        showCityName,
-        subtitle: posterSubtitle,
-        lat,
-        lng,
-        showCoords: showPosterCoords,
-        showCallouts: showPosterCallouts,
-        showBorder: showPosterBorder,
-        giftMark,
-        holidayFrame,
-        holidayGreeting,
-        includeSignature: TIER_HAS_SIGNATURE[exportQuality],
-        onProgress: (pct) => {
-          setExportProgress(pct);
-          setExportStatus(renderProgressText(m, pct));
-        },
       });
     }
     const bundle = sceneControls.getRenderBundle();
     if (!bundle) return null;
     return await renderTiledDeconstructPosterBlob({
+      ...shared,
       renderer: bundle.renderer,
       scene: bundle.scene,
       camera: bundle.camera,
       meshes: bundle.meshes,
-      plates,
-      visibleLayers,
-      mask,
       layout,
-      themeId,
-      width: exportTargetDims.width,
-      height: exportTargetDims.height,
       frameHeightRatio: getFrameHeightRatio(),
-      title: posterTitle,
-      showCityName,
-      subtitle: posterSubtitle,
-      lat,
-      lng,
-      showCoords: showPosterCoords,
-      showCallouts: showPosterCallouts,
-      showBorder: showPosterBorder,
-      giftMark,
-      holidayFrame,
-      holidayGreeting,
-      includeSignature: TIER_HAS_SIGNATURE[exportQuality],
-      onProgress: (pct) => {
-        setExportProgress(pct);
-        setExportStatus(renderProgressText(m, pct));
-      },
     });
+  };
+
+  const build3dExportFilename = (ext: 'png' | 'pdf', bleedSuffix = '') => {
+    const layoutTag =
+      layout === 'unfold' ? 'unfold' : layout === 'stack' ? `${plates.length}-layers` : layout;
+    const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
+    return `everycitymap-${citySlug}-${themeId}-${layoutTag}${holidaySuffix}-${exportTargetDims.width}x${exportTargetDims.height}${bleedSuffix}.${ext}`;
   };
 
   const handleDownloadHighResPoster = async () => {
@@ -448,18 +391,7 @@ export function useDeconstructExport({
     try {
       const blob = await renderMaster3dBlob();
       if (!blob) return;
-      const layoutTag =
-        layout === 'unfold'
-          ? 'unfold'
-          : layout === 'stack'
-            ? `${plates.length}-layers`
-            : layout;
-      const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
-      triggerBlobDownload(
-        blob,
-        `everycitymap-${citySlug}-${themeId}-${layoutTag}${holidaySuffix}-${exportTargetDims.width}x${exportTargetDims.height}.png`
-      );
-
+      triggerBlobDownload(blob, build3dExportFilename('png'));
       const tierLabel =
         exportQuality === '1080p'
           ? m.export.tierLabel1080p
@@ -476,15 +408,13 @@ export function useDeconstructExport({
       setSharePosterDataUrl(holidayFrame === 'none' ? exportPreviewUrl : null);
       setPostDownloadBanner({
         message: fmt(m.export.postDownloadMsg, { tier: tierLabel, city: cityName }),
-        actionLabel:
-          exportQuality === '8k' ? m.export.exportAnotherSize : m.export.downloadFree8k,
+        actionLabel: exportQuality === '8k' ? m.export.exportAnotherSize : m.export.downloadFree8k,
         onAction: () => {
           setShareModalOpen(false);
           setPostDownloadBanner(null);
           setSharePosterDataUrl(null);
-          if (exportQuality === '8k') {
-            onSetExportStep(1);
-          } else {
+          if (exportQuality === '8k') onSetExportStep(1);
+          else {
             setExportQuality('8k');
             onSetExportStep(2);
           }
@@ -511,18 +441,7 @@ export function useDeconstructExport({
       const pdfBlob = await pngBlobToPrintPdfBlob(pngBlob, activePreset.dpi ?? 300, 0.96, {
         includePrintMarks: printMarks,
       });
-      const layoutTag =
-        layout === 'unfold'
-          ? 'unfold'
-          : layout === 'stack'
-            ? `${plates.length}-layers`
-            : layout;
-      const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
-      const printSuffix = printMarks ? '-print-bleed' : '';
-      triggerBlobDownload(
-        pdfBlob,
-        `everycitymap-${citySlug}-${themeId}-${layoutTag}${holidaySuffix}-${exportTargetDims.width}x${exportTargetDims.height}${printSuffix}.pdf`
-      );
+      triggerBlobDownload(pdfBlob, build3dExportFilename('pdf', printMarks ? '-print-bleed' : ''));
       showDownloadToast(
         fmt(m.export.downloadedToast, {
           preset: `${activePreset.name} PDF`,
@@ -534,87 +453,6 @@ export function useDeconstructExport({
       sceneControls.setExportingLock(false);
       setExportingHd(false);
     }
-  };
-
-  const captureShareArtworkSource = useCallback(async (): Promise<
-    HTMLCanvasElement | HTMLImageElement | null
-  > => {
-    if (sharePosterDataUrl) {
-      return await new Promise<HTMLImageElement | null>((resolve) => {
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
-        img.src = sharePosterDataUrl;
-      });
-    }
-
-    if (layout === 'unfold') {
-      const sheetDataUrl = await renderUnfoldedSheetPng(plates, cityName, themeId, lat, lng);
-      return await new Promise<HTMLImageElement | null>((resolve) => {
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
-        img.src = sheetDataUrl;
-      });
-    }
-
-    return sceneControls.captureCanvasSnapshot(deconstructBgInner, deconstructBg, true);
-  }, [
-    sharePosterDataUrl,
-    layout,
-    plates,
-    cityName,
-    themeId,
-    lat,
-    lng,
-    deconstructBg,
-    deconstructBgInner,
-    sceneControls,
-  ]);
-
-  const handleDownloadZip = async () => {
-    setDownloadingZip(true);
-    try {
-      const snapCanvas = exportPreviewUrl
-        ? null
-        : sceneControls.captureCanvasSnapshot(deconstructBgInner, deconstructBg, false);
-      const snap = exportPreviewUrl ?? snapCanvas?.toDataURL('image/png');
-      await downloadDeconstructZipPack({
-        plates,
-        citySlug,
-        cityName,
-        themeId,
-        lat,
-        lng,
-        stackSnapshotDataUrl: snap,
-      });
-      showDownloadToast(
-        fmt(m.deconstruct.downloadedZipToast, { city: cityName, count: plates.length })
-      );
-      if (exportStep === 2) {
-        setSharePosterDataUrl(exportPreviewUrl);
-        setPostDownloadBanner({
-          message: fmt(m.deconstruct.zipBannerMsg, { city: cityName, count: plates.length }),
-          actionLabel: m.deconstruct.backToDownloads,
-          onAction: () => {
-            setShareModalOpen(false);
-            setPostDownloadBanner(null);
-            setSharePosterDataUrl(null);
-            onSetExportStep(2);
-          },
-        });
-        onSetExportStep(1);
-        setShareModalOpen(true);
-      }
-    } finally {
-      setDownloadingZip(false);
-    }
-  };
-
-  const handleDownloadUnfoldedPng = async () => {
-    const url = await renderUnfoldedSheetPng(plates, cityName, themeId, lat, lng);
-    triggerDataUrlDownload(url, `everycitymap-${citySlug}-${themeId}-unfolded-6.png`);
-    showDownloadToast(fmt(m.deconstruct.downloadedUnfoldedToast, { city: cityName }));
   };
 
   const handleExportCategoryChange = (cat: ExportCategory) => {
@@ -695,25 +533,25 @@ export function useDeconstructExport({
     exportingHd,
     exportProgress,
     exportStatus,
-    downloadingZip,
-    reelChoreography,
-    setReelChoreography,
-    recordingKind,
-    recordingProgress,
+    downloadingZip: media.downloadingZip,
+    reelChoreography: media.reelChoreography,
+    setReelChoreography: media.setReelChoreography,
+    recordingKind: media.recordingKind,
+    recordingProgress: media.recordingProgress,
     downloadToast,
     sharePosterDataUrl,
     postDownloadBanner,
     resolvedShareUrl,
-    runReelRecording,
+    runReelRecording: media.runReelRecording,
     handleOpenDownloadFraming,
     handleToggleHolidayMenu,
     handleContinueToStep2,
     handleDownloadHighResPoster,
     handleDownload3dPdf,
-    handleDownloadZip,
-    handleDownloadUnfoldedPng,
+    handleDownloadZip: media.handleDownloadZip,
+    handleDownloadUnfoldedPng: media.handleDownloadUnfoldedPng,
     handleExportCategoryChange,
-    captureShareArtworkSource,
+    captureShareArtworkSource: media.captureShareArtworkSource,
     openShareModal,
     closeShareModal,
   };

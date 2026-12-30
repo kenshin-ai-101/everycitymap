@@ -9,7 +9,8 @@ sceneInteraction.ts: 3D 画布指针拖拽轨道、滚轮缩放、零闪烁射�
 scenePose.ts: 3D 场景相机轨道、每帧姿态解算、纪录片运镜路径缓存、图层标签与 3D 空间故事标注投影控制器（createScenePoseController）
 useDeconstructScene.ts: 3D WebGL 舞台宿主 Hook，管理 RAF 循环、30m DEM 按需采样、生长膜与图板纹理同步并暴露 DeconstructSceneControls
 useDeconstructHistorical.ts: 3D 剖面生长/历史地形图时间轴状态（默认关闭 GHSL 绿膜，从历史沙盘直达或交互时间轴时自动开启）、并行抓取与空间故事标注合并 Hook
-useDeconstructExport.ts: 3D 两步导出、预览合成、8K 瓦片渲染、3mm 印前出血 PDF、ZIP/展开 PNG 打包、WebCodecs/GIF 录屏与分享取图编排 Hook
+useDeconstructExport.ts: 3D 两步导出、预览合成、8K 瓦片渲染与 3mm 印前出血 PDF 主编排 Hook，组合 useDeconstructMediaActions
+useDeconstructMediaActions.ts: 3D 剖面视频/WebCodecs/GIF 录屏、透明分层 ZIP 打包、展开图集 PNG 与分享卡底图捕获子 Hook，由 useDeconstructExport 组合调用
 DeconstructAuxModals.tsx: 3D 剖面辅助覆层与弹窗容器，挂载时间轴、大图灯箱、下载提示条并按需懒加载导出覆层、规格对比与分享弹窗
 DeconstructTopBar.tsx: 顶部城市与 22 主题切换栏（按需展开三色定制）、剖面切分轴、翻书/地形/悬浮提示胶囊与返回按钮
 DeconstructUnfoldGallery.tsx: 3D 悬浮图层标签胶囊（FloatingLayerPills）、2D 展开网格画廊（DeconstructUnfoldGallery）与单层全屏灯箱（LayerLightboxModal）

@@ -33,6 +33,7 @@ import type {
   StudioState,
   ThemeColorOverrides,
   ThemeId,
+  TriptychShareSnapshot,
 } from '@/lib/types';
 import { useI18n } from '../I18nProvider';
 import type { MapCanvasHandle } from '../MapCanvas';
@@ -141,6 +142,7 @@ export interface UseStudioSessionSyncOptions {
     journeyLine?: boolean,
     targetSlug?: string
   ) => void;
+  onHydrateTriptych?: (snapshot: TriptychShareSnapshot) => void;
   showToast: (msg: string) => void;
   onEscapeKey: () => void;
 }
@@ -182,6 +184,7 @@ export function useStudioSessionSync({
   setAtmosphere,
   onApplyThematic,
   replaceStoryPins,
+  onHydrateTriptych,
   showToast,
   onEscapeKey,
 }: UseStudioSessionSyncOptions) {
@@ -221,6 +224,9 @@ export function useStudioSessionSync({
             setCamera(decoded.camera);
             setTimeout(() => mapRef.current?.jumpTo(decoded.camera!), 80);
           }
+          if (decoded.triptych) {
+            onHydrateTriptych?.(decoded.triptych);
+          }
         }
       }
       if (window.location.search) {
@@ -237,6 +243,7 @@ export function useStudioSessionSync({
     initialTheme,
     initialSlug,
     mapRef,
+    onHydrateTriptych,
     replaceStoryPins,
     setAtmosphere,
     setCamera,
