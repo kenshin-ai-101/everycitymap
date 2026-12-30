@@ -23,19 +23,23 @@ function loadPlaywright() {
   }
 }
 
-function hasEncodedStoryPin(url, expectedCount, expectedFirstTitle) {
+function decodeArtworkzPayload(url) {
   const m = url.match(/artworkz=([A-Za-z0-9_-]+)/);
-  if (!m) return false;
+  if (!m) return null;
   try {
-    const data = JSON.parse(inflateRawSync(Buffer.from(m[1], 'base64url')).toString('utf8'));
-    return (
-      Array.isArray(data?.p) &&
-      data.p.length === expectedCount &&
-      data.p[0]?.[2] === expectedFirstTitle
-    );
+    return JSON.parse(inflateRawSync(Buffer.from(m[1], 'base64url')).toString('utf8'));
   } catch {
-    return false;
+    return null;
   }
+}
+
+function hasEncodedStoryPin(url, expectedCount, expectedFirstTitle) {
+  const data = decodeArtworkzPayload(url);
+  return (
+    Array.isArray(data?.p) &&
+    data.p.length === expectedCount &&
+    data.p[0]?.[2] === expectedFirstTitle
+  );
 }
 
 async function waitForServer(baseUrl, timeoutMs = 25000) {
@@ -169,9 +173,7 @@ async function main() {
       if (aria === 'Layers') {
         await page.waitForSelector('[data-testid="road-weight-bold"]', { timeout: 5000 });
         await page.locator('[data-testid="road-weight-bold"]').click();
-        await page.locator('[data-testid="road-weight-balanced"]').click();
         await page.waitForSelector('[data-testid="neon-glow-toggle"]', { timeout: 5000 });
-        await page.locator('[data-testid="neon-glow-toggle"]').click();
         await page.locator('[data-testid="neon-glow-toggle"]').click();
       }
     }
@@ -196,6 +198,10 @@ async function main() {
     }
     if (!hasEncodedStoryPin(sharedUrl, 2, 'Shibuya Crossing')) {
       throw new Error(`Expected #artworkz= hash with 2 pins & "Shibuya Crossing", got ${sharedUrl}`);
+    }
+    const payload = decodeArtworkzPayload(sharedUrl);
+    if (payload?.rw !== 'b' || payload?.ng !== 0) {
+      throw new Error(`Expected #artworkz= to persist rw="b" & ng=0, got rw=${payload?.rw}, ng=${payload?.ng}`);
     }
 
     const freshCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -291,6 +297,11 @@ async function main() {
     await page.waitForSelector('[data-testid="contact-sheet-zip-btn"]', { timeout: 5000 });
     await page.locator('[data-testid="contact-sheet-tab-ribbon"]').click();
     await page.waitForSelector('[data-testid="theme-ribbon-preview-img"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="ribbon-quality-4k"]', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="ribbon-quality-instant"]', { timeout: 5000 });
+    await page.locator('[data-testid="theme-ribbon-preview-img"] [data-testid="mockup-scene-living"]').click();
+    await page.waitForSelector('[data-testid="theme-ribbon-preview-img"] [data-testid="mockup-stage-living"]', { timeout: 5000 });
+    await page.locator('[data-testid="theme-ribbon-preview-img"] [data-testid="mockup-frame-oak"]').click();
     await page.locator('[data-testid="ribbon-preset-coastalInk"]').click();
     await page.locator('[data-testid="ribbon-angle-vertical"]').click();
     await page.locator('[data-testid="ribbon-angle-diagonal"]').click();

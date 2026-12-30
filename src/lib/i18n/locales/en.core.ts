@@ -147,6 +147,8 @@ export const enCore: MessagesCore = {
     ribbonLightMat: 'Gallery White Mat',
     ribbonDarkMat: 'Obsidian Mat',
     ribbonPickThemes: 'Sequence (2–6 themes)',
+    ribbonQuality4k: '4K Offscreen HD',
+    ribbonQualityInstant: 'Instant Preview',
     ribbonDownloadPng: 'Download Ribbon PNG',
     ribbonDownloaded: 'Saved Theme Ribbon poster for {city}',
     themeJsonTitle: 'Custom Theme JSON',

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、@/lib/themeRibbonRenderer、@/lib/pdfExport、@/lib/exportPackaging、@/lib/themes 与 ./I18nProvider
- * [OUTPUT]: 对外提供 ThemeRibbonStudio（多主题色带拼图编排器与实时 PNG/PDF 导出面板）
+ * [INPUT]: 依赖 react、lucide-react、@/lib/themeRibbonRenderer、@/lib/themeRibbonExport（按需）、@/lib/pdfExport、@/lib/exportPackaging、@/lib/themes、./PosterMockupPreview 与 ./I18nProvider
+ * [OUTPUT]: 对外提供 ThemeRibbonStudio（多主题色带拼图编排器、实景挂墙装裱预览与 4K 离屏 PNG/PDF 导出面板）
  * [POS]: components 的多主题色带拼图海报子面板，挂载于 ThemeContactSheetModal 的色带模式标签下
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -16,14 +16,21 @@ import {
   type RibbonBandAngle,
 } from '@/lib/themeRibbonRenderer';
 import { THEMES, getEffectiveThemeColors } from '@/lib/themes';
-import type { CameraState, ThemeColorOverrides, ThemeId } from '@/lib/types';
+import type {
+  CameraState,
+  MapLayerVisibility,
+  ThemeColorOverrides,
+  ThemeId,
+} from '@/lib/types';
 import { useI18n } from './I18nProvider';
+import { PosterMockupPreview } from './PosterMockupPreview';
 
 export interface ThemeRibbonStudioProps {
   citySlug: string;
   cityName: string;
   country: string;
   camera: CameraState;
+  layers: MapLayerVisibility;
   thumbs: Partial<Record<ThemeId, string>>;
   themeColorOverrides: ThemeColorOverrides;
   isDarkUi: boolean;
@@ -35,6 +42,7 @@ export function ThemeRibbonStudio({
   cityName,
   country,
   camera,
+  layers,
   thumbs,
   themeColorOverrides,
   isDarkUi,
@@ -50,8 +58,10 @@ export function ThemeRibbonStudio({
   ]);
   const [angle, setAngle] = useState<RibbonBandAngle>('diagonal');
   const [darkFrame, setDarkFrame] = useState(false);
+  const [hdQuality, setHdQuality] = useState<'4k' | 'instant'>('4k');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [exporting, setExporting] = useState<'png' | 'pdf' | null>(null);
+  const [renderProgress, setRenderProgress] = useState<{ done: number; total: number } | null>(null);
 
   const coordsText = formatCoordinates(camera.lat, camera.lng);
   const readyKey = selectedThemes.map((id) => (thumbs[id] ? '1' : '0')).join('');
@@ -59,8 +69,8 @@ export function ThemeRibbonStudio({
   useEffect(() => {
     let cancelled = false;
     void renderThemeRibbonPosterCanvas({
-      width: 1200,
-      height: 900,
+      width: 1600,
+      height: 1200,
       themes: selectedThemes,
       angle,
       thumbs,
@@ -69,7 +79,7 @@ export function ThemeRibbonStudio({
       coordinatesText: coordsText,
       darkFrame,
     }).then((canvas) => {
-      if (!cancelled) setPreviewUrl(canvas.toDataURL('image/jpeg', 0.9));
+      if (!cancelled) setPreviewUrl(canvas.toDataURL('image/jpeg', 0.92));
     });
     return () => {
       cancelled = true;
@@ -89,33 +99,54 @@ export function ThemeRibbonStudio({
 
   const handleExport = async (format: 'png' | 'pdf') => {
     setExporting(format);
+    setRenderProgress(null);
     try {
-      const canvas = await renderThemeRibbonPosterCanvas({
-        width: 3200,
-        height: 2400,
-        themes: selectedThemes,
-        angle,
-        thumbs,
-        cityName,
-        country,
-        coordinatesText: coordsText,
-        darkFrame,
-      });
+      let canvas: HTMLCanvasElement;
+      if (hdQuality === '4k') {
+        const { renderHighResThemeRibbonCanvas } = await import('@/lib/themeRibbonExport');
+        canvas = await renderHighResThemeRibbonCanvas({
+          themes: selectedThemes,
+          angle,
+          camera,
+          layers,
+          themeColorOverrides,
+          fallbackThumbs: thumbs,
+          cityName,
+          country,
+          coordinatesText: coordsText,
+          darkFrame,
+          onProgress: (done, total) => setRenderProgress({ done, total }),
+        });
+      } else {
+        canvas = await renderThemeRibbonPosterCanvas({
+          width: 2400,
+          height: 1800,
+          themes: selectedThemes,
+          angle,
+          thumbs,
+          cityName,
+          country,
+          coordinatesText: coordsText,
+          darkFrame,
+        });
+      }
       const slug = selectedThemes.join('-');
+      const suffix = hdQuality === '4k' ? '-4k' : '';
       if (format === 'pdf') {
         const pdfBlob = await canvasToPrintPdfBlob(canvas, 300);
-        triggerBlobDownload(pdfBlob, `everycitymap-${citySlug}-ribbon-${slug}.pdf`);
+        triggerBlobDownload(pdfBlob, `everycitymap-${citySlug}-ribbon-${slug}${suffix}.pdf`);
       } else {
         const pngBlob = await new Promise<Blob | null>((resolve) =>
           canvas.toBlob((b) => resolve(b), 'image/png')
         );
         if (pngBlob) {
-          triggerBlobDownload(pngBlob, `everycitymap-${citySlug}-ribbon-${slug}.png`);
+          triggerBlobDownload(pngBlob, `everycitymap-${citySlug}-ribbon-${slug}${suffix}.png`);
         }
       }
       onDownloadedToast?.(fmt(m.studio.ribbonDownloaded, { city: cityName }));
     } finally {
       setExporting(null);
+      setRenderProgress(null);
     }
   };
 
@@ -135,20 +166,21 @@ export function ThemeRibbonStudio({
     >
       <div className="flex flex-col items-center justify-center lg:col-span-7">
         <div
-          className={`relative aspect-[4/3] w-full overflow-hidden rounded-2xl border shadow-lg ${
-            isDarkUi ? 'border-white/12 bg-[#0b0e14]' : 'border-black/10 bg-[#f4f1ea]'
+          className={`flex min-h-[380px] w-full items-center justify-center rounded-2xl border p-3.5 shadow-lg ${
+            isDarkUi ? 'border-white/12 bg-white/[0.04]' : 'border-black/10 bg-[#f6f4ef]/80'
           }`}
         >
           {previewUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={previewUrl}
-              alt={`${cityName} theme ribbon poster`}
-              data-testid="theme-ribbon-preview-img"
-              className="h-full w-full object-contain"
-            />
+            <div data-testid="theme-ribbon-preview-img" className="w-full">
+              <PosterMockupPreview
+                previewUrl={previewUrl}
+                previewAlt={`${cityName} theme ribbon poster`}
+                heading={`${cityName} · ${m.studio.contactSheetTabRibbon}`}
+                presetName={hdQuality === '4k' ? '4K · 3840×2880' : '2K · 2400×1800'}
+              />
+            </div>
           ) : (
-            <div className="flex h-full items-center justify-center">
+            <div className="flex h-[320px] items-center justify-center">
               <Loader2 className="h-5 w-5 animate-spin opacity-50" />
             </div>
           )}
@@ -206,6 +238,25 @@ export function ThemeRibbonStudio({
               className={pillCls(darkFrame)}
             >
               {darkFrame ? m.studio.ribbonDarkMat : m.studio.ribbonLightMat}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="ribbon-quality-4k"
+              onClick={() => setHdQuality('4k')}
+              className={pillCls(hdQuality === '4k')}
+            >
+              {m.studio.ribbonQuality4k}
+            </button>
+            <button
+              type="button"
+              data-testid="ribbon-quality-instant"
+              onClick={() => setHdQuality('instant')}
+              className={pillCls(hdQuality === 'instant')}
+            >
+              {m.studio.ribbonQualityInstant}
             </button>
           </div>
 
@@ -271,7 +322,11 @@ export function ThemeRibbonStudio({
             ) : (
               <Download className="h-3.5 w-3.5" />
             )}
-            <span>{m.studio.ribbonDownloadPng}</span>
+            <span>
+              {exporting === 'png' && renderProgress
+                ? `${renderProgress.done}/${renderProgress.total} · 4K`
+                : m.studio.ribbonDownloadPng}
+            </span>
           </button>
           <button
             type="button"
@@ -285,7 +340,11 @@ export function ThemeRibbonStudio({
             ) : (
               <FileText className="h-3.5 w-3.5" />
             )}
-            <span>{m.export.btnDownloadPdf}</span>
+            <span>
+              {exporting === 'pdf' && renderProgress
+                ? `${renderProgress.done}/${renderProgress.total} · 4K`
+                : m.export.btnDownloadPdf}
+            </span>
           </button>
         </div>
       </div>

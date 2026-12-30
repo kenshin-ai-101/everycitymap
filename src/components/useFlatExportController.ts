@@ -539,6 +539,8 @@ export function useFlatExportController(
         route,
         customPins,
         showJourneyLine,
+        posterStyle,
+        edgeFade,
         posterFont,
         title,
         showCityName,

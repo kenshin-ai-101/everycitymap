@@ -95,6 +95,7 @@ import {
 } from '@/lib/mapStyle';
 import {
   buildVectorPosterSvg,
+  computeSvgPosterLayout,
   escapeXml,
   pointsToSvgPolylinePath,
   ringsToSvgPolygonPath,
@@ -648,6 +649,8 @@ test('artworkz & posterMockupRenderer: round-trips StoryPins in URL hash and com
       showPlaceLabels: true,
       showRoadLabels: false,
       showBuildings: true,
+      roadWeight: 'bold',
+      neonGlow: false,
     },
     isolatedLayer: 'all',
     atmosphere: { live: false, minutes: 780, month: 9, weather: 'clear' },
@@ -662,6 +665,32 @@ test('artworkz & posterMockupRenderer: round-trips StoryPins in URL hash and com
   assert.equal(decoded?.storyPins?.[0].icon, 'star');
   assert.equal(decoded?.storyPins?.[1].title, 'Shibuya');
   assert.equal(decoded?.showJourneyLine, false);
+  assert.equal(decoded?.layers?.roadWeight, 'bold');
+  assert.equal(decoded?.layers?.neonGlow, false);
+
+  const encodedDelicate = encodeArtworkz({
+    citySlug: 'tokyo',
+    cityName: 'Tokyo',
+    country: 'Japan',
+    timezone: 'Asia/Tokyo',
+    theme: 'noir',
+    mode: '2d',
+    camera: { lng: 139.74, lat: 35.66, zoom: 12.2, bearing: 0, pitch: 0 },
+    layers: {
+      hideAllLabels: false,
+      showPoi: false,
+      showPlaceLabels: true,
+      showRoadLabels: false,
+      showBuildings: true,
+      roadWeight: 'delicate',
+      neonGlow: true,
+    },
+    isolatedLayer: 'all',
+    atmosphere: { live: false, minutes: 780, month: 9, weather: 'clear' },
+  });
+  const decodedDelicate = decodeArtworkz(`#artworkz=${encodedDelicate}`);
+  assert.equal(decodedDelicate?.layers?.roadWeight, 'delicate');
+  assert.equal(decodedDelicate?.layers?.neonGlow, true);
 
   assert.equal(Object.keys(FRAME_STYLES).length, 3);
   const portrait = computeMockupFrameRect(1000, 1500, {
@@ -751,6 +780,8 @@ test('projectFile: round-trips .everycitymap.json with custom colors, thematic, 
         showPlaceLabels: true,
         showRoadLabels: false,
         showBuildings: true,
+        roadWeight: 'bold',
+        neonGlow: false,
       },
       isolatedLayer: 'all',
       atmosphere: { live: false, minutes: 960, month: 4, weather: 'clear' },
@@ -772,11 +803,21 @@ test('projectFile: round-trips .everycitymap.json with custom colors, thematic, 
     assert.equal(parsed.data.studio.citySlug, 'paris');
     assert.equal(parsed.data.studio.theme, 'ocean');
     assert.deepEqual(parsed.data.studio.customColors, ['#f0f8fa', '#b8d8e8', '#1a5f7a']);
+    assert.equal(parsed.data.studio.layers.roadWeight, 'bold');
+    assert.equal(parsed.data.studio.layers.neonGlow, false);
     assert.equal(parsed.data.thematic.id, 'cityGrowth');
     assert.equal(parsed.data.thematic.cityGrowthYear, 1990);
     assert.equal(parsed.data.storyPins.length, 1);
     assert.equal(parsed.data.storyPins[0].title, 'Louvre');
     assert.equal(parsed.data.showJourneyLine, false);
+  }
+
+  // Invalid roadWeight in imported JSON is safely dropped instead of corrupting layers
+  const mutatedJson = json.replace('"roadWeight": "bold"', '"roadWeight": "ultra-thick"');
+  const parsedMutated = parseProjectFile(mutatedJson);
+  assert.equal(parsedMutated.ok, true);
+  if (parsedMutated.ok) {
+    assert.equal(parsedMutated.data.studio.layers.roadWeight, undefined);
   }
 
   assert.equal(parseProjectFile('not-json').ok, false);
@@ -918,6 +959,80 @@ test('svgPosterBuilder: emits valid physical-mm layered vector SVG with XML esca
   );
   assert.ok(neonSvg.includes('<filter id="neon-glow"'), 'Neon SVG must emit feGaussianBlur filter');
   assert.ok(neonSvg.includes('id="roads-neon-glow"'), 'Neon SVG must emit glow road group');
+
+  // All 5 poster overlay styles: layout geometry + style-specific SVG structure
+  const styles = ['poster', 'editorial', 'gallery', 'swiss', 'minimal'] as const;
+  for (const styleId of styles) {
+    const rect = computeSvgPosterLayout(900, 1200, styleId);
+    if (styleId === 'gallery') {
+      assert.ok(rect.padX > 0 && rect.padTop > 0 && rect.mapW < 900 && rect.mapH < 1200);
+    } else if (styleId === 'swiss') {
+      assert.equal(rect.padX, 0);
+      assert.equal(rect.padTop, 0);
+      assert.equal(rect.mapW, 900);
+      assert.ok(rect.mapH < 1200);
+    } else {
+      assert.deepEqual(rect, { padX: 0, padTop: 0, padBottom: 0, mapW: 900, mapH: 1200 });
+    }
+
+    const styleSvg = buildVectorPosterSvg(
+      {
+        water: ['M10.0,10.0L50.0,10.0L50.0,50.0Z'],
+        parks: [],
+        buildings: [],
+        roadsMinor: ['M20.0,20.0L80.0,20.0'],
+        roadsMajor: [],
+        roadsMotorway: ['M20.0,60.0L80.0,60.0'],
+        route: [],
+      },
+      {
+        width: 900,
+        height: 1200,
+        physicalWidthMm: 210,
+        physicalHeightMm: 297,
+        ...rect,
+        palette: {
+          background: '#f7f4ee',
+          matBackground: '#fbfaf7',
+          water: '#8eb2c9',
+          park: '#b8d1b0',
+          buildingFill: '#ded9ce',
+          buildingStroke: '#cbc4b7',
+          roadMinor: '#999287',
+          roadMajor: '#4a4640',
+          roadMotorway: '#1e1b18',
+          routeColor: '#e11d48',
+          ink: '#14171c',
+          mutedInk: '#58606d',
+          ruleInk: '#d5d2ca',
+          isDarkUi: false,
+        },
+        title: 'Tokyo',
+        showCityName: true,
+        subtitle: 'Japan',
+        coordinatesText: '35.6762° N / 139.6503° E',
+        showCoords: true,
+        posterFont: 'serif',
+        posterStyle: styleId,
+        themeName: 'Paper',
+        projectedPins: [],
+        showJourneyLine: false,
+      }
+    );
+
+    assert.ok(styleSvg.includes(`data-poster-style="${styleId}"`), `${styleId}: missing style attr`);
+    if (styleId === 'poster') {
+      assert.ok(styleSvg.includes('id="edge-fade-top"') && styleSvg.includes('id="edge-fade-bottom"'));
+    } else if (styleId === 'editorial') {
+      assert.ok(styleSvg.includes('id="editorial-scrim"'));
+    } else if (styleId === 'swiss') {
+      assert.ok(styleSvg.includes('Paper · VECTOR · © OpenStreetMap'));
+    } else if (styleId === 'minimal') {
+      assert.ok(!styleSvg.includes('id="frame-border"'));
+    } else {
+      assert.ok(styleSvg.includes('id="frame-border"'));
+    }
+  }
 });
 
 test('mapStyle: road weight scaling and dark-theme GPU neon glow + luminous core layers', () => {

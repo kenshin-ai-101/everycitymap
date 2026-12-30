@@ -147,6 +147,8 @@ export const frCore: MessagesCore = {
     ribbonLightMat: 'Passe-partout blanc',
     ribbonDarkMat: 'Passe-partout noir',
     ribbonPickThemes: 'Séquence (2–6 thèmes)',
+    ribbonQuality4k: '4K Haute Définition',
+    ribbonQualityInstant: 'Rendu rapide',
     ribbonDownloadPng: 'Télécharger PNG',
     ribbonDownloaded: 'Affiche multi-bandes enregistrée pour {city}',
     themeJsonTitle: 'Thème JSON personnalisé',

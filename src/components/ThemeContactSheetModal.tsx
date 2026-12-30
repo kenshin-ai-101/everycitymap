@@ -425,6 +425,7 @@ export function ThemeContactSheetModal({
             cityName={cityName}
             country={country}
             camera={camera}
+            layers={layers}
             thumbs={thumbs}
             themeColorOverrides={themeColorOverrides}
             isDarkUi={isDarkUi}

@@ -14,6 +14,7 @@ import { ensureMapProtocols } from './mapProtocols';
 import { buildMapStyle, getRoadWeightFactor, isNeonGlowActive } from './mapStyle';
 import {
   buildVectorPosterSvg,
+  computeSvgPosterLayout,
   pointsToSvgPolylinePath,
   ringsToSvgPolygonPath,
   type SvgLayerBuckets,
@@ -24,6 +25,7 @@ import type {
   GpxRoute,
   MapLayerVisibility,
   PosterFontStyle,
+  PosterOverlayStyle,
   ThemeColorTriplet,
   ThemeId,
 } from './types';
@@ -41,6 +43,8 @@ export interface RenderVectorSvgOptions {
   route?: GpxRoute | null;
   customPins?: CustomStoryPin[];
   showJourneyLine?: boolean;
+  posterStyle?: PosterOverlayStyle;
+  edgeFade?: boolean;
   posterFont?: PosterFontStyle;
   title: string;
   showCityName?: boolean;
@@ -82,6 +86,8 @@ export async function renderVectorPosterSvgBlob(
     route,
     customPins = [],
     showJourneyLine = true,
+    posterStyle = 'gallery',
+    edgeFade = false,
     posterFont = 'serif',
     title,
     showCityName = true,
@@ -94,11 +100,7 @@ export async function renderVectorPosterSvgBlob(
   const aspect = targetWidthPx / Math.max(1, targetHeightPx);
   const svgW = aspect >= 1 ? 1200 : Math.round(1200 * aspect);
   const svgH = aspect >= 1 ? Math.round(1200 / aspect) : 1200;
-  const padX = Math.round(svgW * 0.062);
-  const padTop = Math.round(svgH * 0.052);
-  const padBottom = Math.round(svgH * 0.155);
-  const mapW = Math.max(120, svgW - padX * 2);
-  const mapH = Math.max(120, svgH - padTop - padBottom);
+  const { padX, padTop, mapW, mapH } = computeSvgPosterLayout(svgW, svgH, posterStyle);
 
   const container = document.createElement('div');
   container.style.cssText = `position:fixed;left:-10000px;top:0;width:${mapW}px;height:${mapH}px;pointer-events:none;opacity:0;`;
@@ -246,6 +248,9 @@ export async function renderVectorPosterSvgBlob(
       coordinatesText: formatCoordinates(camera.lat, camera.lng),
       showCoords,
       posterFont,
+      posterStyle,
+      edgeFade,
+      themeName: theme.name,
       projectedPins,
       showJourneyLine,
       roadWeightFactor: getRoadWeightFactor(layers.roadWeight),

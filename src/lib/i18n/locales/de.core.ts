@@ -147,6 +147,8 @@ export const deCore: MessagesCore = {
     ribbonLightMat: 'Weißes Passepartout',
     ribbonDarkMat: 'Dunkles Passepartout',
     ribbonPickThemes: 'Abfolge (2–6 Themen)',
+    ribbonQuality4k: '4K Offscreen HD',
+    ribbonQualityInstant: 'Sofort-Export',
     ribbonDownloadPng: 'Streifen-Poster PNG',
     ribbonDownloaded: 'Themen-Streifen-Poster für {city} gespeichert',
     themeJsonTitle: 'Benutzerdefiniertes Theme-JSON',

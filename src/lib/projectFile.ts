@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 ./themes 的 THEMES、./customStoryPins 的 sanitizeStoryPin / STORY_PIN_MAX、./thematic 的 DEFAULT_THEMATIC_STATE / THEMATIC_IDS 与 ./types 领域类型
  * [OUTPUT]: 对外提供 EveryCityMapProjectFile、ParsedProjectSnapshot、serializeProjectFile 与 parseProjectFile（离线作品工程文件序列化与严格校验）
- * [POS]: lib 的离线作品工程文件（.everycitymap.json）协议层，支持保存并完整还原相机、主题、三色自定义、图层、天象、专题与地标旅程线
+ * [POS]: lib 的离线作品工程文件（.everycitymap.json）协议层，支持保存并完整还原相机、主题、三色自定义、图层（含路网粗细与暗黑霓虹）、天象、专题与地标旅程线
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { sanitizeStoryPin, STORY_PIN_MAX } from './customStoryPins';
@@ -20,6 +20,7 @@ import type {
   CustomStoryPin,
   LayerGroupId,
   MapLayerVisibility,
+  RoadWeightStyle,
   ThemeColorTriplet,
   ThemeId,
   WeatherType,
@@ -70,6 +71,7 @@ const VALID_ISOLATED = new Set<string>([
   'streets',
 ]);
 const VALID_THEMATIC = new Set<string>(['none', ...THEMATIC_IDS]);
+const VALID_ROAD_WEIGHTS = new Set<string>(['delicate', 'balanced', 'bold']);
 const VALID_HEX = /^#[0-9a-fA-F]{6}$/;
 
 export function serializeProjectFile(input: ParsedProjectSnapshot): string {
@@ -163,12 +165,20 @@ export function parseProjectFile(rawJson: string): ParseProjectResult {
   }
 
   const layersRaw = (s.layers ?? {}) as Record<string, unknown>;
+  const roadWeight =
+    typeof layersRaw.roadWeight === 'string' && VALID_ROAD_WEIGHTS.has(layersRaw.roadWeight)
+      ? (layersRaw.roadWeight as RoadWeightStyle)
+      : undefined;
+  const neonGlow =
+    typeof layersRaw.neonGlow === 'boolean' ? layersRaw.neonGlow : undefined;
   const layers: MapLayerVisibility = {
     hideAllLabels: Boolean(layersRaw.hideAllLabels),
     showPoi: Boolean(layersRaw.showPoi),
     showPlaceLabels: Boolean(layersRaw.showPlaceLabels),
     showRoadLabels: Boolean(layersRaw.showRoadLabels),
     showBuildings: layersRaw.showBuildings !== undefined ? Boolean(layersRaw.showBuildings) : true,
+    ...(roadWeight ? { roadWeight } : {}),
+    ...(neonGlow !== undefined ? { neonGlow } : {}),
   };
 
   const atmoRaw = (s.atmosphere ?? {}) as Record<string, unknown>;

@@ -235,6 +235,8 @@ export interface MessagesCore {
     ribbonLightMat: string;
     ribbonDarkMat: string;
     ribbonPickThemes: string;
+    ribbonQuality4k: string;
+    ribbonQualityInstant: string;
     ribbonDownloadPng: string;
     ribbonDownloaded: string;
     themeJsonTitle: string;

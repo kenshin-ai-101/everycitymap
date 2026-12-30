@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 pako 的 deflateRaw/inflate/inflateRaw、./cities 的 CURATED_CITIES、./customStoryPins 的校验常量、./mapScale 的坐标解析与 ./types 领域类型
- * [OUTPUT]: 提供 encodeArtworkz / decodeArtworkz（含自定义地标钉与旅程线的 URL hash 压缩编解码）、本地收藏存取与支持精准经纬度直达的全球地点搜索
+ * [OUTPUT]: 提供 encodeArtworkz / decodeArtworkz（含路网粗细、暗黑霓虹发光、自定义地标钉与旅程线的 URL hash 压缩编解码）、本地收藏存取与支持精准经纬度直达的全球地点搜索
  * [POS]: lib 的状态持久化与分享协议层，被 StudioWorkspace、CitySearchModal 与城市目录页消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -35,6 +35,8 @@ interface ArtworkzPayload {
   mode: '2d' | '3d';
   c: [number, number, number, number, number]; // lng, lat, zoom, bearing, pitch
   l?: [number, number, number, number, number]; // hideAll, poi, place, road, buildings
+  rw?: 'd' | 'b'; // roadWeight: delicate ('d') | bold ('b') (omitted when balanced)
+  ng?: 0 | 1; // neonGlow explicit override (omitted when default)
   a?: [number, number, number, string]; // live, minutes, month, weather
   p?: CompactPinTuple[]; // custom story pins: [lng, lat, title, date, note, icon, color]
   pj?: 0 | 1; // showJourneyLine (omitted when true)
@@ -83,6 +85,14 @@ export function encodeArtworkz(state: StudioState): string {
       state.layers.showRoadLabels ? 1 : 0,
       state.layers.showBuildings ? 1 : 0,
     ],
+    ...(state.layers.roadWeight === 'delicate'
+      ? { rw: 'd' as const }
+      : state.layers.roadWeight === 'bold'
+        ? { rw: 'b' as const }
+        : {}),
+    ...(typeof state.layers.neonGlow === 'boolean'
+      ? { ng: state.layers.neonGlow ? (1 as const) : (0 as const) }
+      : {}),
     a: [
       state.atmosphere.live ? 1 : 0,
       Math.round(state.atmosphere.minutes),
@@ -145,6 +155,12 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
           showPlaceLabels: Boolean(data.l[2]),
           showRoadLabels: Boolean(data.l[3]),
           showBuildings: Boolean(data.l[4]),
+          ...(data.rw === 'd'
+            ? { roadWeight: 'delicate' as const }
+            : data.rw === 'b'
+              ? { roadWeight: 'bold' as const }
+              : {}),
+          ...(data.ng === 0 || data.ng === 1 ? { neonGlow: data.ng === 1 } : {}),
         }
       : undefined;
 

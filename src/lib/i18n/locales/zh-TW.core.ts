@@ -142,6 +142,8 @@ export const zhTWCore: MessagesCore = {
     ribbonLightMat: '畫廊白卡紙',
     ribbonDarkMat: '黑曜石卡紙',
     ribbonPickThemes: '自選色帶序列（2–6 套）',
+    ribbonQuality4k: '4K 離屏超清',
+    ribbonQualityInstant: '快速合成',
     ribbonDownloadPng: '下載色帶海報 PNG',
     ribbonDownloaded: '已儲存 {city} 的多主題色帶拼圖',
     themeJsonTitle: '自訂主題 JSON',

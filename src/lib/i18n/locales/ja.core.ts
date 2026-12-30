@@ -147,6 +147,8 @@ export const jaCore: MessagesCore = {
     ribbonLightMat: '白マット',
     ribbonDarkMat: '黒マット',
     ribbonPickThemes: '帯の並び（2〜6テーマ）',
+    ribbonQuality4k: '4K オフスクリーン HD',
+    ribbonQualityInstant: '高速合成',
     ribbonDownloadPng: '帯ポスター PNG 保存',
     ribbonDownloaded: '{city} のテーマ帯ポスターを保存しました',
     themeJsonTitle: 'カスタムテーマ JSON',

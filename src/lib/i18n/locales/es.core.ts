@@ -147,6 +147,8 @@ export const esCore: MessagesCore = {
     ribbonLightMat: 'Paspartú blanco',
     ribbonDarkMat: 'Paspartú oscuro',
     ribbonPickThemes: 'Secuencia (2–6 temas)',
+    ribbonQuality4k: '4K Alta Definición',
+    ribbonQualityInstant: 'Síntesis rápida',
     ribbonDownloadPng: 'Descargar póster PNG',
     ribbonDownloaded: 'Póster de bandas guardado para {city}',
     themeJsonTitle: 'Tema JSON personalizado',
