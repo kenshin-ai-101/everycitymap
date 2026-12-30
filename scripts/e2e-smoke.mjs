@@ -255,6 +255,8 @@ async function main() {
     await page.waitForSelector('button:has-text("Continue")', { timeout: 15000 });
     await page.waitForSelector('[data-testid="radius-preset-8"]', { timeout: 5000 });
     await page.locator('button:has-text("Continue")').first().click();
+    await page.waitForSelector('[data-testid="download-print-pdf-btn"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="download-vector-svg-btn"]', { timeout: 5000 });
     const mockupReady = await page
       .waitForSelector('[data-testid="mockup-stage-flat"]', { timeout: 25000 })
       .then(() => true)

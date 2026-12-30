@@ -398,6 +398,7 @@ export const deCore: MessagesCore = {
     btnDownload300dpi: '300 DPI PNG laden · Kostenlos',
     btnDownload8k: '8K Master PNG laden · Kostenlos',
     btnDownloadPdf: 'Druck-PDF laden (300 DPI)',
+    btnDownloadSvg: 'Vektor-SVG laden',
     nativeScriptTitle: 'Originalschrift',
     noPaymentSub: 'Keine Zahlung · Kein Abo',
     compareAllPlans: 'Alle Formate vergleichen',

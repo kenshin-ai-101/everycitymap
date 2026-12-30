@@ -398,6 +398,7 @@ export const frCore: MessagesCore = {
     btnDownload300dpi: 'Télécharger PNG 300 DPI · Gratuit',
     btnDownload8k: 'Télécharger PNG Master 8K · Gratuit',
     btnDownloadPdf: 'Télécharger PDF imprimable (300 DPI)',
+    btnDownloadSvg: 'Télécharger SVG vectoriel',
     nativeScriptTitle: 'Écriture locale',
     noPaymentSub: 'Aucun paiement · Aucun abonnement',
     compareAllPlans: 'Comparer tous les formats',

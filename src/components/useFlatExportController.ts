@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 react、@/lib/exportEngine、@/lib/exportPackaging、@/lib/exportPresets、@/lib/exportTiers、@/lib/holidayFrames、@/lib/i18n/runtime、@/lib/thematic/food、@/lib/themes、./I18nProvider 与 @/lib/types
- * [OUTPUT]: 对外提供 ExportStudioOverlayProps、useFlatExportController Hook，封装平面地图两步导出的画幅、排版、专题图例、预览合成与高清下载状态流
+ * [INPUT]: 依赖 react、@/lib/exportEngine、@/lib/exportPackaging、@/lib/exportPresets、@/lib/exportTiers、@/lib/holidayFrames、@/lib/i18n/runtime、@/lib/pdfExport、@/lib/svgPosterExport、@/lib/thematic/food、@/lib/themes、./I18nProvider 与 @/lib/types
+ * [OUTPUT]: 对外提供 ExportStudioOverlayProps、useFlatExportController Hook，封装平面地图两步导出的画幅、排版、专题图例、预览合成与 PNG/PDF/矢量 SVG 下载状态流
  * [POS]: components 的平面导出状态与渲染控制器，由 ExportStudioOverlay 挂载以保持弹窗渲染壳层精简
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -21,6 +21,7 @@ import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/expo
 import type { GiftMarkId, HolidayFrameId } from '@/lib/holidayFrames';
 import { renderProgressText } from '@/lib/i18n/runtime';
 import { canvasToPrintPdfBlob } from '@/lib/pdfExport';
+import { renderVectorPosterSvgBlob } from '@/lib/svgPosterExport';
 import type { PublicLifeGroupId, ThematicState } from '@/lib/thematic';
 import { isLabeledCuisine, prettifyCuisine } from '@/lib/thematic/food';
 import type { FoodLegendLabels } from '@/lib/thematic/foodLegend';
@@ -508,6 +509,46 @@ export function useFlatExportController(
     }
   };
 
+  const handleExportSvg = async () => {
+    setRendering(true);
+    setProgress(10);
+    setStatusText(renderProgressText(m, 10));
+    try {
+      const svgDims = tierDims.print;
+      const svgBlob = await renderVectorPosterSvgBlob({
+        targetWidthPx: svgDims.width,
+        targetHeightPx: svgDims.height,
+        dpi: preset.dpi ?? 300,
+        camera,
+        themeId,
+        customColors,
+        layers,
+        route,
+        customPins,
+        showJourneyLine,
+        posterFont,
+        title,
+        showCityName,
+        subtitle,
+        showCoords,
+        onProgress: (p) => {
+          setProgress(p);
+          setStatusText(renderProgressText(m, p));
+        },
+      });
+      triggerBlobDownload(svgBlob, `everycitymap-${citySlug}-${themeId}-vector.svg`);
+      showDownloadToast(
+        fmt(m.export.downloadedToast, {
+          preset: `${preset.name} SVG`,
+          w: svgDims.width,
+          h: svgDims.height,
+        })
+      );
+    } finally {
+      setRendering(false);
+    }
+  };
+
   const captureFlatShareSource = useCallback(async (): Promise<HTMLImageElement | null> => {
     if (!previewUrl) return null;
     return await new Promise<HTMLImageElement | null>((resolve) => {
@@ -596,6 +637,7 @@ export function useFlatExportController(
     handleContinue,
     handleExportDownload,
     handleExportPdf,
+    handleExportSvg,
     captureFlatShareSource,
   };
 }

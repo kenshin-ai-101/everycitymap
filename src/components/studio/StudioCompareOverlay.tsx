@@ -1,26 +1,14 @@
 /**
- * [INPUT]: 依赖 react、next/dynamic、lucide-react、@/lib/themes、@/lib/customStoryPins、@/lib/thematic、@/lib/cityBoundary、@/lib/types、../MapCanvas、./StudioCompareExportModal 与 ../I18nProvider
- * [OUTPUT]: 对外提供 StudioCompareOverlay（分屏卷帘对比模式：双主题 / 昼夜 / 1975 vs 2020 城市扩张，60fps 相机同步与高清 4K/8K 对比海报导出）
- * [POS]: components/studio 的双屏卷帘对比覆层，由 StudioOverlays 通过 next/dynamic 按需懒加载
+ * [INPUT]: 依赖 react、next/dynamic、lucide-react、@/lib/cities、@/lib/themes、@/lib/mapScale、@/lib/customStoryPins、@/lib/thematic、../MapCanvas、./StudioCompareBar、./StudioCompareExportModal、../CitySearchModal 与 ../I18nProvider
+ * [OUTPUT]: 对外提供 CompareMode 与 StudioCompareOverlay（分屏卷帘对比模式：双主题 / 昼夜 / 1975 vs 2020 / 全球双城 1:1 同尺，60fps 相机同步与高清 4K/8K 导出）
+ * [POS]: components/studio 的双屏卷帘对比覆层，顶部控制条委托给 StudioCompareBar，由 StudioOverlays 按需懒加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import {
-  ArrowLeftRight,
-  Download,
-  Globe2,
-  GripVertical,
-  History,
-  Layers2,
-  Moon,
-  Move,
-  RotateCcw,
-  Search,
-  X,
-} from 'lucide-react';
+import { GripVertical } from 'lucide-react';
 import { CURATED_CITIES } from '@/lib/cities';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import type { CustomStoryPin } from '@/lib/customStoryPins';
@@ -31,7 +19,7 @@ import {
   panCoordsByScreenDelta,
 } from '@/lib/mapScale';
 import type { ThematicState } from '@/lib/thematic';
-import { getTheme, THEMES } from '@/lib/themes';
+import { getTheme } from '@/lib/themes';
 import type {
   AtmosphereState,
   BBox,
@@ -45,7 +33,10 @@ import type {
 } from '@/lib/types';
 import { useI18n } from '../I18nProvider';
 import { MapCanvas, type MapCanvasHandle } from '../MapCanvas';
+import { StudioCompareBar, type CompareMode } from './StudioCompareBar';
 import { cityFocusBounds } from './useStudioLocationAndRoutes';
+
+export type { CompareMode };
 
 const StudioCompareExportModal = dynamic(
   () =>
@@ -56,8 +47,6 @@ const CitySearchModal = dynamic(
   () => import('../CitySearchModal').then((mod) => mod.CitySearchModal),
   { ssr: false }
 );
-
-export type CompareMode = 'theme' | 'daynight' | 'growth' | 'cities';
 
 export interface StudioCompareOverlayProps {
   citySlug: string;
@@ -528,204 +517,36 @@ export function StudioCompareOverlay({
         </span>
       </div>
 
-      {/* Top floating compare controls bar */}
-      <div
-        data-testid="compare-mode-bar"
-        className={`pointer-events-auto fixed top-4 left-1/2 z-30 flex -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-2xl px-2.5 py-1.5 ${barGlass}`}
-      >
-        <div className="flex items-center gap-1">
-          {(
-            [
-              { id: 'theme', label: m.studio.compareDualTheme, icon: Layers2 },
-              { id: 'daynight', label: m.studio.compareDayNight, icon: Moon },
-              { id: 'growth', label: m.studio.compareGrowth, icon: History },
-              { id: 'cities', label: m.studio.compareDualCity, icon: Globe2 },
-            ] as const
-          ).map(({ id, label, icon: Icon }) => {
-            const active = compareMode === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                data-testid={`compare-mode-${id}`}
-                onClick={() => setCompareMode(id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
-                  active
-                    ? isDarkUi
-                      ? 'bg-white text-neutral-950'
-                      : 'bg-neutral-950 text-white'
-                    : isDarkUi
-                      ? 'text-white/75 hover:bg-white/10 hover:text-white'
-                      : 'text-neutral-700 hover:bg-black/6 hover:text-neutral-950'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {compareMode === 'theme' && (
-          <>
-            <div className="mx-0.5 h-5 w-px bg-current opacity-15" />
-            <label className="sr-only" htmlFor="compare-right-theme-select">
-              {m.studio.compareRightTheme}
-            </label>
-            <select
-              id="compare-right-theme-select"
-              data-testid="compare-right-theme-select"
-              value={rightThemeId}
-              onChange={(e) => setRightThemeId(e.target.value as ThemeId)}
-              className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none ${
-                isDarkUi
-                  ? 'border-white/15 bg-[#1b202b] text-white'
-                  : 'border-black/10 bg-neutral-100 text-neutral-900'
-              }`}
-            >
-              {THEMES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {m.themes[t.id].name}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              data-testid="compare-swap-btn"
-              title={m.studio.compareSwap}
-              aria-label={m.studio.compareSwap}
-              onClick={() => {
-                const prevLeft = leftThemeId;
-                const prevRight = rightThemeId;
-                setRightThemeId(prevLeft);
-                onSwapLeftTheme(prevRight);
-              }}
-              className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
-                isDarkUi ? 'hover:bg-white/12' : 'hover:bg-black/8'
-              }`}
-            >
-              <ArrowLeftRight className="h-3.5 w-3.5" />
-            </button>
-          </>
-        )}
-
-        {compareMode === 'cities' && (
-          <>
-            <div className="mx-0.5 h-5 w-px bg-current opacity-15" />
-            <label className="sr-only" htmlFor="compare-right-city-select">
-              {m.studio.compareRightCity}
-            </label>
-            <select
-              id="compare-right-city-select"
-              data-testid="compare-right-city-select"
-              value={customRightPlace ? '__custom__' : rightCity.slug}
-              onChange={(e) => {
-                if (e.target.value === '__custom__') return;
-                setCustomRightPlace(null);
-                setRightCenterOverride(null);
-                setRightCitySlug(e.target.value);
-              }}
-              className={`max-w-[140px] rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none ${
-                isDarkUi
-                  ? 'border-white/15 bg-[#1b202b] text-white'
-                  : 'border-black/10 bg-neutral-100 text-neutral-900'
-              }`}
-            >
-              {customRightPlace && (
-                <option value="__custom__">{customRightPlace.name}</option>
-              )}
-              {CURATED_CITIES.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              data-testid="compare-search-right-city-btn"
-              title={m.studio.compareSearchCity}
-              aria-label={m.studio.compareSearchCity}
-              onClick={() => setRightSearchOpen(true)}
-              className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
-                isDarkUi ? 'hover:bg-white/12' : 'hover:bg-black/8'
-              }`}
-            >
-              <Search className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              data-testid="compare-right-pan-toggle"
-              title={m.studio.comparePanRight}
-              aria-label={m.studio.comparePanRight}
-              aria-pressed={rightPanMode}
-              onClick={() => setRightPanMode((v) => !v)}
-              className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
-                rightPanMode
-                  ? isDarkUi
-                    ? 'bg-white text-neutral-950'
-                    : 'bg-neutral-950 text-white'
-                  : isDarkUi
-                    ? 'hover:bg-white/12'
-                    : 'hover:bg-black/8'
-              }`}
-            >
-              <Move className="h-3.5 w-3.5" />
-            </button>
-            {rightCenterOverride && (
-              <button
-                type="button"
-                data-testid="compare-recenter-right-btn"
-                title={m.studio.compareRecenterRight}
-                aria-label={m.studio.compareRecenterRight}
-                onClick={() => setRightCenterOverride(null)}
-                className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
-                  isDarkUi ? 'hover:bg-white/12' : 'hover:bg-black/8'
-                }`}
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <span
-              data-testid="compare-scale-badge"
-              className={`hidden rounded-lg px-2 py-1 font-mono text-[10px] font-semibold sm:inline-block ${
-                isDarkUi ? 'bg-white/10 text-white/80' : 'bg-black/6 text-neutral-700'
-              }`}
-            >
-              1:1 · ⌀ {groundSpanLabel}
-            </span>
-          </>
-        )}
-
-        <div className="mx-0.5 h-5 w-px bg-current opacity-15" />
-
-        <button
-          type="button"
-          data-testid="compare-export-btn"
-          onClick={() => setExportModalOpen(true)}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
-            isDarkUi
-              ? 'bg-white text-neutral-950 hover:bg-neutral-200'
-              : 'bg-neutral-950 text-white hover:bg-neutral-800'
-          }`}
-        >
-          <Download className="h-3.5 w-3.5" />
-          <span>{m.studio.compareExportBtn}</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="compare-close-btn"
-          onClick={onClose}
-          title={m.common.close}
-          aria-label={m.common.close}
-          className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
-            isDarkUi ? 'hover:bg-white/12' : 'hover:bg-black/8'
-          }`}
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+      <StudioCompareBar
+        compareMode={compareMode}
+        isDarkUi={isDarkUi}
+        barGlass={barGlass}
+        leftThemeId={leftThemeId}
+        rightThemeId={rightThemeId}
+        customRightCityName={customRightPlace?.name ?? null}
+        rightCitySlug={rightCity.slug}
+        rightPanMode={rightPanMode}
+        hasRightCenterOverride={Boolean(rightCenterOverride)}
+        groundSpanLabel={groundSpanLabel}
+        onChangeMode={setCompareMode}
+        onChangeRightTheme={setRightThemeId}
+        onSwapThemes={() => {
+          const prevLeft = leftThemeId;
+          const prevRight = rightThemeId;
+          setRightThemeId(prevLeft);
+          onSwapLeftTheme(prevRight);
+        }}
+        onSelectCuratedRightCity={(slug) => {
+          setCustomRightPlace(null);
+          setRightCenterOverride(null);
+          setRightCitySlug(slug);
+        }}
+        onOpenRightCitySearch={() => setRightSearchOpen(true)}
+        onToggleRightPanMode={() => setRightPanMode((v) => !v)}
+        onRecenterRightCity={() => setRightCenterOverride(null)}
+        onOpenExportModal={() => setExportModalOpen(true)}
+        onClose={onClose}
+      />
     </div>
 
     {exportModalOpen && (

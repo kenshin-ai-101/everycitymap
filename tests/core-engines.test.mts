@@ -81,6 +81,12 @@ import {
 import { buildSinglePagePrintPdf } from '@/lib/pdfExport';
 import { parseProjectFile, serializeProjectFile } from '@/lib/projectFile';
 import {
+  buildVectorPosterSvg,
+  escapeXml,
+  pointsToSvgPolylinePath,
+  ringsToSvgPolygonPath,
+} from '@/lib/svgPosterBuilder';
+import {
   BoundedTtlCache,
   buildEdgeCacheHeaders,
   buildRateLimitHeaders,
@@ -757,4 +763,90 @@ test('projectFile: round-trips .everycitymap.json with custom colors, thematic, 
 
   assert.equal(parseProjectFile('not-json').ok, false);
   assert.equal(parseProjectFile('{"format":"other","version":1}').ok, false);
+});
+
+test('svgPosterBuilder: emits valid physical-mm layered vector SVG with XML escaping and StoryPins', () => {
+  assert.equal(escapeXml('A & B <"C">'), 'A &amp; B &lt;&quot;C&quot;&gt;');
+  assert.equal(pointsToSvgPolylinePath([[10, 20], [30.25, 40.5]]), 'M10.0,20.0L30.3,40.5');
+  assert.equal(pointsToSvgPolylinePath([[10, 20]]), '');
+  assert.equal(
+    ringsToSvgPolygonPath([[[0, 0], [10, 0], [10, 10]]]),
+    'M0.0,0.0L10.0,0.0L10.0,10.0Z'
+  );
+
+  const pin = createCustomStoryPin({ lat: 35.68, lng: 139.75, title: 'A & B <Tower>', index: 0 });
+  const pin2 = createCustomStoryPin({ lat: 35.69, lng: 139.76, title: 'Harbor', index: 1 });
+  const svg = buildVectorPosterSvg(
+    {
+      water: ['M10.0,10.0L50.0,10.0L50.0,50.0Z'],
+      waterways: ['M12.0,20.0L48.0,25.0'],
+      parks: ['M60.0,60.0L90.0,60.0L90.0,90.0Z'],
+      buildings: ['M100.0,100.0L110.0,100.0L110.0,110.0Z'],
+      roadsMinor: ['M20.0,20.0L80.0,20.0'],
+      roadsMajor: ['M20.0,40.0L80.0,40.0'],
+      roadsMotorway: ['M20.0,60.0L80.0,60.0'],
+      route: ['M25.0,25.0L75.0,75.0'],
+    },
+    {
+      width: 900,
+      height: 1200,
+      physicalWidthMm: 210,
+      physicalHeightMm: 297,
+      padX: 56,
+      padTop: 62,
+      mapW: 788,
+      mapH: 952,
+      palette: {
+        background: '#f7f4ee',
+        matBackground: '#fbfaf7',
+        water: '#8eb2c9',
+        park: '#b8d1b0',
+        buildingFill: '#ded9ce',
+        buildingStroke: '#cbc4b7',
+        roadMinor: '#999287',
+        roadMajor: '#4a4640',
+        roadMotorway: '#1e1b18',
+        routeColor: '#e11d48',
+        ink: '#14171c',
+        mutedInk: '#58606d',
+        ruleInk: '#d5d2ca',
+        isDarkUi: false,
+      },
+      title: 'Tokyo & Bay',
+      showCityName: true,
+      subtitle: 'Autumn <2026>',
+      coordinatesText: '35.6762° N / 139.6503° E',
+      showCoords: true,
+      posterFont: 'serif',
+      projectedPins: [
+        { x: 200, y: 300, index: 0, pin },
+        { x: 400, y: 500, index: 1, pin: pin2 },
+      ],
+      showJourneyLine: true,
+    }
+  );
+
+  assert.ok(svg.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+  assert.ok(svg.includes('width="210.0mm" height="297.0mm"'));
+  for (const id of [
+    'id="background"',
+    'id="water"',
+    'id="waterways"',
+    'id="parks"',
+    'id="buildings"',
+    'id="roads-minor"',
+    'id="roads-major"',
+    'id="roads-motorway"',
+    'id="gpx-route"',
+    'id="story-pins"',
+    'id="story-journey-line"',
+    'id="frame-border"',
+    'id="typography"',
+  ]) {
+    assert.ok(svg.includes(id), `Missing SVG layer ${id}`);
+  }
+  assert.ok(svg.includes('TOKYO &amp; BAY'), 'Title must be XML-escaped');
+  assert.ok(svg.includes('Autumn &lt;2026&gt;'), 'Subtitle must be XML-escaped');
+  assert.ok(svg.includes('A &amp; B &lt;Tower&gt;'), 'Pin label must be XML-escaped');
+  assert.ok(svg.trimEnd().endsWith('</svg>'));
 });

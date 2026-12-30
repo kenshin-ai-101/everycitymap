@@ -14,6 +14,7 @@ import {
   Download,
   FileText,
   Loader2,
+  PenTool,
   Sparkles,
   TreePine,
   X,
@@ -39,6 +40,7 @@ export interface ExportTierPanelProps {
   busyLabel: string;
   onDownload: () => void;
   onDownloadPdf?: () => void;
+  onDownloadSvg?: () => void;
   onOpenCompare: () => void;
   /** 可选底部扩展卡（例如 3D 透明分层 PNG 压缩包 .ZIP 按钮） */
   extraFooter?: ReactNode;
@@ -55,6 +57,7 @@ export function ExportTierPanel({
   busyLabel,
   onDownload,
   onDownloadPdf,
+  onDownloadSvg,
   onOpenCompare,
   extraFooter,
 }: ExportTierPanelProps) {
@@ -191,17 +194,33 @@ export function ExportTierPanel({
           </span>
         </button>
 
-        {onDownloadPdf && (
-          <button
-            type="button"
-            disabled={busy}
-            data-testid="download-print-pdf-btn"
-            onClick={onDownloadPdf}
-            className="flex w-full items-center justify-center gap-2 rounded-full border border-black/14 bg-white py-2.5 text-xs font-semibold text-neutral-900 transition hover:bg-neutral-50 disabled:opacity-55"
-          >
-            <FileText className="h-3.5 w-3.5" />
-            <span>{m.export.btnDownloadPdf}</span>
-          </button>
+        {(onDownloadPdf || onDownloadSvg) && (
+          <div className={onDownloadPdf && onDownloadSvg ? 'grid grid-cols-2 gap-2' : ''}>
+            {onDownloadPdf && (
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="download-print-pdf-btn"
+                onClick={onDownloadPdf}
+                className="flex w-full items-center justify-center gap-1.5 rounded-full border border-black/14 bg-white px-3 py-2.5 text-xs font-semibold text-neutral-900 transition hover:bg-neutral-50 disabled:opacity-55"
+              >
+                <FileText className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{m.export.btnDownloadPdf}</span>
+              </button>
+            )}
+            {onDownloadSvg && (
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="download-vector-svg-btn"
+                onClick={onDownloadSvg}
+                className="flex w-full items-center justify-center gap-1.5 rounded-full border border-black/14 bg-white px-3 py-2.5 text-xs font-semibold text-neutral-900 transition hover:bg-neutral-50 disabled:opacity-55"
+              >
+                <PenTool className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{m.export.btnDownloadSvg}</span>
+              </button>
+            )}
+          </div>
         )}
 
         <div className="flex items-center justify-between px-1 text-xs text-neutral-500">

@@ -397,6 +397,7 @@ export const koCore: MessagesCore = {
     btnDownload300dpi: '300 DPI PNG 다운로드 · 무료',
     btnDownload8k: '8K 마스터 PNG 다운로드 · 무료',
     btnDownloadPdf: '인쇄용 PDF 저장 (300 DPI)',
+    btnDownloadSvg: '벡터 SVG 저장',
     nativeScriptTitle: '현지어 제목',
     noPaymentSub: '결제 없음 · 구독 없음',
     compareAllPlans: '모든 사양 비교',

@@ -398,6 +398,7 @@ export const enCore: MessagesCore = {
     btnDownload300dpi: 'Download 300 DPI PNG · Free',
     btnDownload8k: 'Download 8K Master PNG · Free',
     btnDownloadPdf: 'Download Print PDF (300 DPI)',
+    btnDownloadSvg: 'Download Vector SVG',
     nativeScriptTitle: 'Native script',
     noPaymentSub: 'No payment · No subscription',
     compareAllPlans: 'Compare all plans',

@@ -398,6 +398,7 @@ export const esCore: MessagesCore = {
     btnDownload300dpi: 'Descargar PNG 300 DPI · Gratis',
     btnDownload8k: 'Descargar PNG Maestro 8K · Gratis',
     btnDownloadPdf: 'Descargar PDF de impresión (300 DPI)',
+    btnDownloadSvg: 'Descargar SVG vectorial',
     nativeScriptTitle: 'Escritura nativa',
     noPaymentSub: 'Sin pago · Sin suscripción',
     compareAllPlans: 'Comparar formatos',

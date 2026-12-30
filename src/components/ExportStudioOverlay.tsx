@@ -341,6 +341,7 @@ export function ExportStudioOverlay(props: ExportStudioOverlayProps) {
               busyLabel={ctrl.statusText}
               onDownload={() => void ctrl.handleExportDownload()}
               onDownloadPdf={() => void ctrl.handleExportPdf()}
+              onDownloadSvg={() => void ctrl.handleExportSvg()}
               onOpenCompare={() => ctrl.setCompareModalOpen(true)}
             />
           }

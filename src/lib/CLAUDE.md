@@ -4,7 +4,8 @@
 成员清单
 types.ts: 全局领域类型（ThemeId、LayerGroupId/DeconstructLayerId、PosterOverlayStyle、PosterFontStyle、City、StudioState、SavedMap 等），所有层的共同语言
 themes.ts: 视觉数据层（不构建样式）——汇总 20 套主题调色板（含 posterText / reliefTone / 剖面色阶）、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
-posterThemes.ts: 12 套源自 maptoposter（MIT）色板的策展海报主题扩展（terracotta / autumn / cobalt / noir / sunset / pastel / ocean / forest / copper / emerald / midnight / cyberpunk）与对应三色预设表，被 themes.ts 汇总导出
+posterThemes.ts: 前 8 套源自 maptoposter（MIT）色板的策展海报主题（terracotta / noir / sunset / pastel / copper / emerald / midnight / cyberpunk）并汇总 posterThemesExtra，被 themes.ts 统一导出
+posterThemesExtra.ts: 后 4 套源自 maptoposter 色板的策展海报主题分片（autumn / cobalt / ocean / forest）与对应三色预设及简称表，由 posterThemes.ts 合并导出
 customThemeJson.ts: 自定义主题 JSON 序列化、导入校验与分享参数编解码，兼容 EveryCityMap v1 与 maptoposter JSON 格式
 customStoryPins.ts: 自定义地标钉与旅程故事线内核（本地存储、GeoJSON 生成、MapLibre 图层同步、3D 空间故事转换与高分辨率海报 Canvas 绘点），零运行时重依赖
 sources.json: 全球与历史数据源授权合规注册表（协议、商业许可标记与署名），由 historicalPlaces 与自动化测试门禁共同校验
@@ -29,6 +30,8 @@ posterMockupRenderer.ts: 纯 Canvas 2D 实景装裱 Mockup 渲染内核（2000×
 comparePosterRenderer.ts: 分屏卷帘高清对比海报合成引擎（卷帘/斜切/双联画三版式、双城同比例尺、1080p/4K/8K 印刷级 PNG 合成），被 StudioCompareExportModal 消费
 mapScale.ts: Web Mercator 真实物理尺度换算内核（跨纬度 1:1 等价缩放、等尺航向平移、视口跨度与 4/8/12/18km 半径预设），被双城对比与海报取景消费
 pdfExport.ts: 零第三方依赖的单页 300 DPI 印刷级 PDF 1.4 离线封装器，被平面海报、3D 剖面海报与分屏对比海报导出统一消费
+svgPosterBuilder.ts: 纯真矢量分层 SVG 海报文档构建器（零 MapLibre/DOM 依赖），输出带精确物理毫米尺寸与分层语义组的可编辑 SVG 源码
+svgPosterExport.ts: MapLibre 离屏矢量瓦片抽取与分层 SVG 海报导出管线，由 useFlatExportController 按需调用
 projectFile.ts: 离线作品工程文件（.everycitymap.json）序列化与严格校验协议层，支持完整备份与还原相机、主题、三色定制、专题与地标旅程线
 deconstructCapture.ts: 城市剖面离屏 MapLibre 分层捕手，按切分轴与分层前缀逐层截图并测算覆盖率（createDeconstructCaptureView、captureDeconstructPlates、waitForMapIdle/waitTwoFrames）
 exportPackaging.ts: 坐标格式化、分享卡快照、展开图集 PNG、按需动态加载 jszip 的多图层 ZIP 打包与浏览器文件下载触发器

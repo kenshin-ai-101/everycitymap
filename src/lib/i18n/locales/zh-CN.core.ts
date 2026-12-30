@@ -387,6 +387,7 @@ export const zhCNCore: MessagesCore = {
     btnDownload300dpi: '免费下载 300 DPI 高清 PNG',
     btnDownload8k: '免费下载 8K 超清母版 PNG',
     btnDownloadPdf: '下载印刷级 PDF (300 DPI)',
+    btnDownloadSvg: '下载矢量 SVG',
     nativeScriptTitle: '母语原生字标',
     noPaymentSub: '无需付费 · 无需订阅',
     compareAllPlans: '对比全部规格',

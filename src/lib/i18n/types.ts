@@ -484,6 +484,7 @@ export interface MessagesCore {
     btnDownload300dpi: string;
     btnDownload8k: string;
     btnDownloadPdf: string;
+    btnDownloadSvg: string;
     nativeScriptTitle: string;
     noPaymentSub: string;
     compareAllPlans: string;

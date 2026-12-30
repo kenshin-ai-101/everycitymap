@@ -398,6 +398,7 @@ export const jaCore: MessagesCore = {
     btnDownload300dpi: '300 DPI PNG をダウンロード · 無料',
     btnDownload8k: '8K マスター PNG をダウンロード · 無料',
     btnDownloadPdf: '印刷用 PDF を保存 (300 DPI)',
+    btnDownloadSvg: 'ベクター SVG を保存',
     nativeScriptTitle: '現地表記タイトル',
     noPaymentSub: '課金なし · サブスクなし',
     compareAllPlans: '全仕様を比較',
