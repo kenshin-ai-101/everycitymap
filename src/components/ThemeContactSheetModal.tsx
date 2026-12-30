@@ -198,7 +198,7 @@ export function ThemeContactSheetModal({
       const subLine = [
         country ? country.toUpperCase() : '',
         formatCoordinates(camera.lat, camera.lng),
-        '16 CURATED THEMES',
+        `${THEMES.length} CURATED THEMES`,
       ]
         .filter(Boolean)
         .join('  ·  ');

@@ -7,17 +7,20 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { getCityBySlug } from '@/lib/cities';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import type { CustomStoryPin } from '@/lib/customStoryPins';
 import {
   renderHighResPoster,
   renderHighResPosterBlob,
+  renderHighResPosterCanvas,
 } from '@/lib/exportEngine';
 import { formatCoordinates, triggerBlobDownload } from '@/lib/exportPackaging';
 import { EXPORT_PRESETS } from '@/lib/exportPresets';
 import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/exportTiers';
 import type { GiftMarkId, HolidayFrameId } from '@/lib/holidayFrames';
 import { renderProgressText } from '@/lib/i18n/runtime';
+import { canvasToPrintPdfBlob } from '@/lib/pdfExport';
 import type { PublicLifeGroupId, ThematicState } from '@/lib/thematic';
 import { isLabeledCuisine, prettifyCuisine } from '@/lib/thematic/food';
 import type { FoodLegendLabels } from '@/lib/thematic/foodLegend';
@@ -59,6 +62,7 @@ export interface ExportStudioOverlayProps {
   initialHolidayFrame?: HolidayFrameId;
   initialHolidayGreeting?: string;
   autoOpenHolidayMenu?: boolean;
+  onApplyRadiusKm?: (radiusKm: number) => void;
   onClose: () => void;
   onOpenDeconstruct: () => void;
 }
@@ -146,6 +150,10 @@ export function useFlatExportController(
   const [showCityName, setShowCityName] = useState(true);
   const [customTitle, setCustomTitle] = useState<string | null>(null);
   const title = customTitle ?? cityName;
+  const nativeCityName = useMemo(() => {
+    const raw = getCityBySlug(citySlug)?.nativeName?.trim();
+    return raw && raw !== cityName ? raw : null;
+  }, [citySlug, cityName]);
   const setTitle = useCallback(
     (val: string) => {
       setCustomTitle(val === cityName ? null : val);
@@ -441,6 +449,65 @@ export function useFlatExportController(
     }
   };
 
+  const handleExportPdf = async () => {
+    setRendering(true);
+    setProgress(8);
+    setStatusText(fmt(m.export.renderingPng, { w: targetDims.width, h: targetDims.height }));
+    try {
+      const canvas = await renderHighResPosterCanvas({
+        width: targetDims.width,
+        height: targetDims.height,
+        camera,
+        themeId,
+        customColors,
+        thematic,
+        citySlug,
+        cityBounds,
+        cityBoundary,
+        mode,
+        layers,
+        atmosphere,
+        timezone,
+        route,
+        customPins,
+        showJourneyLine,
+        posterStyle,
+        posterFont,
+        title,
+        showCityName,
+        subtitle,
+        showCoords,
+        giftMark,
+        holidayFrame,
+        holidayGreeting,
+        includeSignature: TIER_HAS_SIGNATURE[quality],
+        edgeFade,
+        foodLegend,
+        publicLifeLegend,
+        frameCssWidth,
+        onProgress: (p) => {
+          setProgress(p);
+          setStatusText(renderProgressText(m, p));
+        },
+      });
+      const pdfBlob = await canvasToPrintPdfBlob(canvas, preset.dpi ?? 300);
+      const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
+      triggerBlobDownload(
+        pdfBlob,
+        `everycitymap-${citySlug}-${themeId}${holidaySuffix}-${targetDims.width}x${targetDims.height}.pdf`
+      );
+      showDownloadToast(
+        fmt(m.export.downloadedToast, {
+          preset: `${preset.name} PDF`,
+          w: targetDims.width,
+          h: targetDims.height,
+        })
+      );
+    } finally {
+      setRendering(false);
+    }
+  };
+
   const captureFlatShareSource = useCallback(async (): Promise<HTMLImageElement | null> => {
     if (!previewUrl) return null;
     return await new Promise<HTMLImageElement | null>((resolve) => {
@@ -489,6 +556,7 @@ export function useFlatExportController(
     showCityName,
     setShowCityName,
     title,
+    nativeCityName,
     setTitle,
     subtitle,
     setSubtitle,
@@ -527,6 +595,7 @@ export function useFlatExportController(
     generatePreview,
     handleContinue,
     handleExportDownload,
+    handleExportPdf,
     captureFlatShareSource,
   };
 }

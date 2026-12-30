@@ -42,6 +42,7 @@ export interface StudioCompareExportModalProps {
   showJourneyLine: boolean;
   isDarkUi: boolean;
   splitPct: number;
+  initialLayout?: ComparePosterLayout;
   left: CompareSideRenderConfig;
   right: CompareSideRenderConfig;
   onClose: () => void;
@@ -62,13 +63,14 @@ export function StudioCompareExportModal(props: StudioCompareExportModalProps) {
     showJourneyLine,
     isDarkUi,
     splitPct,
+    initialLayout = 'split',
     left,
     right,
     onClose,
   } = props;
 
   const { m } = useI18n();
-  const [layout, setLayout] = useState<ComparePosterLayout>('split');
+  const [layout, setLayout] = useState<ComparePosterLayout>(initialLayout);
   const [tier, setTier] = useState<ComparePosterTier>('4k');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [rendering, setRendering] = useState(true);

@@ -290,6 +290,10 @@ export const koCatalog: MessagesCatalog = {
     emerald: { name: '에메랄드 시티', shortName: '에메랄드', subtitle: '짙은 비취빛 밤과 민트 간선' },
     midnight: { name: '미드나잇 골드', shortName: '미드나잇', subtitle: '깊은 네이비와 황금빛 도로망' },
     cyberpunk: { name: '네온 사이버펑크', shortName: '사이버', subtitle: '전광 마젠타와 시안 네온 야경' },
+    autumn: { name: '오텀', shortName: '가을', subtitle: '붉은 단풍·호박빛과 양피지' },
+    cobalt: { name: '코발트', shortName: '코발트', subtitle: '단색 프러시안 블루 판화' },
+    ocean: { name: '오션', shortName: '오션', subtitle: '해안 안개와 딥 틸 블루' },
+    forest: { name: '포레스트', shortName: '포레스트', subtitle: '세이지 그린과 깊은 소나무 잉크' },
   },
   themeCategories: {
     'EDITORIAL & PRINT': '에디토리얼 및 인쇄',

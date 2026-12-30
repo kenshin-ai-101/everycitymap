@@ -8,9 +8,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { ArrowLeftRight, Download, GripVertical, History, Layers2, Moon, X } from 'lucide-react';
+import { ArrowLeftRight, Download, Globe2, GripVertical, History, Layers2, Moon, X } from 'lucide-react';
+import { CURATED_CITIES } from '@/lib/cities';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import type { CustomStoryPin } from '@/lib/customStoryPins';
+import {
+  computeEquivalentZoom,
+  estimateViewportSpanKm,
+  formatScaleSpan,
+} from '@/lib/mapScale';
 import type { ThematicState } from '@/lib/thematic';
 import { getTheme, THEMES } from '@/lib/themes';
 import type {
@@ -32,7 +38,7 @@ const StudioCompareExportModal = dynamic(
   { ssr: false }
 );
 
-export type CompareMode = 'theme' | 'daynight' | 'growth';
+export type CompareMode = 'theme' | 'daynight' | 'growth' | 'cities';
 
 export interface StudioCompareOverlayProps {
   citySlug: string;
@@ -66,6 +72,22 @@ function pickContrastingTheme(leftThemeId: ThemeId): ThemeId {
   return leftThemeId === 'night' ? 'midnight' : 'night';
 }
 
+function pickContrastingCitySlug(leftSlug: string): string {
+  const pairs: Record<string, string> = {
+    shanghai: 'newyork',
+    beijing: 'paris',
+    newyork: 'tokyo',
+    tokyo: 'paris',
+    paris: 'newyork',
+    london: 'tokyo',
+  };
+  const preferred = pairs[leftSlug];
+  if (preferred && preferred !== leftSlug && CURATED_CITIES.some((c) => c.slug === preferred)) {
+    return preferred;
+  }
+  return CURATED_CITIES.find((c) => c.slug !== leftSlug)?.slug ?? 'newyork';
+}
+
 export function StudioCompareOverlay({
   citySlug,
   cityName,
@@ -94,22 +116,59 @@ export function StudioCompareOverlay({
   const [rightThemeId, setRightThemeId] = useState<ThemeId>(() =>
     pickContrastingTheme(leftThemeId)
   );
+  const [rightCitySlug, setRightCitySlug] = useState<string>(() =>
+    pickContrastingCitySlug(citySlug)
+  );
   const [splitPct, setSplitPct] = useState(50);
   const [dragging, setDragging] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
   const rightMapRef = useRef<MapCanvasHandle | null>(null);
 
+  const rightCity = useMemo(
+    () =>
+      CURATED_CITIES.find((c) => c.slug === rightCitySlug) ??
+      CURATED_CITIES.find((c) => c.slug !== citySlug) ??
+      CURATED_CITIES[0],
+    [rightCitySlug, citySlug]
+  );
+
+  const rightCamera = useMemo<CameraState>(() => {
+    if (compareMode !== 'cities') return camera;
+    return {
+      lng: rightCity.lng,
+      lat: rightCity.lat,
+      zoom: computeEquivalentZoom(camera.zoom, camera.lat, rightCity.lat),
+      bearing: camera.bearing,
+      pitch: camera.pitch,
+    };
+  }, [compareMode, camera, rightCity]);
+
+  const groundSpanLabel = useMemo(
+    () => formatScaleSpan(estimateViewportSpanKm(camera.lat, camera.zoom)),
+    [camera.lat, camera.zoom]
+  );
+
   // Sync secondary map camera at 60fps with left interactive Studio map
   useEffect(() => {
-    rightMapRef.current?.jumpTo(camera);
-  }, [camera]);
+    rightMapRef.current?.jumpTo(rightCamera);
+  }, [rightCamera]);
 
   useEffect(() => {
     return subscribeLeftMapMove((cam) => {
-      rightMapRef.current?.jumpTo(cam);
+      if (compareMode === 'cities') {
+        rightMapRef.current?.jumpTo({
+          lng: rightCity.lng,
+          lat: rightCity.lat,
+          zoom: computeEquivalentZoom(cam.zoom, cam.lat, rightCity.lat),
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+        });
+      } else {
+        rightMapRef.current?.jumpTo(cam);
+      }
     });
-  }, [subscribeLeftMapMove]);
+  }, [subscribeLeftMapMove, compareMode, rightCity]);
 
   // Synchronize left map thematic state to GHSL 1975 when in 'growth' mode, restoring on exit
   useEffect(() => {
@@ -160,22 +219,26 @@ export function StudioCompareOverlay({
   };
 
   const leftBadge =
-    compareMode === 'growth'
-      ? '1975'
-      : compareMode === 'daynight'
-        ? isDarkUi
-          ? '☾ 22:30'
-          : '☀ 12:30'
-        : m.themes[leftThemeId].name;
+    compareMode === 'cities'
+      ? cityName
+      : compareMode === 'growth'
+        ? '1975'
+        : compareMode === 'daynight'
+          ? isDarkUi
+            ? '☾ 22:30'
+            : '☀ 12:30'
+          : m.themes[leftThemeId].name;
 
   const rightBadge =
-    compareMode === 'growth'
-      ? '2020'
-      : compareMode === 'daynight'
-        ? isDarkUi
-          ? '☀ 12:30'
-          : '☾ 22:30'
-        : m.themes[effectiveRightThemeId].name;
+    compareMode === 'cities'
+      ? rightCity.name
+      : compareMode === 'growth'
+        ? '2020'
+        : compareMode === 'daynight'
+          ? isDarkUi
+            ? '☀ 12:30'
+            : '☾ 22:30'
+          : m.themes[effectiveRightThemeId].name;
 
   const compareExportLeft = useMemo(
     () => ({
@@ -187,8 +250,29 @@ export function StudioCompareOverlay({
           : thematic,
       atmosphere,
       label: leftBadge,
+      citySlug,
+      cityName,
+      cityBounds: cityBbox,
+      cityBoundary,
+      camera,
+      timezone,
+      customPins,
     }),
-    [leftThemeId, themeColorOverrides, compareMode, thematic, atmosphere, leftBadge]
+    [
+      leftThemeId,
+      themeColorOverrides,
+      compareMode,
+      thematic,
+      atmosphere,
+      leftBadge,
+      citySlug,
+      cityName,
+      cityBbox,
+      cityBoundary,
+      camera,
+      timezone,
+      customPins,
+    ]
   );
 
   const compareExportRight = useMemo(
@@ -197,12 +281,19 @@ export function StudioCompareOverlay({
       customColors:
         compareMode === 'theme'
           ? themeColorOverrides[effectiveRightThemeId]
-          : compareMode === 'growth'
+          : compareMode === 'growth' || compareMode === 'cities'
             ? themeColorOverrides[leftThemeId]
             : undefined,
       thematic: effectiveRightThematic,
       atmosphere: effectiveRightAtmosphere,
       label: rightBadge,
+      citySlug: compareMode === 'cities' ? rightCity.slug : citySlug,
+      cityName: compareMode === 'cities' ? rightCity.name : cityName,
+      cityBounds: compareMode === 'cities' ? rightCity.bbox : cityBbox,
+      cityBoundary: compareMode === 'cities' ? null : cityBoundary,
+      camera: rightCamera,
+      timezone: compareMode === 'cities' ? rightCity.timezone : timezone,
+      customPins: compareMode === 'cities' ? [] : customPins,
     }),
     [
       effectiveRightThemeId,
@@ -212,6 +303,14 @@ export function StudioCompareOverlay({
       effectiveRightThematic,
       effectiveRightAtmosphere,
       rightBadge,
+      rightCity,
+      citySlug,
+      cityName,
+      cityBbox,
+      cityBoundary,
+      rightCamera,
+      timezone,
+      customPins,
     ]
   );
 
@@ -232,15 +331,15 @@ export function StudioCompareOverlay({
       >
         <MapCanvas
           ref={rightMapRef}
-          initialCamera={camera}
-          cityBounds={cityBbox}
-          citySlug={citySlug}
-          cityBoundary={cityBoundary}
+          initialCamera={rightCamera}
+          cityBounds={compareMode === 'cities' ? rightCity.bbox : cityBbox}
+          citySlug={compareMode === 'cities' ? rightCity.slug : citySlug}
+          cityBoundary={compareMode === 'cities' ? null : cityBoundary}
           themeId={effectiveRightThemeId}
           customColors={
             compareMode === 'theme'
               ? themeColorOverrides[effectiveRightThemeId]
-              : compareMode === 'growth'
+              : compareMode === 'growth' || compareMode === 'cities'
                 ? themeColorOverrides[leftThemeId]
                 : undefined
           }
@@ -249,12 +348,12 @@ export function StudioCompareOverlay({
           isolatedLayer={isolatedLayer}
           thematic={effectiveRightThematic}
           atmosphere={effectiveRightAtmosphere}
-          timezone={timezone}
-          route={route}
-          customPins={customPins}
+          timezone={compareMode === 'cities' ? rightCity.timezone : timezone}
+          route={compareMode === 'cities' ? null : route}
+          customPins={compareMode === 'cities' ? [] : customPins}
           showJourneyLine={showJourneyLine}
           interactive={false}
-          onMapReady={() => rightMapRef.current?.jumpTo(camera)}
+          onMapReady={() => rightMapRef.current?.jumpTo(rightCamera)}
         />
       </div>
 
@@ -333,6 +432,7 @@ export function StudioCompareOverlay({
               { id: 'theme', label: m.studio.compareDualTheme, icon: Layers2 },
               { id: 'daynight', label: m.studio.compareDayNight, icon: Moon },
               { id: 'growth', label: m.studio.compareGrowth, icon: History },
+              { id: 'cities', label: m.studio.compareDualCity, icon: Globe2 },
             ] as const
           ).map(({ id, label, icon: Icon }) => {
             const active = compareMode === id;
@@ -403,6 +503,40 @@ export function StudioCompareOverlay({
           </>
         )}
 
+        {compareMode === 'cities' && (
+          <>
+            <div className="mx-0.5 h-5 w-px bg-current opacity-15" />
+            <label className="sr-only" htmlFor="compare-right-city-select">
+              {m.studio.compareRightCity}
+            </label>
+            <select
+              id="compare-right-city-select"
+              data-testid="compare-right-city-select"
+              value={rightCity.slug}
+              onChange={(e) => setRightCitySlug(e.target.value)}
+              className={`max-w-[140px] rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none ${
+                isDarkUi
+                  ? 'border-white/15 bg-[#1b202b] text-white'
+                  : 'border-black/10 bg-neutral-100 text-neutral-900'
+              }`}
+            >
+              {CURATED_CITIES.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <span
+              data-testid="compare-scale-badge"
+              className={`hidden rounded-lg px-2 py-1 font-mono text-[10px] font-semibold sm:inline-block ${
+                isDarkUi ? 'bg-white/10 text-white/80' : 'bg-black/6 text-neutral-700'
+              }`}
+            >
+              1:1 · ⌀ {groundSpanLabel}
+            </span>
+          </>
+        )}
+
         <div className="mx-0.5 h-5 w-px bg-current opacity-15" />
 
         <button
@@ -448,6 +582,7 @@ export function StudioCompareOverlay({
           showJourneyLine={showJourneyLine}
           isDarkUi={isDarkUi}
           splitPct={splitPct}
+          initialLayout={compareMode === 'cities' ? 'diptych' : 'split'}
           left={compareExportLeft}
           right={compareExportRight}
           onClose={() => setExportModalOpen(false)}

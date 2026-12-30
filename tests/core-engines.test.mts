@@ -72,6 +72,13 @@ import {
   computeComparePosterGeometry,
 } from '@/lib/comparePosterRenderer';
 import {
+  computeEquivalentZoom,
+  computeZoomForRadiusKm,
+  estimateViewportSpanKm,
+  formatScaleSpan,
+} from '@/lib/mapScale';
+import { buildSinglePagePrintPdf } from '@/lib/pdfExport';
+import {
   BoundedTtlCache,
   buildEdgeCacheHeaders,
   buildRateLimitHeaders,
@@ -108,8 +115,8 @@ function makeMockDem(elevationFn: (u: number, v: number) => number, cols = 32, r
   };
 }
 
-test('themes: all 16 themes are registered consistently with valid hex tokens', () => {
-  assert.equal(THEMES.length, 16);
+test('themes: all 20 themes are registered consistently with valid hex tokens', () => {
+  assert.equal(THEMES.length, 20);
   const ids = THEMES.map((t) => t.id);
   assert.equal(new Set(ids).size, THEMES.length, 'Theme ids must be unique');
   assert.equal(DECONSTRUCT_THEME_ORDER.length, THEMES.length);
@@ -671,4 +678,27 @@ test('comparePosterRenderer: tiers cover 1080p/4K/8K and geometry stays bounded 
   const diptych = computeComparePosterGeometry(3840, 2560, 50, 'diptych');
   assert.ok(diptych.diptychGap > 0);
   assert.ok(diptych.diptychPanelW * 2 + diptych.diptychGap <= diptych.artW);
+});
+
+test('mapScale & pdfExport: equal-scale latitude zoom compensation and valid 300 DPI single-page PDF 1.4', () => {
+  const londonZoom = computeEquivalentZoom(12, 1.35, 51.5074);
+  assert.ok(londonZoom < 12 && londonZoom > 11.1, `Expected ~11.31, got ${londonZoom}`);
+  const backToSingapore = computeEquivalentZoom(londonZoom, 51.5074, 1.35);
+  assert.ok(Math.abs(backToSingapore - 12) < 0.01);
+
+  const z8 = computeZoomForRadiusKm(35.6762, 8, 1200);
+  const span = estimateViewportSpanKm(35.6762, z8, 1200);
+  assert.ok(Math.abs(span - 16) < 0.5, `Expected ~16km diameter for 8km radius, got ${span}`);
+  assert.equal(formatScaleSpan(0.65), '650 m');
+  assert.equal(formatScaleSpan(4.24), '4.2 km');
+  assert.equal(formatScaleSpan(18.4), '18 km');
+
+  const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+  const pdf = buildSinglePagePrintPdf(fakeJpeg, 2480, 3508, 300);
+  const text = new TextDecoder('latin1').decode(pdf);
+  assert.ok(text.startsWith('%PDF-1.4\n'), 'PDF header must be %PDF-1.4');
+  assert.ok(text.includes('/MediaBox [0 0 595.2 841.92]'), 'Expected exact A4 points MediaBox');
+  assert.ok(text.includes('/Filter /DCTDecode'));
+  assert.ok(text.includes('xref\n0 6\n'));
+  assert.ok(text.trimEnd().endsWith('%%EOF'));
 });

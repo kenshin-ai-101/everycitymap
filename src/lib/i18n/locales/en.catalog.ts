@@ -294,6 +294,10 @@ export const enCatalog: MessagesCatalog = {
     emerald: { name: 'Emerald City', shortName: 'Emerald', subtitle: 'Deep botanical jade & mint arteries' },
     midnight: { name: 'Midnight Gold', shortName: 'Midnight', subtitle: 'Deep navy & gilded brass arteries' },
     cyberpunk: { name: 'Neon Cyberpunk', shortName: 'Cyberpunk', subtitle: 'Electric magenta & synthwave cyan' },
+    autumn: { name: 'Autumn', shortName: 'Autumn', subtitle: 'Burnt crimson, amber & parchment' },
+    cobalt: { name: 'Cobalt', shortName: 'Cobalt', subtitle: 'Monochrome Prussian blue print' },
+    ocean: { name: 'Ocean', shortName: 'Ocean', subtitle: 'Coastal mist, deep teal & sea glass' },
+    forest: { name: 'Forest', shortName: 'Forest', subtitle: 'Botanical sage & deep pine ink' },
   },
   themeCategories: {
     'EDITORIAL & PRINT': 'EDITORIAL & PRINT',

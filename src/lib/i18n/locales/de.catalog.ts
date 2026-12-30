@@ -292,6 +292,10 @@ export const deCatalog: MessagesCatalog = {
     emerald: { name: 'Smaragdstadt', shortName: 'Smaragd', subtitle: 'Tiefes Jadgrün mit Mint-Arterien' },
     midnight: { name: 'Mitternachtsgold', shortName: 'Mitternacht', subtitle: 'Tiefes Marineblau und goldene Achsen' },
     cyberpunk: { name: 'Neon Cyberpunk', shortName: 'Cyberpunk', subtitle: 'Elektrisches Magenta und Cyan-Nacht' },
+    autumn: { name: 'Herbst', shortName: 'Herbst', subtitle: 'Karmesin, Bernstein & Pergament' },
+    cobalt: { name: 'Kobalt', shortName: 'Kobalt', subtitle: 'Monochromer Preußischblau-Druck' },
+    ocean: { name: 'Ozean', shortName: 'Ozean', subtitle: 'Küstennebel & tiefes Petrol' },
+    forest: { name: 'Wald', shortName: 'Wald', subtitle: 'Botanisches Salbei & Kieferntinte' },
   },
   themeCategories: {
     'EDITORIAL & PRINT': 'EDITORIAL & DRUCK',

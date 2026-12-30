@@ -3,8 +3,8 @@
 
 成员清单
 types.ts: 全局领域类型（ThemeId、LayerGroupId/DeconstructLayerId、PosterOverlayStyle、PosterFontStyle、City、StudioState、SavedMap 等），所有层的共同语言
-themes.ts: 视觉数据层（不构建样式）——汇总 16 套主题调色板（含 posterText / reliefTone / 剖面色阶）、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
-posterThemes.ts: 8 套源自 maptoposter（MIT）色板的策展海报主题扩展（terracotta / noir / sunset / pastel / copper / emerald / midnight / cyberpunk）与对应三色预设表，被 themes.ts 汇总导出
+themes.ts: 视觉数据层（不构建样式）——汇总 20 套主题调色板（含 posterText / reliefTone / 剖面色阶）、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
+posterThemes.ts: 12 套源自 maptoposter（MIT）色板的策展海报主题扩展（terracotta / autumn / cobalt / noir / sunset / pastel / ocean / forest / copper / emerald / midnight / cyberpunk）与对应三色预设表，被 themes.ts 汇总导出
 customThemeJson.ts: 自定义主题 JSON 序列化、导入校验与分享参数编解码，兼容 EveryCityMap v1 与 maptoposter JSON 格式
 customStoryPins.ts: 自定义地标钉与旅程故事线内核（本地存储、GeoJSON 生成、MapLibre 图层同步、3D 空间故事转换与高分辨率海报 Canvas 绘点），零运行时重依赖
 sources.json: 全球与历史数据源授权合规注册表（协议、商业许可标记与署名），由 historicalPlaces 与自动化测试门禁共同校验
@@ -26,7 +26,9 @@ atmosphere.ts: 城市时钟、太阳位置/日照计算、天气选项；formatC
 exportEngine.ts: 高分辨率平面海报 MapLibre 离屏渲染引擎（2×2 分块至 8000px、专题点采集、调用 posterCanvasRenderer 排版）与导出总门面，统一再导出 deconstructCapture 与 exportPackaging
 posterCanvasRenderer.ts: 纯 Canvas 2D 平面海报排版与装饰合成层（天象氛围、上下渐隐、5 种海报版式、节日画框页脚、免费署名与饮食/公共生活图例）及 hexToRgba 工具
 posterMockupRenderer.ts: 纯 Canvas 2D 实景装裱 Mockup 渲染内核（2000×1500 客厅/美术馆/书桌场景与哑光黑/橡木/胡桃木画框），被 PosterMockupPreview 与 ShareModal 共享消费
-comparePosterRenderer.ts: 分屏卷帘高清对比海报合成引擎（卷帘/斜切/双联画三版式、1080p/4K/8K 印刷级 PNG 合成），被 StudioCompareExportModal 消费
+comparePosterRenderer.ts: 分屏卷帘高清对比海报合成引擎（卷帘/斜切/双联画三版式、双城同比例尺、1080p/4K/8K 印刷级 PNG 合成），被 StudioCompareExportModal 消费
+mapScale.ts: Web Mercator 真实物理尺度换算内核（跨纬度 1:1 等价缩放、视口跨度与 4/8/12/18km 半径预设），被双城对比与海报取景消费
+pdfExport.ts: 零第三方依赖的单页 300 DPI 印刷级 PDF 1.4 离线封装器，被平面海报导出控制器消费
 deconstructCapture.ts: 城市剖面离屏 MapLibre 分层捕手，按切分轴与分层前缀逐层截图并测算覆盖率（createDeconstructCaptureView、captureDeconstructPlates、waitForMapIdle/waitTwoFrames）
 exportPackaging.ts: 坐标格式化、分享卡快照、展开图集 PNG、按需动态加载 jszip 的多图层 ZIP 打包与浏览器文件下载触发器
 deconstructPoster.ts: 3D 堆叠/层叠与全部进阶 3D 特效分块海报合成器，并再导出 deconstructUnfoldedPoster 的展开海报能力

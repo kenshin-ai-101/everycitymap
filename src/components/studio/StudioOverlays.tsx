@@ -103,6 +103,7 @@ export interface StudioOverlaysProps {
   onApplyAreaCrop: (rect: ScreenSelectionRect) => void;
   exportOpen: boolean;
   exportInitHoliday: { frame: HolidayFrameId; greeting: string; autoOpen: boolean } | null;
+  onApplyRadiusKm: (radiusKm: number) => void;
   onCloseExport: () => void;
   onOpenDeconstructFromFlat: () => void;
   contactSheetOpen: boolean;
@@ -173,6 +174,7 @@ export function StudioOverlays(props: StudioOverlaysProps) {
     onApplyAreaCrop,
     exportOpen,
     exportInitHoliday,
+    onApplyRadiusKm,
     onCloseExport,
     onOpenDeconstructFromFlat,
     contactSheetOpen,
@@ -281,6 +283,7 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           initialHolidayFrame={exportInitHoliday?.frame ?? 'none'}
           initialHolidayGreeting={exportInitHoliday?.greeting ?? 'Merry Christmas 2026'}
           autoOpenHolidayMenu={exportInitHoliday?.autoOpen ?? false}
+          onApplyRadiusKm={onApplyRadiusKm}
           onClose={onCloseExport}
           onOpenDeconstruct={onOpenDeconstructFromFlat}
         />

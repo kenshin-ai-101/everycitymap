@@ -577,10 +577,8 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
         onApplyAreaCrop={dec.handleApplyAreaCrop}
         exportOpen={exportOpen}
         exportInitHoliday={exportInitHoliday}
-        onCloseExport={() => {
-          setExportOpen(false);
-          setExportInitHoliday(null);
-        }}
+        onApplyRadiusKm={session.flyToRadiusKm}
+        onCloseExport={() => { setExportOpen(false); setExportInitHoliday(null); }}
         onOpenDeconstructFromFlat={() => void dec.handleStartDeconstruct(undefined, undefined, null)}
         contactSheetOpen={contactSheetOpen}
         onCloseContactSheet={() => setContactSheetOpen(false)}

@@ -10,6 +10,11 @@ import { useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { CheckCircle2, Layers } from 'lucide-react';
 import {
+  estimateViewportSpanKm,
+  formatScaleSpan,
+  SCALE_RADIUS_PRESETS_KM,
+} from '@/lib/mapScale';
+import {
   ExportFormatPopover,
   ExportHolidayPopover,
   ExportStep1Toolbar,
@@ -39,6 +44,7 @@ export function ExportStudioOverlay(props: ExportStudioOverlayProps) {
     camera,
     themeId,
     customColors,
+    onApplyRadiusKm,
     onClose,
     onOpenDeconstruct,
   } = props;
@@ -46,6 +52,7 @@ export function ExportStudioOverlay(props: ExportStudioOverlayProps) {
   const frameBoxRef = useRef<HTMLDivElement | null>(null);
   const ctrl = useFlatExportController(props, frameBoxRef);
   const { theme, m, fmt } = ctrl;
+  const spanLabel = formatScaleSpan(estimateViewportSpanKm(camera.lat, camera.zoom));
 
   return (
     <>
@@ -60,8 +67,25 @@ export function ExportStudioOverlay(props: ExportStudioOverlayProps) {
             }}
             className="pointer-events-none relative rounded-[2px] border border-white/80 transition-all duration-200"
           >
-            <div className="absolute -top-7 left-0 z-10 whitespace-nowrap text-xs font-medium text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]">
-              Drag &amp; zoom the live map to frame your city
+            <div className="pointer-events-auto absolute -top-8 left-0 right-0 z-10 flex items-center justify-between gap-2 whitespace-nowrap text-xs font-medium text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]">
+              <span>{m.export.dragZoomHint}</span>
+              {onApplyRadiusKm && (
+                <div className="inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] backdrop-blur-md">
+                  <span className="font-mono text-white/75">⌀ {spanLabel}</span>
+                  <span className="mx-0.5 text-white/30">|</span>
+                  {SCALE_RADIUS_PRESETS_KM.map((km) => (
+                    <button
+                      key={km}
+                      type="button"
+                      data-testid={`radius-preset-${km}`}
+                      onClick={() => onApplyRadiusKm(km)}
+                      className="rounded-full px-1.5 py-0.5 font-semibold text-white/85 transition hover:bg-white hover:text-neutral-950"
+                    >
+                      {km}km
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {ctrl.holidayFrame !== 'none' ? (
@@ -121,6 +145,31 @@ export function ExportStudioOverlay(props: ExportStudioOverlayProps) {
                 onChangeGiftMark={ctrl.setGiftMark}
                 extraTitleControls={
                   <>
+                    {ctrl.nativeCityName && ctrl.showCityName && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-neutral-800">
+                          {m.export.nativeScriptTitle}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="native-script-title-btn"
+                          onClick={() =>
+                            ctrl.setTitle(
+                              ctrl.title === ctrl.nativeCityName
+                                ? cityName
+                                : ctrl.nativeCityName!
+                            )
+                          }
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                            ctrl.title === ctrl.nativeCityName
+                              ? 'border-neutral-950 bg-neutral-950 text-white'
+                              : 'border-black/14 bg-white text-neutral-700 hover:border-black/30'
+                          }`}
+                        >
+                          {ctrl.nativeCityName}
+                        </button>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-neutral-800">{m.export.edgeFade}</span>
                       <button
@@ -291,6 +340,7 @@ export function ExportStudioOverlay(props: ExportStudioOverlayProps) {
               busy={ctrl.rendering}
               busyLabel={ctrl.statusText}
               onDownload={() => void ctrl.handleExportDownload()}
+              onDownloadPdf={() => void ctrl.handleExportPdf()}
               onOpenCompare={() => ctrl.setCompareModalOpen(true)}
             />
           }

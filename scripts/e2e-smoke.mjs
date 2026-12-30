@@ -159,8 +159,17 @@ async function main() {
     await page.waitForSelector('[data-testid="story-pins-panel"]', { timeout: 8000 });
     await page.locator('[data-testid="drop-center-pin-btn"]').click();
     await page.locator('[data-testid="drop-center-pin-btn"]').click();
+    await page.waitForFunction(
+      () => document.querySelectorAll('[data-testid="story-pin-item"]').length === 2,
+      { timeout: 5000 }
+    );
+    const urlBeforeFill = page.url();
     await page.locator('[data-testid="story-pin-title-input"]').first().fill('Shibuya Crossing');
-    await page.waitForTimeout(700);
+    await page.waitForFunction(
+      (prev) => window.location.hash.includes('artworkz=') && window.location.href !== prev,
+      urlBeforeFill,
+      { timeout: 6000 }
+    );
     const sharedUrl = page.url();
     if (!sharedUrl.includes('#artworkz=')) {
       throw new Error(`Expected #artworkz= hash after dropping pins, got ${sharedUrl}`);
@@ -203,6 +212,14 @@ async function main() {
     if (leftGrowth !== '1975' || rightGrowth !== '2020') {
       throw new Error(`Unexpected growth badges: ${leftGrowth} / ${rightGrowth}`);
     }
+    // Dual-City same-scale mode check
+    await page.locator('[data-testid="compare-mode-cities"]').click();
+    await page.waitForSelector('[data-testid="compare-right-city-select"]', { timeout: 5000 });
+    await page.locator('[data-testid="compare-right-city-select"]').selectOption('paris');
+    const rightCityBadge = (await page.locator('[data-testid="compare-right-badge"]').innerText()).trim();
+    if (rightCityBadge !== 'Paris') {
+      throw new Error(`Expected right Dual-City badge "Paris", got "${rightCityBadge}"`);
+    }
     // Open Split-Screen Comparison Poster Export Modal
     await page.locator('[data-testid="compare-export-btn"]').click();
     await page.waitForSelector('[data-testid="compare-export-modal"]', { timeout: 10000 });
@@ -229,9 +246,10 @@ async function main() {
     await page.waitForTimeout(200);
     console.log('[e2e-smoke] PASS ShareModal framed mockup postcard switch (living + oak)');
 
-    // 5. Lazy Export Step 1 -> Step 2 Real-World Wall/Frame Mockup Preview & PNG Download
+    // 5. Lazy Export Step 1 (Radius Presets + Native Script) -> Step 2 Mockup Preview & PNG Download
     await page.locator('button[aria-label="Download"]').first().click();
     await page.waitForSelector('button:has-text("Continue")', { timeout: 15000 });
+    await page.waitForSelector('[data-testid="radius-preset-8"]', { timeout: 5000 });
     await page.locator('button:has-text("Continue")').first().click();
     const mockupReady = await page
       .waitForSelector('[data-testid="mockup-stage-flat"]', { timeout: 25000 })

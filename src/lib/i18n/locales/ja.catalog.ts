@@ -290,6 +290,10 @@ export const jaCatalog: MessagesCatalog = {
     emerald: { name: 'エメラルド', shortName: 'エメラルド', subtitle: '深緑の夜とミントの脈動' },
     midnight: { name: 'ミッドナイト金', shortName: '濃紺金', subtitle: '深紺の夜と黄金の幹線網' },
     cyberpunk: { name: 'ネオンサイバー', shortName: 'サイバー', subtitle: '電光マゼンタとシアン夜景' },
+    autumn: { name: 'オータム', shortName: '秋彩', subtitle: '深紅・琥珀と羊皮紙の温もり' },
+    cobalt: { name: 'コバルト', shortName: 'コバルト', subtitle: 'プルシアンブルー単色版画' },
+    ocean: { name: 'オーシャン', shortName: '海洋', subtitle: '海霧とディープティール' },
+    forest: { name: 'フォレスト', shortName: '森林', subtitle: 'セージグリーンと深い松墨' },
   },
   themeCategories: {
     'EDITORIAL & PRINT': 'エディトリアル＆印刷',

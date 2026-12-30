@@ -288,6 +288,10 @@ export const zhCNCatalog: MessagesCatalog = {
     emerald: { name: '翡翠之城', shortName: '翡翠', subtitle: '深祖母绿夜色与薄荷玉脉' },
     midnight: { name: '午夜流金', shortName: '午夜金', subtitle: '深海军蓝夜底与鎏金主脉' },
     cyberpunk: { name: '霓虹赛博', shortName: '赛博', subtitle: '深靛夜幕与电光品红赛博青' },
+    autumn: { name: '秋枫版画', shortName: '秋枫', subtitle: '焦红、琥珀与羊皮纸秋意' },
+    cobalt: { name: '钴蓝单色', shortName: '钴蓝', subtitle: '单色普鲁士蓝建筑版画' },
+    ocean: { name: '海岸蔚蓝', shortName: '海岸', subtitle: '海雾、深青与海玻璃色调' },
+    forest: { name: '松林草本', shortName: '松林', subtitle: '鼠尾草绿与深松墨色' },
   },
   themeCategories: {
     'EDITORIAL & PRINT': '出版与印刷',

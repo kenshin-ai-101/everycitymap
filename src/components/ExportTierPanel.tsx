@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   Check,
   Download,
+  FileText,
   Loader2,
   Sparkles,
   TreePine,
@@ -37,6 +38,7 @@ export interface ExportTierPanelProps {
   busy: boolean;
   busyLabel: string;
   onDownload: () => void;
+  onDownloadPdf?: () => void;
   onOpenCompare: () => void;
   /** 可选底部扩展卡（例如 3D 透明分层 PNG 压缩包 .ZIP 按钮） */
   extraFooter?: ReactNode;
@@ -52,6 +54,7 @@ export function ExportTierPanel({
   busy,
   busyLabel,
   onDownload,
+  onDownloadPdf,
   onOpenCompare,
   extraFooter,
 }: ExportTierPanelProps) {
@@ -187,6 +190,19 @@ export function ExportTierPanel({
                   : m.export.btnDownload8k}
           </span>
         </button>
+
+        {onDownloadPdf && (
+          <button
+            type="button"
+            disabled={busy}
+            data-testid="download-print-pdf-btn"
+            onClick={onDownloadPdf}
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-black/14 bg-white py-2.5 text-xs font-semibold text-neutral-900 transition hover:bg-neutral-50 disabled:opacity-55"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span>{m.export.btnDownloadPdf}</span>
+          </button>
+        )}
 
         <div className="flex items-center justify-between px-1 text-xs text-neutral-500">
           <span>{m.export.noPaymentSub}</span>

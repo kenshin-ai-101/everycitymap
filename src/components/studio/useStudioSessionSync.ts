@@ -18,6 +18,7 @@ import { decodeArtworkz, encodeArtworkz } from '@/lib/artworkz';
 import { computeSolarInfo, getCityClock } from '@/lib/atmosphere';
 import { getCityBySlug } from '@/lib/cities';
 import { decodeThemeColorsParam } from '@/lib/customThemeJson';
+import { computeZoomForRadiusKm } from '@/lib/mapScale';
 import { THEMES } from '@/lib/themes';
 import type {
   AtmosphereState,
@@ -358,6 +359,13 @@ export function useStudioSessionSync({
     mapRef.current?.flyTo(target, 1100);
   };
 
+  const flyToRadiusKm = (radiusKm: number) => {
+    const c = mapRef.current?.getCamera() ?? camera;
+    const vp = mapRef.current?.getViewportSize() ?? { width: 1200, height: 900 };
+    const zoom = computeZoomForRadiusKm(c.lat, radiusKm, Math.min(vp.width, vp.height));
+    mapRef.current?.flyTo({ zoom }, 650);
+  };
+
   return {
     shareUrl,
     solar,
@@ -365,5 +373,6 @@ export function useStudioSessionSync({
     toggle3D,
     cyclePitch,
     returnToCity,
+    flyToRadiusKm,
   };
 }

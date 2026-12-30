@@ -305,6 +305,8 @@ export interface MessagesCore {
     compareDualTheme: string;
     compareDayNight: string;
     compareGrowth: string;
+    compareDualCity: string;
+    compareRightCity: string;
     compareRightTheme: string;
     compareSwap: string;
     compareDragHint: string;
@@ -473,6 +475,8 @@ export interface MessagesCore {
     btnDownload1080p: string;
     btnDownload300dpi: string;
     btnDownload8k: string;
+    btnDownloadPdf: string;
+    nativeScriptTitle: string;
     noPaymentSub: string;
     compareAllPlans: string;
     zipPackLabel: string;

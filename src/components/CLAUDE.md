@@ -21,7 +21,8 @@ useFlatExportController.ts: 平面地图两步导出状态与渲染控制器（�
 ThematicPanel.tsx: “城市故事”受控面板，提供 10 个专题参数控制，并为 7 座 P3 历史策展试点城市展示一键直达历史 3D 沙盘入口
 ThematicInsightCard.tsx: 专题图例与统计卡（Studio 右下角）——饮食与公共生活统计、城市故事分类图例、GHSL 年份数字时钟与人口热度尺、潮汐强度色带与来源、罗盘玫瑰图与 φ、地形色带与淹没说明；纯展示
 AreaCropOverlay.tsx: 城市剖面拆解前的地图区域框选覆盖层
-ShareModal.tsx: 分享卡片弹窗，调用 posterMockupRenderer 与 shareCardRenderer 生成带二维码、头像、实景装裱明信片底图与节日画框的分享卡并支持社交链接分享
+ShareModal.tsx: 分享卡片弹窗，调用 posterMockupRenderer、shareCardRenderer 与 ShareCardControls 生成带二维码、头像、实景装裱明信片底图与节日画框的分享卡
+ShareCardControls.tsx: 分享卡片的实景明信片底图/节日风格选择器（ShareStyleControls）与 7 平台社交分享栏（ShareSocialActionBar）
 FormatCompareModal.tsx: 三档导出规格对比弹窗
 CitySearchModal.tsx: 城市搜索（策展城市 + 在线地理编码）
 HolidayCardOverlay.tsx: 节日画框的 DOM 实时预览（画布内容，不随界面语言变化）

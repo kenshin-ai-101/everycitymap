@@ -115,6 +115,14 @@ export interface CompareSideRenderConfig {
   thematic: ThematicState;
   atmosphere: AtmosphereState;
   label: string;
+  /** 双城对比模式下单侧独立覆盖的地理参数 */
+  citySlug?: string;
+  cityName?: string;
+  cityBounds?: BBox;
+  cityBoundary?: CityBoundaryGeometry | null;
+  camera?: CameraState;
+  timezone?: string;
+  customPins?: CustomStoryPin[];
 }
 
 export interface RenderComparePosterOptions {
@@ -227,6 +235,12 @@ async function renderComparePosterCanvas(
 
   const leftCanvas = await renderHighResPosterCanvas({
     ...sharedBase,
+    citySlug: left.citySlug ?? citySlug,
+    cityBounds: left.cityBounds ?? cityBounds,
+    cityBoundary: left.cityBoundary !== undefined ? left.cityBoundary : cityBoundary,
+    camera: left.camera ?? camera,
+    timezone: left.timezone ?? timezone,
+    customPins: left.customPins ?? customPins,
     themeId: left.themeId,
     customColors: left.customColors,
     thematic: left.thematic,
@@ -236,6 +250,12 @@ async function renderComparePosterCanvas(
 
   const rightCanvas = await renderHighResPosterCanvas({
     ...sharedBase,
+    citySlug: right.citySlug ?? citySlug,
+    cityBounds: right.cityBounds ?? cityBounds,
+    cityBoundary: right.cityBoundary !== undefined ? right.cityBoundary : cityBoundary,
+    camera: right.camera ?? camera,
+    timezone: right.timezone ?? timezone,
+    customPins: right.customPins ?? customPins,
     themeId: right.themeId,
     customColors: right.customColors,
     thematic: right.thematic,
@@ -344,30 +364,37 @@ async function renderComparePosterCanvas(
   }
 
   // Editorial gallery footer
+  const isDualCity = Boolean(
+    left.cityName && right.cityName && left.cityName !== right.cityName
+  );
+  const footerTitle = isDualCity ? `${left.cityName}  ×  ${right.cityName}` : cityName;
   const footerTop = geom.padTop + geom.artH;
   const footerMidY = footerTop + geom.padBottom * 0.44;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = ink;
-  drawFittedPosterTitle(ctx, cityName, width / 2, footerMidY, {
+  drawFittedPosterTitle(ctx, footerTitle, width / 2, footerMidY, {
     weight: 700,
     family: getPosterFontFamily('serif'),
     baseSize: Math.round(42 * scale),
-    maxWidth: width * 0.78,
+    maxWidth: width * 0.82,
     minSize: Math.round(20 * scale),
   });
 
-  const subtitle = `${left.label}  ·  vs  ·  ${right.label}`;
+  const subtitle = isDualCity
+    ? '1:1 EQUAL GROUND SCALE COMPARISON'
+    : `${left.label}  ·  vs  ·  ${right.label}`;
   ctx.fillStyle = mutedInk;
   ctx.font = `600 ${Math.round(16 * scale)}px "Open Sans", sans-serif`;
   ctx.fillText(subtitle, width / 2, footerMidY + Math.round(32 * scale));
 
+  const leftCam = left.camera ?? camera;
+  const rightCam = right.camera ?? camera;
+  const coordsLine = isDualCity
+    ? `${formatCoordinates(leftCam.lat, leftCam.lng)}   ·   ${formatCoordinates(rightCam.lat, rightCam.lng)}`
+    : formatCoordinates(camera.lat, camera.lng);
   ctx.font = `400 ${Math.round(13.5 * scale)}px "Fira Mono", monospace`;
-  ctx.fillText(
-    formatCoordinates(camera.lat, camera.lng),
-    width / 2,
-    footerMidY + Math.round(56 * scale)
-  );
+  ctx.fillText(coordsLine, width / 2, footerMidY + Math.round(56 * scale));
 
   if (includeSignature) {
     ctx.save();
