@@ -223,8 +223,13 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     showToast,
   });
 
-  // 挂载时恢复 #artworkz 分享态与 ?cc= 自定义主题链接
+  const hydratedFromUrlRef = useRef(false);
+  const replaceStoryPins = story.replacePins;
+
+  // 挂载时恢复 #artworkz 分享态与 ?cc= 自定义主题链接（仅首次挂载执行）
   useEffect(() => {
+    if (hydratedFromUrlRef.current) return;
+    hydratedFromUrlRef.current = true;
     const frameId = window.requestAnimationFrame(() => {
       if (window.location.hash.includes('artworkz=')) {
         const decoded = decodeArtworkz(window.location.hash);
@@ -243,6 +248,13 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
           if (decoded.mode) setMode(decoded.mode);
           if (decoded.layers) setLayers(decoded.layers);
           if (decoded.atmosphere) setAtmosphere(decoded.atmosphere);
+          if (decoded.storyPins && decoded.storyPins.length > 0) {
+            replaceStoryPins(
+              decoded.storyPins,
+              decoded.showJourneyLine,
+              decoded.citySlug || initialSlug
+            );
+          }
           if (decoded.camera) {
             setCamera(decoded.camera);
             setTimeout(() => mapRef.current?.jumpTo(decoded.camera!), 80);
@@ -259,7 +271,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
       }
     });
     return () => window.cancelAnimationFrame(frameId);
-  }, [initialTheme]);
+  }, [initialTheme, initialSlug, replaceStoryPins]);
 
   useEffect(() => {
     if (!exportOpen || !loc.pinnedLocation) return;
@@ -312,6 +324,8 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
       layers,
       isolatedLayer,
       atmosphere,
+      storyPins: story.storyPins,
+      showJourneyLine: story.showJourneyLine,
     }),
     [
       citySlug,
@@ -325,6 +339,8 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
       layers,
       isolatedLayer,
       atmosphere,
+      story.storyPins,
+      story.showJourneyLine,
     ]
   );
 

@@ -104,6 +104,17 @@ export function useStudioStoryPins({ citySlug }: UseStudioStoryPinsOptions) {
     commitPins(() => []);
   }, [commitPins]);
 
+  const replacePins = useCallback(
+    (pins: CustomStoryPin[], journeyLine?: boolean, targetSlug?: string) => {
+      const slug = targetSlug || citySlug;
+      const trimmed = pins.slice(0, STORY_PIN_MAX);
+      saveCustomStoryPins(slug, trimmed);
+      setStore({ slug, pins: trimmed });
+      if (journeyLine !== undefined) setShowJourneyLine(journeyLine);
+    },
+    [citySlug]
+  );
+
   return {
     storyPins,
     showJourneyLine,
@@ -115,5 +126,6 @@ export function useStudioStoryPins({ citySlug }: UseStudioStoryPinsOptions) {
     deletePin,
     movePin,
     clearPins,
+    replacePins,
   };
 }

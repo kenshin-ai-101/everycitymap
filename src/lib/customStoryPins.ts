@@ -1,24 +1,14 @@
 /**
- * [INPUT]: 依赖 ./historicalPlaces 的 HistoricalStoryPin 类型与 maplibre-gl 仅类型定义
+ * [INPUT]: 依赖 ./types 的 CustomStoryPin/StoryPinIconId、./historicalPlaces 的 HistoricalStoryPin 类型与 maplibre-gl 仅类型定义
  * [OUTPUT]: 对外提供 CustomStoryPin、ProjectedPosterPin、StoryPinIconId、本地存取、GeoJSON 生成、MapLibre 图层同步、3D 空间故事转换与高分辨率海报 Canvas 绘点函数
- * [POS]: lib 的自定义地标钉与旅程故事线纯数据与渲染内核，零 MapLibre/Three 运行时依赖，被 Studio 地图、海报导出与 3D 沙盘共享消费
+ * [POS]: lib 的自定义地标钉与旅程故事线纯数据与渲染内核，零 MapLibre/Three 运行时依赖，被 Studio 地图、海报导出、分享协议与 3D 沙盘共享消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type * as maplibregl from 'maplibre-gl';
 import type { HistoricalStoryPin } from './historicalPlaces';
+import type { CustomStoryPin, StoryPinIconId } from './types';
 
-export type StoryPinIconId = 'pin' | 'heart' | 'star' | 'flag' | 'camera';
-
-export interface CustomStoryPin {
-  id: string;
-  lng: number;
-  lat: number;
-  title: string;
-  date: string;
-  note: string;
-  icon: StoryPinIconId;
-  color: string;
-}
+export type { CustomStoryPin, StoryPinIconId };
 
 export interface ProjectedPosterPin {
   x: number;

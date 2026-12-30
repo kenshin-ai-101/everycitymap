@@ -71,6 +71,19 @@ export type DeconstructLayerId = VerticalLayerId | RoadTierId | HeightBandId;
 
 export type WeatherType = 'clear' | 'rain' | 'fog' | 'snow';
 
+export type StoryPinIconId = 'pin' | 'heart' | 'star' | 'flag' | 'camera';
+
+export interface CustomStoryPin {
+  id: string;
+  lng: number;
+  lat: number;
+  title: string;
+  date: string;
+  note: string;
+  icon: StoryPinIconId;
+  color: string;
+}
+
 export type DeconstructLayout =
   | 'stack'
   | 'cascade'
@@ -192,6 +205,8 @@ export interface StudioState {
   layers: MapLayerVisibility;
   isolatedLayer: LayerGroupId;
   atmosphere: AtmosphereState;
+  storyPins?: CustomStoryPin[];
+  showJourneyLine?: boolean;
 }
 
 export interface SavedMap {

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 pako 的 deflateRaw/inflate/inflateRaw、./cities 的 CURATED_CITIES 与 ./types 领域类型
- * [OUTPUT]: 提供 encodeArtworkz / decodeArtworkz（URL hash 压缩编解码）、本地收藏存取与全球地点搜索
+ * [INPUT]: 依赖 pako 的 deflateRaw/inflate/inflateRaw、./cities 的 CURATED_CITIES、./customStoryPins 的校验常量与 ./types 领域类型
+ * [OUTPUT]: 提供 encodeArtworkz / decodeArtworkz（含自定义地标钉与旅程线的 URL hash 压缩编解码）、本地收藏存取与全球地点搜索
  * [POS]: lib 的状态持久化与分享协议层，被 StudioWorkspace、CitySearchModal 与城市目录页消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,7 @@ import { deflateRaw, inflate, inflateRaw } from 'pako';
 import type {
   AtmosphereState,
   CameraState,
+  CustomStoryPin,
   GeocoderResult,
   MapLayerVisibility,
   SavedMap,
@@ -16,8 +17,11 @@ import type {
   ThemeId,
 } from './types';
 import { CURATED_CITIES } from './cities';
+import { sanitizeStoryPin, STORY_PIN_MAX } from './customStoryPins';
 
 const SAVED_MAPS_KEY = 'everycitymap.savedMaps.v1';
+
+type CompactPinTuple = [number, number, string, string, string, string, string];
 
 interface ArtworkzPayload {
   v: 1;
@@ -31,6 +35,8 @@ interface ArtworkzPayload {
   c: [number, number, number, number, number]; // lng, lat, zoom, bearing, pitch
   l?: [number, number, number, number, number]; // hideAll, poi, place, road, buildings
   a?: [number, number, number, string]; // live, minutes, month, weather
+  p?: CompactPinTuple[]; // custom story pins: [lng, lat, title, date, note, icon, color]
+  pj?: 0 | 1; // showJourneyLine (omitted when true)
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -82,6 +88,22 @@ export function encodeArtworkz(state: StudioState): string {
       state.atmosphere.month,
       state.atmosphere.weather,
     ],
+    ...(state.storyPins && state.storyPins.length > 0
+      ? {
+          p: state.storyPins.slice(0, STORY_PIN_MAX).map(
+            (pin): CompactPinTuple => [
+              Number(pin.lng.toFixed(5)),
+              Number(pin.lat.toFixed(5)),
+              pin.title.slice(0, 80),
+              pin.date.slice(0, 32),
+              pin.note.slice(0, 160),
+              pin.icon,
+              pin.color,
+            ]
+          ),
+          ...(state.showJourneyLine === false ? { pj: 0 as const } : {}),
+        }
+      : {}),
   };
 
   try {
@@ -134,6 +156,29 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
         }
       : undefined;
 
+    const storyPins: CustomStoryPin[] | undefined = Array.isArray(data.p)
+      ? data.p
+          .slice(0, STORY_PIN_MAX)
+          .map((row, idx) =>
+            Array.isArray(row) && row.length >= 2
+              ? sanitizeStoryPin(
+                  {
+                    id: `shared-${idx + 1}`,
+                    lng: row[0],
+                    lat: row[1],
+                    title: row[2] ?? '',
+                    date: row[3] ?? '',
+                    note: row[4] ?? '',
+                    icon: row[5] ?? 'pin',
+                    color: row[6] ?? '',
+                  },
+                  idx
+                )
+              : null
+          )
+          .filter((pin): pin is CustomStoryPin => pin !== null)
+      : undefined;
+
     return {
       citySlug: data.citySlug,
       cityName: data.cityName,
@@ -145,6 +190,9 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
       camera,
       layers,
       atmosphere,
+      ...(storyPins && storyPins.length > 0
+        ? { storyPins, showJourneyLine: data.pj !== 0 }
+        : {}),
     };
   } catch {
     return null;

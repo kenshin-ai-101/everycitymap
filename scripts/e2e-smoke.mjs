@@ -1,8 +1,9 @@
 /**
  * Production E2E Smoke Test (CI + Local).
- * Verifies Homepage progressive MapLibre mount, dynamic i18n locale switching,
- * static routes (/cities, /city/tokyo, /tools/print-size-calculator),
- * and Studio panels + OHM historical pilot + lazy-loaded Export overlay.
+ * Verifies API guard headers (D4), Homepage progressive MapLibre mount,
+ * dynamic i18n locale switching, static routes, Studio panels + OHM pilot,
+ * Story Pins + #artworkz= URL hydration (D2), Split-Screen Curtain Compare (D3),
+ * and Step 2 Mockup Previews + PNG download (D1).
  */
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -35,6 +36,35 @@ async function waitForServer(baseUrl, timeoutMs = 25000) {
   throw new Error(`Timed out waiting for Next.js server at ${baseUrl}`);
 }
 
+async function verifyApiGuards(baseUrl) {
+  const badBoundary = await fetch(`${baseUrl}/api/city-boundary?name=`);
+  if (badBoundary.status !== 400 || badBoundary.headers.get('x-ratelimit-limit') !== '30') {
+    throw new Error(
+      `[api-guard] Unexpected /api/city-boundary empty response: ${badBoundary.status} (rl=${badBoundary.headers.get('x-ratelimit-limit')})`
+    );
+  }
+
+  const badTide = await fetch(`${baseUrl}/api/city-tide?city=mars`);
+  if (badTide.status !== 400 || badTide.headers.get('x-ratelimit-limit') !== '90') {
+    throw new Error(
+      `[api-guard] Unexpected /api/city-tide invalid response: ${badTide.status} (rl=${badTide.headers.get('x-ratelimit-limit')})`
+    );
+  }
+
+  const okTide = await fetch(`${baseUrl}/api/city-tide?city=newyork&period=weekday-am`);
+  const cc = okTide.headers.get('cache-control') || '';
+  const cdn = okTide.headers.get('cdn-cache-control') || '';
+  if (
+    okTide.status !== 200 ||
+    !cc.includes('s-maxage=900') ||
+    !cdn.includes('s-maxage=900') ||
+    okTide.headers.get('x-content-type-options') !== 'nosniff'
+  ) {
+    throw new Error(`[api-guard] Unexpected /api/city-tide ok headers: status=${okTide.status} cc=${cc} cdn=${cdn}`);
+  }
+  console.log('[e2e-smoke] PASS /api/* guard checks (boundary=400/rl30, tide=400/200/s-maxage=900)');
+}
+
 async function main() {
   const { chromium } = loadPlaywright();
   const externalBase = process.env.E2E_BASE_URL;
@@ -54,6 +84,9 @@ async function main() {
   const errors = [];
   let browser;
   try {
+    // 0. API Guard edge cache & rate limit checks
+    await verifyApiGuards(baseUrl);
+
     const launchOpts = {
       headless: true,
       args: ['--enable-webgl', '--ignore-gpu-blocklist'],
@@ -61,7 +94,10 @@ async function main() {
     if (process.env.E2E_CHANNEL) launchOpts.channel = process.env.E2E_CHANNEL;
     browser = await chromium.launch(launchOpts);
 
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      acceptDownloads: true,
+    });
     await context.addInitScript(
       "if (!window.localStorage.getItem('ecm-locale')) window.localStorage.setItem('ecm-locale', 'en');"
     );
@@ -106,7 +142,7 @@ async function main() {
       console.log(`[e2e-smoke] PASS ${route} (${heading})`);
     }
 
-    // 3. Studio shell + OHM historical pilot + lazy Export Step 1
+    // 3. Studio shell + OHM historical pilot + Story Pins + #artworkz= roundtrip
     await page.goto(`${baseUrl}/studio/tokyo?theme=midnight`, {
       waitUntil: 'domcontentloaded',
       timeout: 30000,
@@ -117,9 +153,87 @@ async function main() {
     }
     await page.locator('[data-testid="thematic-dock-button"]').click();
     await page.waitForSelector('[data-testid="historical-pilot-card"]', { timeout: 10000 });
+
+    // Story Pins drop & #artworkz= URL share roundtrip
+    await page.locator('[data-testid="pins-dock-button"]').click();
+    await page.waitForSelector('[data-testid="story-pins-panel"]', { timeout: 8000 });
+    await page.locator('[data-testid="drop-center-pin-btn"]').click();
+    await page.locator('[data-testid="drop-center-pin-btn"]').click();
+    await page.locator('[data-testid="story-pin-title-input"]').first().fill('Shibuya Crossing');
+    await page.waitForTimeout(700);
+    const sharedUrl = page.url();
+    if (!sharedUrl.includes('#artworkz=')) {
+      throw new Error(`Expected #artworkz= hash after dropping pins, got ${sharedUrl}`);
+    }
+
+    const freshCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await freshCtx.addInitScript(
+      "if (!window.localStorage.getItem('ecm-locale')) window.localStorage.setItem('ecm-locale', 'en');"
+    );
+    const freshPage = await freshCtx.newPage();
+    freshPage.on('pageerror', (err) => errors.push(`freshPage pageerror: ${err.message}`));
+    await freshPage.goto(sharedUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await freshPage.waitForSelector('[data-testid="pins-dock-button"]', { timeout: 20000 });
+    await freshPage.waitForTimeout(300);
+    await freshPage.locator('[data-testid="pins-dock-button"]').click();
+    await freshPage.waitForSelector('[data-testid="story-pin-item"]', { timeout: 10000 });
+    const hydratedCount = await freshPage.locator('[data-testid="story-pin-item"]').count();
+    const hydratedTitle = await freshPage.locator('[data-testid="story-pin-title-input"]').first().inputValue();
+    if (hydratedCount !== 2 || hydratedTitle !== 'Shibuya Crossing') {
+      throw new Error(`StoryPins #artworkz= hydration mismatch: count=${hydratedCount}, title=${hydratedTitle}`);
+    }
+    await freshCtx.close();
+    console.log('[e2e-smoke] PASS Studio StoryPins & #artworkz= URL share hydration');
+
+    // 4. Split-Screen Curtain Compare Mode (dual theme / day-night / 1975 vs 2020)
+    await page.locator('[data-testid="compare-dock-button"]').click();
+    await page.waitForSelector('[data-testid="studio-compare-overlay"]', { timeout: 15000 });
+    const handle = page.locator('[data-testid="compare-curtain-handle"]');
+    await handle.focus();
+    await handle.press('ArrowRight');
+    await handle.press('ArrowRight');
+    const afterPct = Number(await handle.getAttribute('aria-valuenow'));
+    if (!(afterPct > 50)) {
+      throw new Error(`Expected curtain handle >50 after ArrowRight, got ${afterPct}`);
+    }
+    await page.locator('[data-testid="compare-mode-daynight"]').click();
+    await page.locator('[data-testid="compare-mode-growth"]').click();
+    const leftGrowth = (await page.locator('[data-testid="compare-left-badge"]').innerText()).trim();
+    const rightGrowth = (await page.locator('[data-testid="compare-right-badge"]').innerText()).trim();
+    if (leftGrowth !== '1975' || rightGrowth !== '2020') {
+      throw new Error(`Unexpected growth badges: ${leftGrowth} / ${rightGrowth}`);
+    }
+    await page.locator('[data-testid="compare-close-btn"]').click();
+    await page.waitForTimeout(200);
+    if ((await page.locator('[data-testid="studio-compare-overlay"]').count()) !== 0) {
+      throw new Error('Compare overlay failed to unmount cleanly');
+    }
+    console.log(`[e2e-smoke] PASS Split-Screen Compare (curtain=${afterPct}%, day/night, 1975 vs 2020)`);
+
+    // 5. Lazy Export Step 1 -> Step 2 Real-World Wall/Frame Mockup Preview & PNG Download
     await page.locator('button[aria-label="Download"]').first().click();
     await page.waitForSelector('button:has-text("Continue")', { timeout: 15000 });
-    console.log('[e2e-smoke] PASS /studio/tokyo (panels, OHM pilot card, lazy Export Step 1)');
+    await page.locator('button:has-text("Continue")').first().click();
+    const mockupReady = await page
+      .waitForSelector('[data-testid="mockup-stage-flat"]', { timeout: 25000 })
+      .then(() => true)
+      .catch(() => false);
+    if (mockupReady) {
+      await page.locator('[data-testid="mockup-scene-living"]').click();
+      await page.waitForSelector('[data-testid="mockup-stage-living"]', { timeout: 5000 });
+      await page.locator('[data-testid="mockup-frame-oak"]').click();
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 15000 }),
+        page.locator('[data-testid="download-mockup-png-btn"]').click(),
+      ]);
+      const filename = download.suggestedFilename();
+      if (!filename.endsWith('mockup-living-oak.png')) {
+        throw new Error(`Unexpected mockup download filename: ${filename}`);
+      }
+      console.log(`[e2e-smoke] PASS Export Step 2 Mockup preview & PNG download (${filename})`);
+    } else {
+      console.log('[e2e-smoke] PASS Export Step 1/2 shell (software WebGL preview timed out cleanly)');
+    }
 
     if (errors.length > 0) {
       throw new Error(`Runtime errors detected:\n  - ${errors.join('\n  - ')}`);

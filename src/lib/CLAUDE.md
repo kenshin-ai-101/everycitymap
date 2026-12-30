@@ -25,6 +25,7 @@ curatedViews.ts: 首页与 /cities 精选编辑视图预设表 CURATED_VIEWS，�
 atmosphere.ts: 城市时钟、太阳位置/日照计算、天气选项；formatCityDate 按界面语言格式化当地日期（解析恒用 en-GB，展示随 locale）
 exportEngine.ts: 高分辨率平面海报 MapLibre 离屏渲染引擎（2×2 分块至 8000px、专题点采集、调用 posterCanvasRenderer 排版）与导出总门面，统一再导出 deconstructCapture 与 exportPackaging
 posterCanvasRenderer.ts: 纯 Canvas 2D 平面海报排版与装饰合成层（天象氛围、上下渐隐、5 种海报版式、节日画框页脚、免费署名与饮食/公共生活图例）及 hexToRgba 工具
+posterMockupRenderer.ts: 纯 Canvas 2D 实景装裱 Mockup 渲染内核（2000×1500 客厅/美术馆/书桌场景与哑光黑/橡木/胡桃木画框），被 PosterMockupPreview 共享消费
 deconstructCapture.ts: 城市剖面离屏 MapLibre 分层捕手，按切分轴与分层前缀逐层截图并测算覆盖率（createDeconstructCaptureView、captureDeconstructPlates、waitForMapIdle/waitTwoFrames）
 exportPackaging.ts: 坐标格式化、分享卡快照、展开图集 PNG、按需动态加载 jszip 的多图层 ZIP 打包与浏览器文件下载触发器
 deconstructPoster.ts: 3D 堆叠/层叠与全部进阶 3D 特效分块海报合成器，并再导出 deconstructUnfoldedPoster 的展开海报能力
@@ -46,7 +47,7 @@ exportPresets.ts: 社交/打印/壁纸导出尺寸预设与纸张规格
 exportTiers.ts: 导出三档规则（对齐 everycitymap.com）——社交预览（平面长边 ≤1080 / 3D 1600，带 everycitymap.com 签名）、单城高清（印刷预设原生 300 DPI，否则长边 6400）、全城通享（长边 8000）；画面内容三档一致，差异只在分辨率与签名
 holidayFrames.ts: 节日卡片画框主题元数据、礼物标记、矢量装饰图元及节日海报背景/页脚渲染器
 shareCardRenderer.ts: 编辑风与节日风二维码分享卡片 Canvas 渲染器（renderEditorialShareCardCanvas），复用 holidayFrames 装饰图元
-artworkz.ts: StudioState 的 URL hash 编解码与本地收藏持久化
+artworkz.ts: StudioState（含自定义地标钉与旅程线）的 URL hash 压缩编解码与本地收藏持久化
 gpx.ts: GPX 解析、路线统计与示例路线
 reverseGeocode.ts: 客户端反向地理编码（调用 /api/reverse-geocode，失败回退策展城市/坐标），haversine 与 slug 工具
 reverseGeocodeParser.ts: 反向地理编码纯数据与多源解析层（直辖市词典、8 语言兜底文案、行政区后缀清洗、BigDataCloud 与 Nominatim 城市级解析器），被 /api/reverse-geocode 与单测消费

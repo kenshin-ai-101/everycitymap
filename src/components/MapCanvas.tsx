@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 maplibre-gl，依赖 @/lib/mapStyle 的 buildMapStyle，依赖 @/lib/mapProtocols、@/lib/webglSupport，依赖 @/lib/atmosphere、@/lib/gpx、@/lib/customStoryPins，依赖专题状态与城市 slug，依赖 ./I18nProvider
- * [OUTPUT]: 对外提供 MapCanvas 组件与 MapCanvasHandle（相机、截图、反投影、要素查询，内置 WebGL2 分级降级、自定义地标钉同步与无 WebGL 兜底提示）
- * [POS]: components 的实时地图封装，被 HomeExperience、StudioWorkspace 与 StudioCompareOverlay 持有；地图样式按专题与城市身份更新，潮汐时段驱动客流源切换
+ * [INPUT]: 依赖 maplibre-gl，依赖 @/lib/mapStyle 的 buildMapStyle，依赖 @/lib/mapProtocols、@/lib/webglSupport，依赖 @/lib/atmosphere、@/lib/gpx、@/lib/customStoryPins，依赖 ./mapCanvasOverlays 与 ./I18nProvider
+ * [OUTPUT]: 对外提供 MapCanvas 组件与 MapCanvasHandle（相机、60fps 移动订阅、截图、反投影、要素查询，内置 WebGL2 分级降级与无 WebGL 兜底提示）
+ * [POS]: components 的实时地图封装，被 HomeExperience、StudioWorkspace 与 StudioCompareOverlay 持有；覆盖层同步委托给 mapCanvasOverlays
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -27,6 +27,12 @@ import { computeSolarInfo, getAtmosphereVisuals } from '@/lib/atmosphere';
 import { syncStoryPinsOnMap, type CustomStoryPin } from '@/lib/customStoryPins';
 import { getRouteBounds } from '@/lib/gpx';
 import { useI18n } from './I18nProvider';
+import {
+  applyMapSolarLight,
+  syncGhslGrowthTiles,
+  syncGpxRouteOnMap,
+  syncPinnedLocationMarker,
+} from './mapCanvasOverlays';
 import { WeatherOverlay } from './WeatherOverlay';
 import type { ThematicState } from '@/lib/thematic';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
@@ -308,34 +314,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     useEffect(() => {
       const map = mapRef.current;
       if (!map) return;
-
-      if (!pinnedLocation) {
-        pinMarkerRef.current?.remove();
-        pinMarkerRef.current = null;
-        return;
-      }
-
-      if (!pinMarkerRef.current) {
-        const el = document.createElement('div');
-        el.setAttribute('data-testid', 'map-location-pin');
-        el.style.cssText =
-          'position:relative;width:30px;height:36px;display:flex;align-items:center;justify-content:center;pointer-events:none;';
-        el.innerHTML = `
-          <span style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:14px;height:14px;border-radius:9999px;background:rgba(15,23,42,0.22);filter:blur(2px);"></span>
-          <svg viewBox="0 0 28 34" width="28" height="34" style="position:relative;filter:drop-shadow(0 4px 8px rgba(15,23,42,0.34));">
-            <path d="M14 2C7.925 2 3 6.925 3 13c0 7.7 9.3 17.5 10.35 18.58a.92.92 0 0 0 1.3 0C15.7 30.5 25 20.7 25 13 25 6.925 20.075 2 14 2Z" fill="#111827" stroke="#ffffff" stroke-width="2.4"/>
-            <circle cx="14" cy="13" r="4.1" fill="#ffffff"/>
-          </svg>
-        `;
-        pinMarkerRef.current = new maplibregl.Marker({
-          element: el,
-          anchor: 'bottom',
-        })
-          .setLngLat([pinnedLocation.lng, pinnedLocation.lat])
-          .addTo(map);
-      } else {
-        pinMarkerRef.current.setLngLat([pinnedLocation.lng, pinnedLocation.lat]);
-      }
+      pinMarkerRef.current = syncPinnedLocationMarker(
+        map,
+        pinMarkerRef.current,
+        pinnedLocation
+      );
     }, [pinnedLocation]);
 
     // Update style when theme, customColors, mode, layers, or isolatedLayer changes
@@ -389,12 +372,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         citySlug,
         cityBoundary,
       });
-      const sourceSpec = nextStyle.sources?.['story-growth-ghsl'];
-      if (sourceSpec?.type !== 'raster' || !sourceSpec.tiles) return;
-      const source = map.getSource<maplibregl.RasterTileSource>('story-growth-ghsl');
-      if (source && JSON.stringify(source.serialize().tiles) !== JSON.stringify(sourceSpec.tiles)) {
-        source.setTiles(sourceSpec.tiles);
-      }
+      syncGhslGrowthTiles(map, nextStyle);
       // Style changes trigger styleRevision; thematic year changes trigger cityGrowthYear.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cityGrowthYear, styleRevision]);
@@ -403,18 +381,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     useEffect(() => {
       const map = mapRef.current;
       if (!map) return;
-      const applyLight = () => {
-        try {
-          map.setLight({
-            anchor: 'map',
-            color: visuals.lightColor,
-            intensity: visuals.lightIntensity,
-            position: visuals.lightPosition,
-          });
-        } catch {
-          // ignore
-        }
-      };
+      const applyLight = () => applyMapSolarLight(map, visuals);
       if (map.isStyleLoaded()) applyLight();
       else map.once('style.load', applyLight);
     }, [visuals]);
@@ -423,99 +390,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     useEffect(() => {
       const map = mapRef.current;
       if (!map) return;
-
-      const syncRoute = () => {
-        const sourceId = 'ecm-gpx-route';
-        const haloId = 'ecm-gpx-route-halo';
-        const lineId = 'ecm-gpx-route-line';
-        const headSrcId = 'ecm-gpx-head';
-        const headLayerId = 'ecm-gpx-head-circle';
-
-        if (!route || route.points.length < 2) {
-          if (map.getLayer(headLayerId)) map.removeLayer(headLayerId);
-          if (map.getSource(headSrcId)) map.removeSource(headSrcId);
-          if (map.getLayer(lineId)) map.removeLayer(lineId);
-          if (map.getLayer(haloId)) map.removeLayer(haloId);
-          if (map.getSource(sourceId)) map.removeSource(sourceId);
-          return;
-        }
-
-        const clamped = Math.max(0.02, Math.min(1, routeProgress));
-        const endIdx = Math.max(2, Math.ceil(route.points.length * clamped));
-        const visibleCoords = route.points
-          .slice(0, endIdx)
-          .map((pt) => [pt.lng, pt.lat]);
-        const headPt = visibleCoords[visibleCoords.length - 1];
-
-        const lineGeoJson = {
-          type: 'Feature' as const,
-          properties: {},
-          geometry: { type: 'LineString' as const, coordinates: visibleCoords },
-        };
-
-        const headGeoJson = {
-          type: 'Feature' as const,
-          properties: {},
-          geometry: { type: 'Point' as const, coordinates: headPt },
-        };
-
-        const existing = map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
-        if (existing) {
-          existing.setData(lineGeoJson);
-          if (map.getLayer(lineId)) {
-            map.setPaintProperty(lineId, 'line-color', route.color);
-            map.setPaintProperty(lineId, 'line-width', route.width);
-          }
-        } else {
-          map.addSource(sourceId, { type: 'geojson', data: lineGeoJson });
-          map.addLayer({
-            id: haloId,
-            type: 'line',
-            source: sourceId,
-            layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: {
-              'line-color': theme.isDarkUi ? '#000000' : '#ffffff',
-              'line-width': route.width + 4,
-              'line-opacity': 0.72,
-            },
-          });
-          map.addLayer({
-            id: lineId,
-            type: 'line',
-            source: sourceId,
-            layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: {
-              'line-color': route.color,
-              'line-width': route.width,
-              'line-opacity': 0.96,
-            },
-          });
-        }
-
-        const existingHead = map.getSource(headSrcId) as maplibregl.GeoJSONSource | undefined;
-        if (existingHead) {
-          existingHead.setData(headGeoJson);
-        } else {
-          map.addSource(headSrcId, { type: 'geojson', data: headGeoJson });
-          map.addLayer({
-            id: headLayerId,
-            type: 'circle',
-            source: headSrcId,
-            paint: {
-              'circle-radius': 6.5,
-              'circle-color': route.color,
-              'circle-stroke-width': 2.5,
-              'circle-stroke-color': '#ffffff',
-            },
-          });
-        }
-      };
-
-      if (map.isStyleLoaded()) {
-        syncRoute();
-      } else {
-        map.once('style.load', syncRoute);
-      }
+      const syncRoute = () =>
+        syncGpxRouteOnMap(map, route, routeProgress, theme.isDarkUi);
+      if (map.isStyleLoaded()) syncRoute();
+      else map.once('style.load', syncRoute);
     }, [route, routeProgress, theme.isDarkUi, themeId, mode, layers, isolatedLayer]);
 
     // Sync user custom story pins & journey line onto map

@@ -1,49 +1,23 @@
 /**
- * [INPUT]: 依赖 react、lucide-react 与 ./I18nProvider 的 useI18n
- * [OUTPUT]: 对外提供 MockupSceneId、FrameFinishId 与 PosterMockupPreview 组件（原图 + 客厅墙面 / 博物馆画廊 / 书桌摆台 3 套实景装裱预览与 3 款画框材质切换）
+ * [INPUT]: 依赖 react、lucide-react、@/lib/posterMockupRenderer、@/lib/exportPackaging 与 ./I18nProvider 的 useI18n
+ * [OUTPUT]: 对外提供 MockupSceneId、FrameFinishId 与 PosterMockupPreview 组件（原图 + 客厅墙面 / 博物馆画廊 / 书桌摆台 3 套实景装裱预览、3 款画框材质切换与一键高清效果图 PNG 下载）
  * [POS]: components 的导出 Step 2 实景装裱预览器，挂载于共享壳层 ExportTierPanel（ExportStep2ModalShell），同时服务平面海报与 3D 剖面海报预览
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import { useState } from 'react';
-import { Frame, Image as ImageIcon, LampDesk, Sofa } from 'lucide-react';
+import { Download, Frame, Image as ImageIcon, LampDesk, Loader2, Sofa } from 'lucide-react';
+import { triggerBlobDownload } from '@/lib/exportPackaging';
+import {
+  FRAME_STYLES,
+  renderPosterMockupPngBlob,
+  type FrameFinishId,
+  type MockupSceneId,
+} from '@/lib/posterMockupRenderer';
 import { useI18n } from './I18nProvider';
 
-export type MockupSceneId = 'flat' | 'living' | 'gallery' | 'desk';
-export type FrameFinishId = 'black' | 'oak' | 'walnut';
-
-interface FrameStyleSpec {
-  id: FrameFinishId;
-  outerBorder: string;
-  innerBevel: string;
-  swatch: string;
-  matBg: string;
-}
-
-const FRAME_STYLES: Record<FrameFinishId, FrameStyleSpec> = {
-  black: {
-    id: 'black',
-    outerBorder: '#18181b',
-    innerBevel: '#323238',
-    swatch: '#1c1c20',
-    matBg: '#fbfaf6',
-  },
-  oak: {
-    id: 'oak',
-    outerBorder: '#c49d6c',
-    innerBevel: '#a57d4d',
-    swatch: '#c8a372',
-    matBg: '#fcfaf5',
-  },
-  walnut: {
-    id: 'walnut',
-    outerBorder: '#573620',
-    innerBevel: '#3a2213',
-    swatch: '#5a3822',
-    matBg: '#f9f6ef',
-  },
-};
+export type { FrameFinishId, MockupSceneId };
 
 export interface PosterMockupPreviewProps {
   previewUrl: string;
@@ -61,8 +35,30 @@ export function PosterMockupPreview({
   const { m } = useI18n();
   const [scene, setScene] = useState<MockupSceneId>('flat');
   const [finish, setFinish] = useState<FrameFinishId>('black');
+  const [savingMockup, setSavingMockup] = useState(false);
 
   const frame = FRAME_STYLES[finish];
+
+  const handleDownloadMockup = async () => {
+    if (scene === 'flat' || savingMockup) return;
+    setSavingMockup(true);
+    try {
+      const blob = await renderPosterMockupPngBlob({
+        previewUrl,
+        scene,
+        finish,
+        heading,
+        presetName,
+      });
+      const slug = heading
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'poster';
+      triggerBlobDownload(blob, `everycitymap-${slug}-mockup-${scene}-${finish}.png`);
+    } finally {
+      setSavingMockup(false);
+    }
+  };
 
   const sceneButtons: Array<{
     id: MockupSceneId;
@@ -298,26 +294,42 @@ export function PosterMockupPreview({
         </div>
 
         {scene !== 'flat' && (
-          <div className="inline-flex items-center gap-1">
-            {frameButtons.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                data-testid={`mockup-frame-${id}`}
-                onClick={() => setFinish(id)}
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition ${
-                  finish === id
-                    ? 'border-neutral-950 bg-neutral-950 text-white'
-                    : 'border-black/12 bg-white text-neutral-600 hover:border-black/28'
-                }`}
-              >
-                <span
-                  className="h-2 w-2 rounded-full ring-1 ring-black/15"
-                  style={{ backgroundColor: FRAME_STYLES[id].swatch }}
-                />
-                <span>{label}</span>
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex items-center gap-1">
+              {frameButtons.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`mockup-frame-${id}`}
+                  onClick={() => setFinish(id)}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition ${
+                    finish === id
+                      ? 'border-neutral-950 bg-neutral-950 text-white'
+                      : 'border-black/12 bg-white text-neutral-600 hover:border-black/28'
+                  }`}
+                >
+                  <span
+                    className="h-2 w-2 rounded-full ring-1 ring-black/15"
+                    style={{ backgroundColor: FRAME_STYLES[id].swatch }}
+                  />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={savingMockup}
+              data-testid="download-mockup-png-btn"
+              onClick={() => void handleDownloadMockup()}
+              className="inline-flex items-center gap-1 rounded-full border border-neutral-950/15 bg-neutral-950 px-2.5 py-0.5 text-[10px] font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-50"
+            >
+              {savingMockup ? (
+                <Loader2 className="h-2.5 w-2.5 animate-spin" />
+              ) : (
+                <Download className="h-2.5 w-2.5" />
+              )}
+              <span>{savingMockup ? m.export.downloadingMockup : m.export.downloadMockup}</span>
+            </button>
           </div>
         )}
       </div>

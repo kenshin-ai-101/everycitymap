@@ -65,6 +65,8 @@ import {
   extractPinYear,
   sanitizeStoryPin,
 } from '@/lib/customStoryPins';
+import { decodeArtworkz, encodeArtworkz } from '@/lib/artworkz';
+import { computeMockupFrameRect, FRAME_STYLES } from '@/lib/posterMockupRenderer';
 import {
   BoundedTtlCache,
   buildEdgeCacheHeaders,
@@ -585,4 +587,64 @@ test('customStoryPins: sanitizes coordinates, builds GeoJSON with journey line, 
   assert.ok(spatial[0].summary.includes('First autumn walk'));
   assert.equal(spatial[0].sourceId, 'osm-ofm');
   assert.equal(spatial[1].year, 2024);
+});
+
+test('artworkz & posterMockupRenderer: round-trips StoryPins in URL hash and computes bounded mockup frame rect', () => {
+  const pin1 = createCustomStoryPin({ lat: 35.6586, lng: 139.7454, title: 'Tokyo Tower', index: 0 });
+  pin1.date = '2023';
+  pin1.note = 'Autumn twilight';
+  pin1.icon = 'star';
+  const pin2 = createCustomStoryPin({ lat: 35.6762, lng: 139.6503, title: 'Shibuya', index: 1 });
+  pin2.date = '2024';
+
+  const encoded = encodeArtworkz({
+    citySlug: 'tokyo',
+    cityName: 'Tokyo',
+    country: 'Japan',
+    timezone: 'Asia/Tokyo',
+    theme: 'midnight',
+    mode: '3d',
+    camera: { lng: 139.74, lat: 35.66, zoom: 12.2, bearing: 15, pitch: 40 },
+    layers: {
+      hideAllLabels: false,
+      showPoi: false,
+      showPlaceLabels: true,
+      showRoadLabels: false,
+      showBuildings: true,
+    },
+    isolatedLayer: 'all',
+    atmosphere: { live: false, minutes: 780, month: 9, weather: 'clear' },
+    storyPins: [pin1, pin2],
+    showJourneyLine: false,
+  });
+  assert.ok(encoded.length > 20);
+  const decoded = decodeArtworkz(`#artworkz=${encoded}`);
+  assert.ok(decoded);
+  assert.equal(decoded?.storyPins?.length, 2);
+  assert.equal(decoded?.storyPins?.[0].title, 'Tokyo Tower');
+  assert.equal(decoded?.storyPins?.[0].icon, 'star');
+  assert.equal(decoded?.storyPins?.[1].title, 'Shibuya');
+  assert.equal(decoded?.showJourneyLine, false);
+
+  assert.equal(Object.keys(FRAME_STYLES).length, 3);
+  const portrait = computeMockupFrameRect(1000, 1500, {
+    centerX: 1000,
+    centerY: 700,
+    maxW: 1120,
+    maxH: 960,
+    frameThickness: 32,
+    matThickness: 36,
+  });
+  assert.ok(portrait.frameW <= 1120 && portrait.frameH <= 960);
+  assert.ok(portrait.artW > 0 && portrait.artH > portrait.artW);
+  const deskAnchored = computeMockupFrameRect(1600, 1000, {
+    centerX: 1000,
+    centerY: 700,
+    maxW: 1120,
+    maxH: 960,
+    frameThickness: 32,
+    matThickness: 36,
+    anchorBottomY: 1246,
+  });
+  assert.equal(deskAnchored.frameY + deskAnchored.frameH, 1246);
 });

@@ -390,9 +390,11 @@ test('shackles: bundle boundaries block static jszip/mp4-muxer, full i18n barrel
   const FORBIDDEN_NON_MAP_PACKAGES = new Set(['maplibre-gl', 'three', 'jszip', 'mp4-muxer']);
   const FORBIDDEN_FIRST_LOAD_FILES = new Set([
     FULL_I18N_BARREL,
-    ...['zh-CN', 'zh-TW', 'ja', 'ko', 'es', 'de', 'fr'].map((code) =>
-      path.normalize(path.join(SRC_DIR, `lib/i18n/${code}.ts`))
-    ),
+    ...['zh-CN', 'zh-TW', 'ja', 'ko', 'es', 'de', 'fr'].flatMap((code) => [
+      path.normalize(path.join(SRC_DIR, `lib/i18n/${code}.ts`)),
+      path.normalize(path.join(SRC_DIR, `lib/i18n/locales/${code}.core.ts`)),
+      path.normalize(path.join(SRC_DIR, `lib/i18n/locales/${code}.catalog.ts`)),
+    ]),
   ]);
 
   const entryChecks: Array<{ entryRel: string; forbiddenPkgs: Set<string> }> = [
