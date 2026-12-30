@@ -272,6 +272,8 @@ export const zhTWCore: MessagesCore = {
     compareRightTheme: '右側主題',
     compareSwap: '交換左右',
     compareDragHint: '左右拖曳捲簾滑桿對比地圖',
+    compareCopyLinkBtn: '複製對比連結',
+    compareShareCopied: '分屏對比分享連結已複製',
     compareExportBtn: '匯出對比海報',
     compareExportTitle: '匯出分屏對比海報',
     compareLayoutSplit: '垂直捲簾',

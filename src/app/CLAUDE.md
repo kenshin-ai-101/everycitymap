@@ -5,14 +5,16 @@
 layout.tsx: 根布局，挂载 I18nProvider 与站点默认 OpenGraph/Twitter 动态 /api/og 元信息；`<html lang>` 由 Provider 在客户端同步
 page.tsx: 首页，服务端直出 WebApplication+Organization JSON-LD 并渲染 HomeExperience
 studio/page.tsx: 默认城市 Studio 入口
-studio/[slug]/page.tsx: 指定城市 Studio，按单城/三城/多主题色带生成动态 OG 预览元信息并透传 query（theme/mode/lat/lng 等）给 StudioWorkspace
+studio/[slug]/page.tsx: 指定城市 Studio，按单城/三城/多主题色带/分屏对比生成动态 OG 预览元信息并透传 query（theme/mode/lat/lng 等）给 StudioWorkspace
 city/[slug]/page.tsx: 城市指南 SSG（generateStaticParams 覆盖 65 座策展城市 + 专属动态 /api/og 元信息与 CreativeWork JSON-LD），交互部分委托 CityGuideClient
-cities/page.tsx: 城市目录页（按大洲分组）
+cities/page.tsx: 城市目录页服务端入口，直出 CollectionPage+ItemList JSON-LD 与三城目录 OG 元信息并渲染 CitiesExploreClient
 random/page.tsx: 随机跳转到某座策展城市
-tools/print-size-calculator/page.tsx: 打印尺寸 / PPI 计算器
+tools/print-size-calculator/page.tsx: 打印尺寸与 300 DPI 计算器服务端入口，直出 HowTo+WebApplication JSON-LD 与专属计算器 OG 元信息并渲染 PrintSizeCalculatorClient
 sitemap.ts: App Router 原生站点地图，索引核心静态页与全部 65 座 SSG 城市指南页（共 69 URL）
 robots.ts: App Router 原生爬虫协议，放行全站与 /api/og 社交预览图、屏蔽内部瓦片 API 并指向 sitemap.xml
-api/og/route.tsx: 边缘动态 1200×630 PNG 社交分享 OG 大图路由（基于 next/og ImageResponse，支持品牌主卡/单城画廊卡/三城联画卡，经 apiGuard 限流与 7 天 CDN 缓存加固）
+api/og/route.tsx: 边缘动态 1200×630 PNG 社交分享 OG 大图路由，经 apiGuard 限流与 7 天 CDN 缓存加固并分发至 ogCardViews / ogStudioViews
+api/og/ogCardViews.tsx: Satori 1200×630 基础 OG 卡片视图（renderMiniMapSvg、品牌主卡、65 城单城卡与三城联画卡）
+api/og/ogStudioViews.tsx: Satori 1200×630 工坊与工具专属 OG 卡片视图（多主题色带卡、分屏对比卡与打印计算器规格卡）
 api/reverse-geocode/route.ts: 零密钥多语言反向地理编码，BigDataCloud + Nominatim + 多语言 Wikipedia 摘要，按 lang+坐标缓存，8 语言统一精确至城市级
 api/city-boundary/route.ts: 按所选城市从 Nominatim 取行政边界 GeoJSON，经 apiGuard 限流、有界缓存与边缘缓存头加固，用于城市扩张专题遮罩
 api/ghsl-tile/route.ts: 校验年份与瓦片边界后由 ghslCog 渲染 PNG 并缓存；?probe=1 返回数据源状态，无数据时以空响应隔离

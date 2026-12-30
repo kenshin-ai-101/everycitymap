@@ -7,7 +7,8 @@
 import type { Metadata } from 'next';
 import { StudioWorkspace } from '@/components/StudioWorkspace';
 import { getCityBySlug } from '@/lib/cities';
-import { buildOgImageUrl } from '@/lib/ogCardModel';
+import { buildOgImageUrl, resolveOgCardModel } from '@/lib/ogCardModel';
+import type { CompareMode } from '@/lib/types';
 
 interface StudioPageProps {
   params: Promise<{ slug: string }>;
@@ -18,6 +19,11 @@ interface StudioPageProps {
     themes?: string;
     angle?: string;
     mat?: string;
+    cm?: string;
+    rtheme?: string;
+    rcity?: string;
+    rname?: string;
+    split?: string;
     title?: string;
     panel?: string;
     deconstruct?: string;
@@ -40,6 +46,62 @@ export async function generateMetadata({
     query.name?.trim() ||
     curated?.name ||
     decodeURIComponent(slug).replace(/[-_]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+  if (query.mode === 'compare') {
+    const compareMode: CompareMode =
+      query.cm === 'daynight' || query.cm === 'growth' || query.cm === 'cities'
+        ? query.cm
+        : 'theme';
+    const parsedSplit = Number(query.split);
+    const splitPct = Number.isFinite(parsedSplit) ? parsedSplit : undefined;
+    const ogModel = resolveOgCardModel({
+      mode: 'compare',
+      city: curated?.slug ?? slug,
+      theme: query.theme ?? curated?.recommendedTheme,
+      cm: compareMode,
+      rtheme: query.rtheme,
+      rcity: query.rcity,
+      rname: query.rname,
+      split: query.split,
+    });
+    const ogUrl = buildOgImageUrl({
+      mode: 'compare',
+      city: curated?.slug ?? slug,
+      theme: query.theme ?? curated?.recommendedTheme,
+      compareMode,
+      rightTheme: query.rtheme,
+      rightCity: query.rcity,
+      rightName: query.rname,
+      splitPct,
+    });
+    const cmp = ogModel.compare;
+    const title =
+      compareMode === 'cities' && cmp
+        ? `${label} vs ${cmp.rightCity.name} · 1:1 Scale Compare · EveryCityMap`
+        : compareMode === 'growth'
+          ? `${label} · 1975 vs 2020 Urban Growth Compare · EveryCityMap`
+          : compareMode === 'daynight'
+            ? `${label} · Day vs Night Map Compare · EveryCityMap`
+            : cmp
+              ? `${label} · ${cmp.leftCity.themeName} vs ${cmp.rightCity.themeName} Compare · EveryCityMap`
+              : `${label} · Split-Screen Map Compare · EveryCityMap`;
+    const description = `Interactive split-screen map comparison for ${label}: drag the curtain, compare at 1:1 true scale, and export 4K/8K PNG or 300 DPI bleed PDF.`;
+    return {
+      title,
+      description,
+      openGraph: {
+        title,
+        description,
+        images: [{ url: ogUrl, width: 1200, height: 630, alt: `${label} split-screen map comparison` }],
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title,
+        description,
+        images: [ogUrl],
+      },
+    };
+  }
 
   if (query.mode === 'ribbon') {
     const ribbonThemes = (query.themes ?? 'paper,terracotta,sunset,midnight,noir')

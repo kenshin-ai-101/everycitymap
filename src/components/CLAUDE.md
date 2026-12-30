@@ -34,6 +34,8 @@ HomeHeroBackdrop.tsx: 零 MapLibre 依赖的首页 SSR/首屏主题化等轴测�
 HomeHeroLiveMap.tsx: 首页实时 3D MapCanvas 动态懒加载桥接壳，由 HomeExperience 在空闲或交互时按需挂载
 HomeEditorialSections.tsx: 首页精选地图画廊、三步流程与 8 层城市剖面展示区段，被 HomeExperience 渲染
 CityGuideClient.tsx: 城市指南页的客户端部分（推荐主题、图层说明）
+CitiesExploreClient.tsx: 65 座策展城市目录交互客户端视图（按大洲/专题筛选与全球搜城），由服务端 app/cities/page.tsx 装配
+PrintSizeCalculatorClient.tsx: 打印尺寸与 300 DPI 分辨率双向换算器交互客户端视图，由服务端 app/tools/print-size-calculator/page.tsx 装配
 SiteHeader.tsx: 站点顶部导航
 ThemeSwatch.tsx: 主题色块缩略图
 BrandMark.tsx: 品牌图标与字标

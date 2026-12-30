@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 react、next/dynamic、lucide-react、@/lib/cities、@/lib/themes、@/lib/mapScale、@/lib/customStoryPins、@/lib/thematic、../MapCanvas、./StudioCompareBar、./StudioCompareExportModal、../CitySearchModal 与 ../I18nProvider
- * [OUTPUT]: 对外提供 CompareMode 与 StudioCompareOverlay（分屏卷帘对比模式：双主题 / 昼夜 / 1975 vs 2020 / 全球双城 1:1 同尺，60fps 相机同步与高清 4K/8K 导出）
+ * [INPUT]: 依赖 react、next/dynamic、lucide-react、@/lib/artworkz、@/lib/ogCardModel、@/lib/cities、@/lib/themes、@/lib/mapScale、@/lib/customStoryPins、@/lib/thematic、../MapCanvas、./StudioCompareBar、./StudioCompareExportModal、../CitySearchModal 与 ../I18nProvider
+ * [OUTPUT]: 对外提供 CompareMode 与 StudioCompareOverlay（分屏卷帘对比模式：双主题 / 昼夜 / 1975 vs 2020 / 全球双城 1:1 同尺，60fps 相机同步、双用途分享链接与高清 4K/8K 导出）
  * [POS]: components/studio 的双屏卷帘对比覆层，顶部控制条委托给 StudioCompareBar，由 StudioOverlays 按需懒加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { GripVertical } from 'lucide-react';
+import { encodeArtworkz } from '@/lib/artworkz';
 import { CURATED_CITIES } from '@/lib/cities';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import type { CustomStoryPin } from '@/lib/customStoryPins';
@@ -18,12 +19,15 @@ import {
   formatScaleSpan,
   panCoordsByScreenDelta,
 } from '@/lib/mapScale';
+import { buildCompareShareQuery } from '@/lib/ogCardModel';
 import type { ThematicState } from '@/lib/thematic';
 import { getTheme } from '@/lib/themes';
 import type {
   AtmosphereState,
   BBox,
   CameraState,
+  CompareMode,
+  CompareShareSnapshot,
   GeocoderResult,
   GpxRoute,
   LayerGroupId,
@@ -33,7 +37,7 @@ import type {
 } from '@/lib/types';
 import { useI18n } from '../I18nProvider';
 import { MapCanvas, type MapCanvasHandle } from '../MapCanvas';
-import { StudioCompareBar, type CompareMode } from './StudioCompareBar';
+import { StudioCompareBar } from './StudioCompareBar';
 import { cityFocusBounds } from './useStudioLocationAndRoutes';
 
 export type { CompareMode };
@@ -51,6 +55,7 @@ const CitySearchModal = dynamic(
 export interface StudioCompareOverlayProps {
   citySlug: string;
   cityName: string;
+  country: string;
   cityBbox: BBox;
   cityBoundary: CityBoundaryGeometry | null;
   camera: CameraState;
@@ -66,9 +71,11 @@ export interface StudioCompareOverlayProps {
   themeColorOverrides: ThemeColorOverrides;
   thematic: ThematicState;
   isDarkUi: boolean;
+  initialSnapshot?: CompareShareSnapshot | null;
   subscribeLeftMapMove: (fn: (cam: CameraState) => void) => () => void;
   onSwapLeftTheme: (nextLeftTheme: ThemeId) => void;
   onSyncCompareThematic: (override: ThematicState | null) => void;
+  onShareToast?: (msg: string) => void;
   onOpenTriptych?: () => void;
   onClose: () => void;
 }
@@ -100,6 +107,7 @@ function pickContrastingCitySlug(leftSlug: string): string {
 export function StudioCompareOverlay({
   citySlug,
   cityName,
+  country,
   cityBbox,
   cityBoundary,
   camera,
@@ -115,20 +123,26 @@ export function StudioCompareOverlay({
   themeColorOverrides,
   thematic,
   isDarkUi,
+  initialSnapshot,
   subscribeLeftMapMove,
   onSwapLeftTheme,
   onSyncCompareThematic,
+  onShareToast,
   onOpenTriptych,
   onClose,
 }: StudioCompareOverlayProps) {
   const { m } = useI18n();
-  const [compareMode, setCompareMode] = useState<CompareMode>('theme');
-  const [rightThemeId, setRightThemeId] = useState<ThemeId>(() =>
-    pickContrastingTheme(leftThemeId)
+  const [compareMode, setCompareMode] = useState<CompareMode>(
+    initialSnapshot?.mode ?? 'theme'
   );
-  const [rightCitySlug, setRightCitySlug] = useState<string>(() =>
-    pickContrastingCitySlug(citySlug)
+  const [rightThemeId, setRightThemeId] = useState<ThemeId>(
+    () => initialSnapshot?.rightThemeId ?? pickContrastingTheme(leftThemeId)
   );
+  const [rightCitySlug, setRightCitySlug] = useState<string>(() => {
+    const slug = initialSnapshot?.rightPlace?.slug;
+    if (slug && CURATED_CITIES.some((c) => c.slug === slug)) return slug;
+    return pickContrastingCitySlug(citySlug);
+  });
   const [customRightPlace, setCustomRightPlace] = useState<{
     slug: string;
     name: string;
@@ -136,15 +150,49 @@ export function StudioCompareOverlay({
     lat: number;
     bbox: BBox;
     timezone: string;
-  } | null>(null);
+  } | null>(() => {
+    const rp = initialSnapshot?.rightPlace;
+    if (
+      rp &&
+      typeof rp.lat === 'number' &&
+      typeof rp.lng === 'number' &&
+      (!rp.slug || !CURATED_CITIES.some((c) => c.slug === rp.slug))
+    ) {
+      return {
+        slug: rp.slug || 'custom',
+        name: rp.name || 'Custom',
+        lng: rp.lng,
+        lat: rp.lat,
+        bbox: cityFocusBounds(rp.lng, rp.lat),
+        timezone: rp.timezone || 'UTC',
+      };
+    }
+    return null;
+  });
   const [rightSearchOpen, setRightSearchOpen] = useState(false);
   const [rightPanMode, setRightPanMode] = useState(false);
   const [rightCenterOverride, setRightCenterOverride] = useState<{
     lng: number;
     lat: number;
-  } | null>(null);
-  const [splitPct, setSplitPct] = useState(50);
+  } | null>(() => {
+    const rp = initialSnapshot?.rightPlace;
+    if (
+      rp &&
+      typeof rp.lat === 'number' &&
+      typeof rp.lng === 'number' &&
+      rp.slug &&
+      CURATED_CITIES.some((c) => c.slug === rp.slug)
+    ) {
+      return { lng: rp.lng, lat: rp.lat };
+    }
+    return null;
+  });
+  const [splitPct, setSplitPct] = useState(() => {
+    const s = initialSnapshot?.splitPct;
+    return typeof s === 'number' && Number.isFinite(s) ? Math.max(10, Math.min(90, s)) : 50;
+  });
   const [dragging, setDragging] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
   const rightMapRef = useRef<MapCanvasHandle | null>(null);
@@ -205,6 +253,91 @@ export function StudioCompareOverlay({
     () => formatScaleSpan(estimateViewportSpanKm(camera.lat, camera.zoom)),
     [camera.lat, camera.zoom]
   );
+
+  // 构造双用途分屏对比分享链接（?mode=compare&cm=... 供爬虫直出对比 OG 图，#artworkz= 供浏览器打开自动还原卷帘态）
+  const { sharePath, shareUrl } = useMemo(() => {
+    const compareSnapshot: CompareShareSnapshot = {
+      mode: compareMode,
+      ...(compareMode === 'theme' ? { rightThemeId } : {}),
+      ...(compareMode === 'cities'
+        ? {
+            rightPlace:
+              customRightPlace || rightCenterOverride
+                ? {
+                    slug: rightCity.slug,
+                    name: rightCity.name,
+                    lat: effectiveRightCenter.lat,
+                    lng: effectiveRightCenter.lng,
+                    timezone: rightCity.timezone,
+                  }
+                : { slug: rightCity.slug },
+          }
+        : {}),
+      splitPct: Math.round(splitPct),
+    };
+    const encoded = encodeArtworkz({
+      citySlug,
+      cityName,
+      country,
+      timezone,
+      theme: leftThemeId,
+      customColors: themeColorOverrides[leftThemeId],
+      mode,
+      camera,
+      layers,
+      isolatedLayer,
+      atmosphere,
+      storyPins: customPins,
+      showJourneyLine,
+      compare: compareSnapshot,
+    });
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://everycitymap.com';
+    const ogQuery = buildCompareShareQuery({
+      compareMode,
+      leftTheme: leftThemeId,
+      rightTheme: compareMode === 'theme' ? rightThemeId : undefined,
+      rightCitySlug: compareMode === 'cities' ? rightCity.slug : undefined,
+      rightCityName: compareMode === 'cities' && customRightPlace ? customRightPlace.name : undefined,
+      splitPct,
+    });
+    const hash = encoded ? `#artworkz=${encoded}` : '';
+    const path = `/studio/${encodeURIComponent(citySlug)}${ogQuery}${hash}`;
+    return { sharePath: path, shareUrl: `${origin}${path}` };
+  }, [
+    compareMode,
+    rightThemeId,
+    customRightPlace,
+    rightCenterOverride,
+    rightCity,
+    effectiveRightCenter,
+    splitPct,
+    citySlug,
+    cityName,
+    country,
+    timezone,
+    leftThemeId,
+    themeColorOverrides,
+    mode,
+    camera,
+    layers,
+    isolatedLayer,
+    atmosphere,
+    customPins,
+    showJourneyLine,
+  ]);
+
+  const handleCopyShareLink = () => {
+    if (typeof window !== 'undefined' && sharePath) {
+      window.history.replaceState(null, '', sharePath);
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(shareUrl).catch(() => {});
+      }
+    }
+    setCopiedShare(true);
+    onShareToast?.(m.studio.compareShareCopied);
+    setTimeout(() => setCopiedShare(false), 2400);
+  };
 
   // Sync secondary map camera at 60fps with left interactive Studio map
   useEffect(() => {
@@ -530,6 +663,8 @@ export function StudioCompareOverlay({
         rightPanMode={rightPanMode}
         hasRightCenterOverride={Boolean(rightCenterOverride)}
         groundSpanLabel={groundSpanLabel}
+        shareUrl={shareUrl}
+        copiedShare={copiedShare}
         onChangeMode={setCompareMode}
         onChangeRightTheme={setRightThemeId}
         onSwapThemes={() => {
@@ -546,6 +681,7 @@ export function StudioCompareOverlay({
         onOpenRightCitySearch={() => setRightSearchOpen(true)}
         onToggleRightPanMode={() => setRightPanMode((v) => !v)}
         onRecenterRightCity={() => setRightCenterOverride(null)}
+        onCopyShareLink={handleCopyShareLink}
         onOpenTriptych={onOpenTriptych}
         onOpenExportModal={() => setExportModalOpen(true)}
         onClose={onClose}

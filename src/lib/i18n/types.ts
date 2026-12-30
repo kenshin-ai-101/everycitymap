@@ -360,6 +360,8 @@ export interface MessagesCore {
     compareRightTheme: string;
     compareSwap: string;
     compareDragHint: string;
+    compareCopyLinkBtn: string;
+    compareShareCopied: string;
     compareExportBtn: string;
     compareExportTitle: string;
     compareLayoutSplit: string;

@@ -17,6 +17,7 @@ import type {
   AtmosphereState,
   BBox,
   CameraState,
+  CompareShareSnapshot,
   DeconstructLayout,
   DeconstructPlate,
   GeocoderResult,
@@ -91,6 +92,7 @@ export interface StudioOverlaysProps {
   customStoryPins: CustomStoryPin[];
   showJourneyLine: boolean;
   compareOpen: boolean;
+  compareInitialSnapshot: CompareShareSnapshot | null;
   subscribeLeftMapMove: (fn: (cam: CameraState) => void) => () => void;
   onSwapLeftTheme: (nextLeftTheme: ThemeId) => void;
   onSyncCompareThematic: (override: ThematicState | null) => void;
@@ -167,6 +169,7 @@ export function StudioOverlays(props: StudioOverlaysProps) {
     customStoryPins,
     showJourneyLine,
     compareOpen,
+    compareInitialSnapshot,
     subscribeLeftMapMove,
     onSwapLeftTheme,
     onSyncCompareThematic,
@@ -218,6 +221,7 @@ export function StudioOverlays(props: StudioOverlaysProps) {
         <StudioCompareOverlay
           citySlug={citySlug}
           cityName={cityName}
+          country={country}
           cityBbox={cityBbox}
           cityBoundary={cityBoundary}
           camera={camera}
@@ -233,9 +237,11 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           themeColorOverrides={themeColorOverrides}
           thematic={thematic}
           isDarkUi={isDarkUi}
+          initialSnapshot={compareInitialSnapshot}
           subscribeLeftMapMove={subscribeLeftMapMove}
           onSwapLeftTheme={onSwapLeftTheme}
           onSyncCompareThematic={onSyncCompareThematic}
+          onShareToast={showToast}
           onOpenTriptych={onOpenTriptych}
           onClose={onCloseCompare}
         />

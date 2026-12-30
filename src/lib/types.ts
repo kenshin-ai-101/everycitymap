@@ -225,6 +225,24 @@ export interface TriptychShareSnapshot {
   baseZoom: number;
 }
 
+export type CompareMode = 'theme' | 'daynight' | 'growth' | 'cities';
+
+export interface CompareShareRightPlace {
+  /** 策展城市 slug；非策展全球地点或手动微调中心点时携带 lat/lng */
+  slug?: string;
+  name?: string;
+  lat?: number;
+  lng?: number;
+  timezone?: string;
+}
+
+export interface CompareShareSnapshot {
+  mode: CompareMode;
+  rightThemeId?: ThemeId;
+  rightPlace?: CompareShareRightPlace;
+  splitPct: number;
+}
+
 export interface RibbonShareSnapshot {
   themes: ThemeId[];
   angle: 'vertical' | 'diagonal';
@@ -247,6 +265,7 @@ export interface StudioState {
   showJourneyLine?: boolean;
   triptych?: TriptychShareSnapshot;
   ribbon?: RibbonShareSnapshot;
+  compare?: CompareShareSnapshot;
 }
 
 export interface SavedMap {

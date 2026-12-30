@@ -103,26 +103,42 @@ async function verifyApiGuards(baseUrl) {
   console.log(
     `[e2e-smoke] PASS /api/* guard & /api/og PNG checks (boundary=400/rl30, tide=200/s-maxage=900, og=${ogBuf.length}B)`
   );
-  const [sitemapRes, robotsRes, homeHtmlRes, cityHtmlRes, ribbonOgRes] = await Promise.all([
+  const [
+    sitemapRes,
+    robotsRes,
+    homeHtmlRes,
+    cityHtmlRes,
+    citiesHtmlRes,
+    calcHtmlRes,
+    ribbonOgRes,
+    compareOgRes,
+    calcOgRes,
+  ] = await Promise.all([
     fetch(`${baseUrl}/sitemap.xml`),
     fetch(`${baseUrl}/robots.txt`),
     fetch(`${baseUrl}/`),
     fetch(`${baseUrl}/city/tokyo`),
+    fetch(`${baseUrl}/cities`),
+    fetch(`${baseUrl}/tools/print-size-calculator`),
     fetch(`${baseUrl}/api/og?mode=ribbon&city=tokyo&themes=contrast,ocean,cobalt,blueprint,midnight&angle=vertical&mat=dark`),
+    fetch(`${baseUrl}/api/og?mode=compare&city=tokyo&theme=midnight&cm=cities&rcity=paris&split=62`),
+    fetch(`${baseUrl}/api/og?mode=calculator`),
   ]);
-  const [sitemapXml, robotsTxt, homeHtml, cityHtml] = await Promise.all([
+  const [sitemapXml, robotsTxt, homeHtml, cityHtml, citiesHtml, calcHtml] = await Promise.all([
     sitemapRes.text(),
     robotsRes.text(),
     homeHtmlRes.text(),
     cityHtmlRes.text(),
+    citiesHtmlRes.text(),
+    calcHtmlRes.text(),
   ]);
-  const ribbonOgBuf = Buffer.from(await ribbonOgRes.arrayBuffer());
-  const isRibbonPng =
-    ribbonOgBuf.length > 5000 &&
-    ribbonOgBuf[0] === 0x89 &&
-    ribbonOgBuf[1] === 0x50 &&
-    ribbonOgBuf[2] === 0x4e &&
-    ribbonOgBuf[3] === 0x47;
+  const [ribbonOgBuf, compareOgBuf, calcOgBuf] = await Promise.all([
+    ribbonOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
+    compareOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
+    calcOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
+  ]);
+  const isPngBuf = (b) =>
+    b.length > 5000 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
   if (
     sitemapRes.status !== 200 ||
     !sitemapXml.includes('/city/tokyo') ||
@@ -134,15 +150,23 @@ async function verifyApiGuards(baseUrl) {
     !homeHtml.includes('WebApplication') ||
     !cityHtml.includes('application/ld+json') ||
     !cityHtml.includes('GeoCoordinates') ||
+    !citiesHtml.includes('application/ld+json') ||
+    !citiesHtml.includes('ItemList') ||
+    !calcHtml.includes('application/ld+json') ||
+    !calcHtml.includes('HowTo') ||
     ribbonOgRes.status !== 200 ||
-    !isRibbonPng
+    !isPngBuf(ribbonOgBuf) ||
+    compareOgRes.status !== 200 ||
+    !isPngBuf(compareOgBuf) ||
+    calcOgRes.status !== 200 ||
+    !isPngBuf(calcOgBuf)
   ) {
     throw new Error(
-      `[seo] Invalid SEO/JSON-LD/Ribbon OG check (sitemap=${sitemapRes.status}, robots=${robotsRes.status}, ribbonOg=${ribbonOgRes.status}/${ribbonOgBuf.length}B)`
+      `[seo] Invalid SEO/JSON-LD/OG check (sitemap=${sitemapRes.status}, ribbonOg=${ribbonOgRes.status}/${ribbonOgBuf.length}B, compareOg=${compareOgRes.status}/${compareOgBuf.length}B, calcOg=${calcOgRes.status}/${calcOgBuf.length}B)`
     );
   }
   console.log(
-    `[e2e-smoke] PASS SEO /sitemap.xml, /robots.txt, JSON-LD & ribbon /api/og (${ribbonOgBuf.length}B)`
+    `[e2e-smoke] PASS SEO sitemap/robots, 4-route JSON-LD & ribbon/compare/calc /api/og (${ribbonOgBuf.length}/${compareOgBuf.length}/${calcOgBuf.length}B)`
   );
 }
 
@@ -322,6 +346,22 @@ async function main() {
     const rightCityBadge = (await page.locator('[data-testid="compare-right-badge"]').innerText()).trim();
     if (rightCityBadge !== 'Paris') {
       throw new Error(`Expected right Dual-City badge "Paris", got "${rightCityBadge}"`);
+    }
+    await page.waitForSelector('[data-testid="compare-copy-link-btn"]', { timeout: 5000 });
+    const compareShareUrl = await page
+      .locator('[data-testid="compare-copy-link-btn"]')
+      .getAttribute('data-share-url');
+    const comparePayload = decodeArtworkzPayload(compareShareUrl || '');
+    if (
+      !compareShareUrl?.includes('mode=compare') ||
+      !compareShareUrl?.includes('cm=cities') ||
+      !compareShareUrl?.includes('rcity=paris') ||
+      !Array.isArray(comparePayload?.cp) ||
+      comparePayload.cp[0] !== 'c'
+    ) {
+      throw new Error(
+        `Expected compare share URL with ?mode=compare&cm=cities&rcity=paris & #artworkz= cp payload, got ${compareShareUrl}`
+      );
     }
     // Open Split-Screen Comparison Poster Export Modal (PNG + 300 DPI PDF controls)
     await page.locator('[data-testid="compare-export-btn"]').click();

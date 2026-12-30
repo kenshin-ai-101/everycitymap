@@ -276,6 +276,8 @@ export const koCore: MessagesCore = {
     compareRightTheme: '오른쪽 테마',
     compareSwap: '좌우 바꾸기',
     compareDragHint: '커튼 구분선을 드래그하여 비교',
+    compareCopyLinkBtn: '비교 링크 복사',
+    compareShareCopied: '비교 공유 링크가 복사되었습니다',
     compareExportBtn: '비교 포스터 내보내기',
     compareExportTitle: '분할 비교 포스터 내보내기',
     compareLayoutSplit: '수직 커튼',

@@ -277,6 +277,8 @@ export const jaCore: MessagesCore = {
     compareRightTheme: '右側のテーマ',
     compareSwap: '左右を入れ替え',
     compareDragHint: 'カーテン仕切りをドラッグして比較',
+    compareCopyLinkBtn: '比較リンクをコピー',
+    compareShareCopied: '比較共有リンクをコピーしました',
     compareExportBtn: '比較ポスター書き出し',
     compareExportTitle: '比較ポスターを書き出す',
     compareLayoutSplit: '垂直カーテン',

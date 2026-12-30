@@ -277,6 +277,8 @@ export const frCore: MessagesCore = {
     compareRightTheme: 'Thème de droite',
     compareSwap: 'Inverser les côtés',
     compareDragHint: 'Glisser le rideau pour comparer',
+    compareCopyLinkBtn: 'Copier le lien',
+    compareShareCopied: 'Lien comparatif copié',
     compareExportBtn: 'Exporter l’affiche',
     compareExportTitle: 'Exporter l’affiche comparative',
     compareLayoutSplit: 'Rideau vertical',

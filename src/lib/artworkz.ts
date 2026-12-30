@@ -8,6 +8,9 @@ import { deflateRaw, inflate, inflateRaw } from 'pako';
 import type {
   AtmosphereState,
   CameraState,
+  CompareMode,
+  CompareShareRightPlace,
+  CompareShareSnapshot,
   CustomStoryPin,
   GeocoderResult,
   MapLayerVisibility,
@@ -43,6 +46,13 @@ type CompactRibbonTuple = [
   0 | 1, // angle: 0=diagonal, 1=vertical
   0 | 1, // darkFrame
 ];
+type CompactCompareRightPlace = string | [string, string, number, number, string];
+type CompactCompareTuple = [
+  't' | 'd' | 'g' | 'c', // mode: theme | daynight | growth | cities
+  number, // splitPct 10..90
+  ThemeId | '', // rightThemeId
+  CompactCompareRightPlace | '', // rightPlace
+];
 
 interface ArtworkzPayload {
   v: 1;
@@ -62,6 +72,99 @@ interface ArtworkzPayload {
   pj?: 0 | 1; // showJourneyLine (omitted when true)
   tr?: CompactTriptychTuple; // 3-city triptych snapshot
   rb?: CompactRibbonTuple; // multi-theme ribbon collage snapshot
+  cp?: CompactCompareTuple; // split-screen curtain compare snapshot
+}
+
+function encodeCompareTuple(snap: CompareShareSnapshot): CompactCompareTuple {
+  const modeCode: 't' | 'd' | 'g' | 'c' =
+    snap.mode === 'daynight'
+      ? 'd'
+      : snap.mode === 'growth'
+        ? 'g'
+        : snap.mode === 'cities'
+          ? 'c'
+          : 't';
+  const splitPct = Math.max(
+    10,
+    Math.min(90, Math.round(Number.isFinite(snap.splitPct) ? snap.splitPct : 50))
+  );
+  const rightTheme: ThemeId | '' =
+    snap.rightThemeId && VALID_THEME_SET.has(snap.rightThemeId) ? snap.rightThemeId : '';
+
+  let rightPlace: CompactCompareRightPlace | '' = '';
+  if (snap.rightPlace) {
+    const rp = snap.rightPlace;
+    if (
+      typeof rp.lat === 'number' &&
+      typeof rp.lng === 'number' &&
+      Number.isFinite(rp.lat) &&
+      Number.isFinite(rp.lng)
+    ) {
+      rightPlace = [
+        (rp.slug ?? 'custom').slice(0, 48),
+        (rp.name ?? 'Custom').slice(0, 60),
+        Number(rp.lat.toFixed(4)),
+        Number(rp.lng.toFixed(4)),
+        (rp.timezone ?? 'UTC').slice(0, 40),
+      ];
+    } else if (rp.slug?.trim()) {
+      rightPlace = rp.slug.trim().slice(0, 48);
+    }
+  }
+  return [modeCode, splitPct, rightTheme, rightPlace];
+}
+
+function decodeCompareTuple(raw: unknown): CompareShareSnapshot | undefined {
+  if (!Array.isArray(raw) || raw.length < 2) return undefined;
+  const [rawMode, rawSplit, rawTheme, rawPlace] = raw;
+  const mode: CompareMode | null =
+    rawMode === 't'
+      ? 'theme'
+      : rawMode === 'd'
+        ? 'daynight'
+        : rawMode === 'g'
+          ? 'growth'
+          : rawMode === 'c'
+            ? 'cities'
+            : null;
+  if (!mode) return undefined;
+  const splitPct =
+    typeof rawSplit === 'number' && Number.isFinite(rawSplit)
+      ? Math.max(10, Math.min(90, Math.round(rawSplit)))
+      : 50;
+  const rightThemeId =
+    typeof rawTheme === 'string' && VALID_THEME_SET.has(rawTheme)
+      ? (rawTheme as ThemeId)
+      : undefined;
+
+  let rightPlace: CompareShareRightPlace | undefined;
+  if (typeof rawPlace === 'string' && rawPlace.trim()) {
+    rightPlace = { slug: rawPlace.trim().slice(0, 48) };
+  } else if (
+    Array.isArray(rawPlace) &&
+    rawPlace.length >= 4 &&
+    typeof rawPlace[2] === 'number' &&
+    typeof rawPlace[3] === 'number' &&
+    Number.isFinite(rawPlace[2]) &&
+    Number.isFinite(rawPlace[3]) &&
+    Math.abs(rawPlace[2]) <= 90 &&
+    Math.abs(rawPlace[3]) <= 180
+  ) {
+    rightPlace = {
+      slug: typeof rawPlace[0] === 'string' ? rawPlace[0].slice(0, 48) : 'custom',
+      name: typeof rawPlace[1] === 'string' ? rawPlace[1].slice(0, 60) : 'Custom',
+      lat: rawPlace[2],
+      lng: rawPlace[3],
+      timezone: typeof rawPlace[4] === 'string' ? rawPlace[4].slice(0, 40) : 'UTC',
+    };
+  }
+
+  return {
+    mode,
+    ...(rightThemeId ? { rightThemeId } : {}),
+    ...(rightPlace ? { rightPlace } : {}),
+    splitPct,
+  };
 }
 
 function encodeRibbonTuple(snap: RibbonShareSnapshot): CompactRibbonTuple {
@@ -248,6 +351,7 @@ export function encodeArtworkz(state: StudioState): string {
       : {}),
     ...(state.triptych ? { tr: encodeTriptychTuple(state.triptych) } : {}),
     ...(state.ribbon ? { rb: encodeRibbonTuple(state.ribbon) } : {}),
+    ...(state.compare ? { cp: encodeCompareTuple(state.compare) } : {}),
   };
 
   try {
@@ -331,6 +435,7 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
 
     const triptych = decodeTriptychTuple(data.tr);
     const ribbon = decodeRibbonTuple(data.rb);
+    const compare = decodeCompareTuple(data.cp);
 
     return {
       citySlug: data.citySlug,
@@ -348,6 +453,7 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
         : {}),
       ...(triptych ? { triptych } : {}),
       ...(ribbon ? { ribbon } : {}),
+      ...(compare ? { compare } : {}),
     };
   } catch {
     return null;

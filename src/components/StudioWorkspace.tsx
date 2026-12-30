@@ -15,6 +15,7 @@ import type {
   AtmosphereState,
   BBox,
   CameraState,
+  CompareShareSnapshot,
   LayerGroupId,
   MapLayerVisibility,
   RibbonShareSnapshot,
@@ -112,6 +113,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
   const [searchOpen, setSearchOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [compareSnapshot, setCompareSnapshot] = useState<CompareShareSnapshot | null>(null);
   const [compareThematicOverride, setCompareThematicOverride] =
     useState<ThematicState | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
@@ -136,6 +138,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     setActivePanel(null);
     setExportOpen(false);
     setCompareOpen(false);
+    setCompareSnapshot(null);
     setCompareThematicOverride(null);
   }, []);
   const subscribeLeftMapMove = useCallback(
@@ -223,6 +226,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     story.setPinPlacementMode(false);
     if (compareOpen) {
       setCompareOpen(false);
+      setCompareSnapshot(null);
       setCompareThematicOverride(null);
     }
   }, [compareOpen, story]);
@@ -235,6 +239,11 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
   const handleHydrateRibbon = useCallback((snap: RibbonShareSnapshot) => {
     setRibbonSnapshot(snap);
     setContactSheetOpen(true);
+  }, []);
+
+  const handleHydrateCompare = useCallback((snap: CompareShareSnapshot) => {
+    setCompareSnapshot(snap);
+    setCompareOpen(true);
   }, []);
 
   const session = useStudioSessionSync({
@@ -276,6 +285,8 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     replaceStoryPins: story.replacePins,
     onHydrateTriptych: handleHydrateTriptych,
     onHydrateRibbon: handleHydrateRibbon,
+    onHydrateCompare: handleHydrateCompare,
+    suppressUrlSync: compareOpen || triptychOpen || contactSheetOpen,
     showToast,
     onEscapeKey: handleEscapeKey,
   });
@@ -580,6 +591,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
         customStoryPins={story.storyPins}
         showJourneyLine={story.showJourneyLine}
         compareOpen={compareOpen}
+        compareInitialSnapshot={compareSnapshot}
         subscribeLeftMapMove={subscribeLeftMapMove}
         onSwapLeftTheme={(nextId) => {
           setThemeId(nextId);
@@ -588,6 +600,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
         onSyncCompareThematic={setCompareThematicOverride}
         onCloseCompare={() => {
           setCompareOpen(false);
+          setCompareSnapshot(null);
           setCompareThematicOverride(null);
         }}
         shareUrl={shareUrl}

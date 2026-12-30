@@ -27,6 +27,7 @@ import type {
   AtmosphereState,
   BBox,
   CameraState,
+  CompareShareSnapshot,
   CustomStoryPin,
   LayerGroupId,
   MapLayerVisibility,
@@ -145,6 +146,8 @@ export interface UseStudioSessionSyncOptions {
   ) => void;
   onHydrateTriptych?: (snapshot: TriptychShareSnapshot) => void;
   onHydrateRibbon?: (snapshot: RibbonShareSnapshot) => void;
+  onHydrateCompare?: (snapshot: CompareShareSnapshot) => void;
+  suppressUrlSync?: boolean;
   showToast: (msg: string) => void;
   onEscapeKey: () => void;
 }
@@ -188,6 +191,8 @@ export function useStudioSessionSync({
   replaceStoryPins,
   onHydrateTriptych,
   onHydrateRibbon,
+  onHydrateCompare,
+  suppressUrlSync = false,
   showToast,
   onEscapeKey,
 }: UseStudioSessionSyncOptions) {
@@ -231,6 +236,8 @@ export function useStudioSessionSync({
             onHydrateTriptych?.(decoded.triptych);
           } else if (decoded.ribbon) {
             onHydrateRibbon?.(decoded.ribbon);
+          } else if (decoded.compare) {
+            onHydrateCompare?.(decoded.compare);
           }
         }
       }
@@ -250,6 +257,7 @@ export function useStudioSessionSync({
     mapRef,
     onHydrateTriptych,
     onHydrateRibbon,
+    onHydrateCompare,
     replaceStoryPins,
     setAtmosphere,
     setCamera,
@@ -333,7 +341,7 @@ export function useStudioSessionSync({
   }, [currentStudioState, citySlug]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || suppressUrlSync) return;
     const t = setTimeout(() => {
       const encoded = encodeArtworkz(currentStudioState);
       if (encoded) {
@@ -341,7 +349,7 @@ export function useStudioSessionSync({
       }
     }, 450);
     return () => clearTimeout(t);
-  }, [currentStudioState]);
+  }, [currentStudioState, suppressUrlSync]);
 
   const solar = useMemo(
     () => computeSolarInfo(camera.lat, camera.lng, atmosphere.month, atmosphere.minutes, timezone),

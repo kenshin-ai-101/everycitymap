@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 lucide-react、@/lib/cities、@/lib/themes、@/lib/types、./StudioCompareOverlay 的 CompareMode 与 ../I18nProvider
- * [OUTPUT]: 对外提供 StudioCompareBar，渲染分屏卷帘顶部模式切换、主题互换、全球双城选择/搜索/右侧微调、比例尺胶囊与导出按钮
+ * [INPUT]: 依赖 lucide-react、@/lib/cities、@/lib/themes、@/lib/types 与 ../I18nProvider
+ * [OUTPUT]: 对外提供 CompareMode 与 StudioCompareBar，渲染分屏卷帘顶部模式切换、主题互换、全球双城选择/搜索/右侧微调、比例尺胶囊、分享链接复制与导出按钮
  * [POS]: components/studio 的分屏对比顶栏控件子组件，由 StudioCompareOverlay 消费以收敛主覆层体积
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,11 +8,13 @@
 
 import {
   ArrowLeftRight,
+  Check,
   Columns3,
   Download,
   Globe2,
   History,
   Layers2,
+  Link2,
   Moon,
   Move,
   RotateCcw,
@@ -21,10 +23,10 @@ import {
 } from 'lucide-react';
 import { CURATED_CITIES } from '@/lib/cities';
 import { THEMES } from '@/lib/themes';
-import type { ThemeId } from '@/lib/types';
+import type { CompareMode, ThemeId } from '@/lib/types';
 import { useI18n } from '../I18nProvider';
 
-export type CompareMode = 'theme' | 'daynight' | 'growth' | 'cities';
+export type { CompareMode };
 
 export interface StudioCompareBarProps {
   compareMode: CompareMode;
@@ -37,6 +39,8 @@ export interface StudioCompareBarProps {
   rightPanMode: boolean;
   hasRightCenterOverride: boolean;
   groundSpanLabel: string;
+  shareUrl: string;
+  copiedShare: boolean;
   onChangeMode: (mode: CompareMode) => void;
   onChangeRightTheme: (next: ThemeId) => void;
   onSwapThemes: () => void;
@@ -44,6 +48,7 @@ export interface StudioCompareBarProps {
   onOpenRightCitySearch: () => void;
   onToggleRightPanMode: () => void;
   onRecenterRightCity: () => void;
+  onCopyShareLink: () => void;
   onOpenTriptych?: () => void;
   onOpenExportModal: () => void;
   onClose: () => void;
@@ -59,6 +64,8 @@ export function StudioCompareBar({
   rightPanMode,
   hasRightCenterOverride,
   groundSpanLabel,
+  shareUrl,
+  copiedShare,
   onChangeMode,
   onChangeRightTheme,
   onSwapThemes,
@@ -66,6 +73,7 @@ export function StudioCompareBar({
   onOpenRightCitySearch,
   onToggleRightPanMode,
   onRecenterRightCity,
+  onCopyShareLink,
   onOpenTriptych,
   onOpenExportModal,
   onClose,
@@ -250,6 +258,27 @@ export function StudioCompareBar({
           <span>{m.studio.triptychShortBtn}</span>
         </button>
       )}
+
+      <button
+        type="button"
+        data-testid="compare-copy-link-btn"
+        data-share-url={shareUrl}
+        onClick={onCopyShareLink}
+        title={copiedShare ? m.studio.compareShareCopied : m.studio.compareCopyLinkBtn}
+        aria-label={copiedShare ? m.studio.compareShareCopied : m.studio.compareCopyLinkBtn}
+        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+          copiedShare
+            ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-500'
+            : isDarkUi
+              ? 'border-white/15 bg-white/8 text-white hover:bg-white/16'
+              : 'border-black/12 bg-black/[0.04] text-neutral-900 hover:bg-black/[0.08]'
+        }`}
+      >
+        {copiedShare ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+        <span className="hidden md:inline">
+          {copiedShare ? m.studio.compareShareCopied : m.studio.compareCopyLinkBtn}
+        </span>
+      </button>
 
       <button
         type="button"

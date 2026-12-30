@@ -110,6 +110,7 @@ import {
   ringsToSvgPolygonPath,
 } from '@/lib/svgPosterBuilder';
 import {
+  buildCompareShareQuery,
   buildOgImageUrl,
   buildRibbonShareQuery,
   buildTriptychShareQuery,
@@ -118,8 +119,10 @@ import {
   SITE_URL,
 } from '@/lib/ogCardModel';
 import {
+  buildCitiesDirectoryJsonLd,
   buildCityGuideJsonLd,
   buildHomeJsonLd,
+  buildPrintCalculatorJsonLd,
   serializeJsonLd,
 } from '@/lib/structuredData';
 import {
@@ -629,7 +632,39 @@ test('apiGuard: bounded LRU+TTL cache, sliding-window rate limiter, edge headers
     buildRibbonShareQuery({ themes: ['paper', 'sunset', 'noir'], angle: 'vertical', darkFrame: true }),
     '?mode=ribbon&themes=paper%2Csunset%2Cnoir&angle=vertical&mat=dark'
   );
+  assert.equal(
+    buildCompareShareQuery({
+      compareMode: 'cities',
+      leftTheme: 'midnight',
+      rightCitySlug: 'paris',
+      splitPct: 62,
+    }),
+    '?mode=compare&cm=cities&theme=midnight&rcity=paris&split=62'
+  );
+  assert.equal(buildOgImageUrl({ mode: 'calculator' }), '/api/og?mode=calculator');
   assert.ok(SITE_URL.startsWith('http'));
+
+  const compareCard = resolveOgCardModel({
+    mode: 'compare',
+    city: 'tokyo',
+    theme: 'midnight',
+    cm: 'cities',
+    rcity: 'paris',
+    split: '62',
+  });
+  assert.equal(compareCard.variant, 'compare');
+  assert.equal(compareCard.compare?.leftCity.slug, 'tokyo');
+  assert.equal(compareCard.compare?.rightCity.slug, 'paris');
+  assert.equal(compareCard.compare?.splitPct, 62);
+  assert.equal(compareCard.compare?.mode, 'cities');
+
+  const growthCard = resolveOgCardModel({ mode: 'compare', city: 'shanghai', cm: 'growth' });
+  assert.equal(growthCard.compare?.leftBadge, '1975');
+  assert.equal(growthCard.compare?.rightBadge, '2020');
+
+  const calcCard = resolveOgCardModel({ mode: 'calculator' });
+  assert.equal(calcCard.variant, 'calculator');
+  assert.ok(calcCard.headline.includes('300 DPI'));
 
   const ribbonCard = resolveOgCardModel({
     city: 'tokyo',
@@ -648,6 +683,14 @@ test('apiGuard: bounded LRU+TTL cache, sliding-window rate limiter, edge headers
   const tokyoCity = getCityBySlug('tokyo')!;
   const cityLd = buildCityGuideJsonLd(tokyoCity);
   assert.equal(cityLd['@graph'].length, 2);
+  const citiesDirLd = buildCitiesDirectoryJsonLd();
+  assert.equal(citiesDirLd['@graph'].length, 2);
+  const itemList = (citiesDirLd['@graph'][1] as { mainEntity: { '@type': string; numberOfItems: number } }).mainEntity;
+  assert.equal(itemList['@type'], 'ItemList');
+  assert.equal(itemList.numberOfItems, CURATED_CITIES.length);
+  const calcLd = buildPrintCalculatorJsonLd();
+  assert.equal(calcLd['@graph'].length, 3);
+  assert.equal((calcLd['@graph'][1] as { '@type': string })['@type'], 'HowTo');
   const serializedSafe = serializeJsonLd({ note: '</script><script>alert(1)</script>' });
   assert.ok(!serializedSafe.includes('</script>'), 'JSON-LD serializer must escape < characters');
   assert.ok(serializedSafe.includes('\\u003c/script>'));
@@ -845,6 +888,65 @@ test('artworkz & posterMockupRenderer: round-trips StoryPins in URL hash and com
     themes: ['contrast', 'ocean', 'cobalt', 'blueprint', 'midnight'],
     angle: 'vertical',
     darkFrame: true,
+  });
+
+  // Split-Screen Compare #artworkz= round-trip (curated dual-city + custom panned right place)
+  const encodedCompareCurated = encodeArtworkz({
+    citySlug: 'tokyo',
+    cityName: 'Tokyo',
+    country: 'Japan',
+    timezone: 'Asia/Tokyo',
+    theme: 'midnight',
+    mode: '2d',
+    camera: { lng: 139.6503, lat: 35.6762, zoom: 12, bearing: 0, pitch: 0 },
+    layers: {
+      hideAllLabels: false,
+      showPoi: false,
+      showPlaceLabels: false,
+      showRoadLabels: false,
+      showBuildings: true,
+    },
+    isolatedLayer: 'all',
+    atmosphere: { live: false, minutes: 720, month: 5, weather: 'clear' },
+    compare: {
+      mode: 'cities',
+      rightPlace: { slug: 'paris' },
+      splitPct: 62,
+    },
+  });
+  assert.deepEqual(decodeArtworkz(`#artworkz=${encodedCompareCurated}`)?.compare, {
+    mode: 'cities',
+    rightPlace: { slug: 'paris' },
+    splitPct: 62,
+  });
+
+  const encodedCompareCustom = encodeArtworkz({
+    citySlug: 'tokyo',
+    cityName: 'Tokyo',
+    country: 'Japan',
+    timezone: 'Asia/Tokyo',
+    theme: 'paper',
+    mode: '2d',
+    camera: { lng: 139.6503, lat: 35.6762, zoom: 12, bearing: 0, pitch: 0 },
+    layers: {
+      hideAllLabels: false,
+      showPoi: false,
+      showPlaceLabels: false,
+      showRoadLabels: false,
+      showBuildings: true,
+    },
+    isolatedLayer: 'all',
+    atmosphere: { live: false, minutes: 720, month: 5, weather: 'clear' },
+    compare: {
+      mode: 'theme',
+      rightThemeId: 'cyberpunk',
+      splitPct: 38,
+    },
+  });
+  assert.deepEqual(decodeArtworkz(`#artworkz=${encodedCompareCustom}`)?.compare, {
+    mode: 'theme',
+    rightThemeId: 'cyberpunk',
+    splitPct: 38,
   });
 
   assert.equal(Object.keys(FRAME_STYLES).length, 3);

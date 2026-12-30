@@ -272,6 +272,8 @@ export const zhCNCore: MessagesCore = {
     compareRightTheme: '右侧主题',
     compareSwap: '交换左右',
     compareDragHint: '左右拖动卷帘滑块对比地图',
+    compareCopyLinkBtn: '复制对比链接',
+    compareShareCopied: '分屏对比分享链接已复制',
     compareExportBtn: '导出对比海报',
     compareExportTitle: '导出分屏对比海报',
     compareLayoutSplit: '垂直卷帘',

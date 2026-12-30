@@ -277,6 +277,8 @@ export const deCore: MessagesCore = {
     compareRightTheme: 'Rechtes Thema',
     compareSwap: 'Seiten tauschen',
     compareDragHint: 'Vorhang zum Vergleichen ziehen',
+    compareCopyLinkBtn: 'Link kopieren',
+    compareShareCopied: 'Vergleichslink kopiert',
     compareExportBtn: 'Poster exportieren',
     compareExportTitle: 'Vergleichsposter exportieren',
     compareLayoutSplit: 'Vorhang-Split',

@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 依赖 ./cities 的 getCityBySlug/CURATED_CITIES、./themes 的 THEMES/getTheme 与 ./types
- * [OUTPUT]: 对外提供 SITE_URL、OgCardVariant、OgCardCityItem、OgCardModel、OgMapArtGeometry、OgImageQueryParams、buildOgImageUrl、buildTriptychShareQuery、buildRibbonShareQuery、generateDeterministicCityArt 与 resolveOgCardModel
+ * [OUTPUT]: 对外提供 SITE_URL、OgCardVariant、OgCardCityItem、OgCompareCardData、OgCardModel、OgMapArtGeometry、OgImageQueryParams、buildOgImageUrl、buildTriptychShareQuery、buildRibbonShareQuery、buildCompareShareQuery、generateDeterministicCityArt 与 resolveOgCardModel
  * [POS]: lib 的动态 OG 社交分享卡纯数据与确定性地图矢量纹理模型（零 DOM/Next/打包依赖），被 /api/og 路由、页面 generateMetadata 与单元测试共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { CURATED_CITIES, getCityBySlug } from './cities';
 import { DECONSTRUCT_LAYER_COUNT, THEMES, getTheme } from './themes';
-import type { ThemeId } from './types';
+import type { CompareMode, ThemeId } from './types';
 
 function formatOgCoordinates(lat: number, lng: number): string {
   const ns = lat >= 0 ? 'N' : 'S';
@@ -18,17 +18,31 @@ export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || 'https://everycitymap.com'
 ).replace(/\/+$/, '');
 
-export type OgCardVariant = 'brand' | 'city' | 'triptych' | 'ribbon';
+export type OgCardVariant = 'brand' | 'city' | 'triptych' | 'ribbon' | 'compare' | 'calculator';
 
 export interface OgImageQueryParams {
   city?: string;
   theme?: string;
-  mode?: 'triptych' | 'ribbon';
+  mode?: 'triptych' | 'ribbon' | 'compare' | 'calculator';
   cities?: string[];
   themes?: string[];
   angle?: 'vertical' | 'diagonal';
   darkFrame?: boolean;
+  compareMode?: CompareMode;
+  rightTheme?: string;
+  rightCity?: string;
+  rightName?: string;
+  splitPct?: number;
   title?: string;
+}
+
+export interface OgCompareCardData {
+  mode: CompareMode;
+  leftCity: OgCardCityItem;
+  rightCity: OgCardCityItem;
+  leftBadge: string;
+  rightBadge: string;
+  splitPct: number;
 }
 
 export interface OgCardCityItem {
@@ -62,6 +76,7 @@ export interface OgCardModel {
   triptychCities?: [OgCardCityItem, OgCardCityItem, OgCardCityItem];
   ribbonBands?: OgCardCityItem[];
   ribbonDarkFrame?: boolean;
+  compare?: OgCompareCardData;
   brandRibbonSwatches: Array<{ id: ThemeId; bg: string; road: string; water: string }>;
 }
 
@@ -100,6 +115,24 @@ export function buildOgImageUrl(params: OgImageQueryParams = {}): string {
     }
     if (params.angle === 'vertical') sp.set('angle', 'vertical');
     if (params.darkFrame) sp.set('mat', 'dark');
+  } else if (params.mode === 'compare') {
+    sp.set('mode', 'compare');
+    if (params.city?.trim()) sp.set('city', params.city.trim().toLowerCase());
+    if (params.compareMode) sp.set('cm', params.compareMode);
+    if (params.rightTheme && VALID_THEME_IDS.has(params.rightTheme)) {
+      sp.set('rtheme', params.rightTheme);
+    }
+    if (params.rightCity?.trim()) sp.set('rcity', params.rightCity.trim().toLowerCase());
+    if (params.rightName?.trim()) sp.set('rname', params.rightName.trim().slice(0, 40));
+    if (
+      typeof params.splitPct === 'number' &&
+      Number.isFinite(params.splitPct) &&
+      Math.round(params.splitPct) !== 50
+    ) {
+      sp.set('split', String(Math.max(15, Math.min(85, Math.round(params.splitPct)))));
+    }
+  } else if (params.mode === 'calculator') {
+    sp.set('mode', 'calculator');
   } else if (params.city?.trim()) {
     sp.set('city', params.city.trim().toLowerCase());
   }
@@ -108,6 +141,39 @@ export function buildOgImageUrl(params: OgImageQueryParams = {}): string {
   }
   const qs = sp.toString();
   return qs ? `/api/og?${qs}` : '/api/og';
+}
+
+/** 构造挂在分屏卷帘对比分享 URL 上的轻量查询串，供社交爬虫（不发 hash）直出对比 OG 预览图 */
+export function buildCompareShareQuery(params: {
+  compareMode: CompareMode;
+  leftTheme?: ThemeId;
+  rightTheme?: ThemeId;
+  rightCitySlug?: string;
+  rightCityName?: string;
+  splitPct?: number;
+}): string {
+  const sp = new URLSearchParams();
+  sp.set('mode', 'compare');
+  sp.set('cm', params.compareMode);
+  if (params.leftTheme && VALID_THEME_IDS.has(params.leftTheme)) {
+    sp.set('theme', params.leftTheme);
+  }
+  if (params.compareMode === 'theme' && params.rightTheme && VALID_THEME_IDS.has(params.rightTheme)) {
+    sp.set('rtheme', params.rightTheme);
+  }
+  if (params.compareMode === 'cities') {
+    if (params.rightCitySlug?.trim()) {
+      sp.set('rcity', params.rightCitySlug.trim().toLowerCase().slice(0, 40));
+    }
+    if (params.rightCityName?.trim() && !getCityBySlug(params.rightCitySlug ?? '')) {
+      sp.set('rname', params.rightCityName.trim().slice(0, 40));
+    }
+  }
+  if (typeof params.splitPct === 'number' && Number.isFinite(params.splitPct)) {
+    const rounded = Math.max(15, Math.min(85, Math.round(params.splitPct)));
+    if (rounded !== 50) sp.set('split', String(rounded));
+  }
+  return `?${sp.toString()}`;
 }
 
 /** 构造挂在多主题色带分享 URL 上的轻量查询串，供社交爬虫（不发 hash）直出色带 OG 预览图 */
@@ -270,7 +336,7 @@ function buildCityCardItem(slugRaw: string, themeOverride?: string): OgCardCityI
   };
 }
 
-/** 根据查询参数解析完整的动态 OG 卡片数据模型（品牌主卡 / 65 城单城画廊卡 / 三城联画卡 / 多主题色带拼图卡） */
+/** 根据查询参数解析完整的动态 OG 卡片数据模型（品牌主卡 / 单城画廊卡 / 三城联画卡 / 多主题色带卡 / 分屏对比卡 / 打印计算器卡） */
 export function resolveOgCardModel(params: {
   city?: string | null;
   theme?: string | null;
@@ -278,6 +344,11 @@ export function resolveOgCardModel(params: {
   cities?: string | null;
   themes?: string | null;
   mat?: string | null;
+  cm?: string | null;
+  rtheme?: string | null;
+  rcity?: string | null;
+  rname?: string | null;
+  split?: string | null;
   title?: string | null;
 }): OgCardModel {
   const ribbonIds: ThemeId[] = ['paper', 'terracotta', 'sunset', 'cobalt', 'midnight', 'cyberpunk'];
@@ -290,6 +361,105 @@ export function resolveOgCardModel(params: {
       water: t.palette.water,
     };
   });
+
+  if (params.mode === 'calculator') {
+    const specimenCity = buildCityCardItem('tokyo', 'paper');
+    return {
+      variant: 'calculator',
+      headline: 'Print Size & 300 DPI Calculator',
+      subtitle:
+        'Convert inches/cm to exact gallery pixels · 18×24″ · A2 · 50×70 cm · 3mm Bleed PDF',
+      badge: 'PREPRESS & PRINT RESOLUTION SPEC',
+      primaryCity: specimenCity,
+      brandRibbonSwatches,
+    };
+  }
+
+  if (params.mode === 'compare') {
+    const cmRaw = params.cm ?? 'theme';
+    const compareMode: CompareMode =
+      cmRaw === 'daynight' || cmRaw === 'growth' || cmRaw === 'cities' ? cmRaw : 'theme';
+    const leftSlug = params.city?.trim() || 'tokyo';
+    const leftCity = buildCityCardItem(leftSlug, params.theme ?? undefined);
+
+    const parsedSplit = Number(params.split);
+    const splitPct =
+      Number.isFinite(parsedSplit) && parsedSplit >= 15 && parsedSplit <= 85
+        ? Math.round(parsedSplit)
+        : 50;
+
+    let rightCity: OgCardCityItem;
+    let leftBadge: string;
+    let rightBadge: string;
+    let headline: string;
+    let subtitle: string;
+    let badge: string;
+
+    if (compareMode === 'cities') {
+      const rightSlug =
+        params.rcity?.trim() || (leftCity.slug === 'paris' ? 'newyork' : 'paris');
+      const builtRight = buildCityCardItem(rightSlug, leftCity.themeId);
+      const customRightName = params.rname?.trim().slice(0, 36);
+      rightCity = customRightName ? { ...builtRight, name: customRightName } : builtRight;
+      leftBadge = leftCity.name.toUpperCase();
+      rightBadge = rightCity.name.toUpperCase();
+      headline = `${leftCity.name.toUpperCase()}  vs  ${rightCity.name.toUpperCase()}`;
+      subtitle = `1:1 TRUE-SCALE DUAL-CITY COMPARE  ·  ${leftCity.themeName.toUpperCase()} EDITION`;
+      badge = '1:1 DUAL-CITY SPLIT COMPARE';
+    } else if (compareMode === 'growth') {
+      rightCity = buildCityCardItem(leftCity.slug, leftCity.isDarkUi ? 'sunset' : 'terracotta');
+      leftBadge = '1975';
+      rightBadge = '2020';
+      headline = `${leftCity.name.toUpperCase()} · 1975 vs 2020`;
+      subtitle = [leftCity.country.toUpperCase(), '45-YEAR URBAN EXPANSION CURTAIN COMPARE']
+        .filter(Boolean)
+        .join('  ·  ');
+      badge = 'GHSL URBAN GROWTH COMPARE';
+    } else if (compareMode === 'daynight') {
+      const rightTheme: ThemeId = leftCity.isDarkUi ? 'atlas' : 'night';
+      rightCity = buildCityCardItem(leftCity.slug, rightTheme);
+      leftBadge = leftCity.isDarkUi ? 'NIGHT · 22:30' : 'DAY · 12:30';
+      rightBadge = leftCity.isDarkUi ? 'DAY · 12:30' : 'NIGHT · 22:30';
+      headline = `${leftCity.name.toUpperCase()} · DAY vs NIGHT`;
+      subtitle = [leftCity.country.toUpperCase(), leftCity.coordinatesText]
+        .filter(Boolean)
+        .join('  ·  ');
+      badge = 'DAY / NIGHT SPLIT COMPARE';
+    } else {
+      const fallbackRight: ThemeId = leftCity.isDarkUi
+        ? leftCity.themeId === 'atlas'
+          ? 'paper'
+          : 'atlas'
+        : leftCity.themeId === 'night'
+          ? 'midnight'
+          : 'night';
+      const rightTheme =
+        params.rtheme && VALID_THEME_IDS.has(params.rtheme) ? params.rtheme : fallbackRight;
+      rightCity = buildCityCardItem(leftCity.slug, rightTheme);
+      leftBadge = leftCity.themeName.toUpperCase();
+      rightBadge = rightCity.themeName.toUpperCase();
+      headline = `${leftCity.name.toUpperCase()}`;
+      subtitle = `${leftCity.themeName.toUpperCase()}  vs  ${rightCity.themeName.toUpperCase()}  ·  ${leftCity.coordinatesText}`;
+      badge = 'DUAL-THEME SPLIT COMPARE';
+    }
+
+    return {
+      variant: 'compare',
+      headline,
+      subtitle,
+      badge,
+      primaryCity: leftCity,
+      compare: {
+        mode: compareMode,
+        leftCity,
+        rightCity,
+        leftBadge,
+        rightBadge,
+        splitPct,
+      },
+      brandRibbonSwatches,
+    };
+  }
 
   if (params.mode === 'ribbon') {
     const citySlug = params.city?.trim() || 'tokyo';

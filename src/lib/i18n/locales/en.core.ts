@@ -277,6 +277,8 @@ export const enCore: MessagesCore = {
     compareRightTheme: 'Right side theme',
     compareSwap: 'Swap sides',
     compareDragHint: 'Drag curtain divider to compare',
+    compareCopyLinkBtn: 'Copy Share Link',
+    compareShareCopied: 'Compare share link copied',
     compareExportBtn: 'Export Poster',
     compareExportTitle: 'Export Comparison Poster',
     compareLayoutSplit: 'Curtain Split',

@@ -277,6 +277,8 @@ export const esCore: MessagesCore = {
     compareRightTheme: 'Tema derecho',
     compareSwap: 'Intercambiar lados',
     compareDragHint: 'Arrastra la cortina para comparar',
+    compareCopyLinkBtn: 'Copiar enlace',
+    compareShareCopied: 'Enlace comparativo copiado',
     compareExportBtn: 'Exportar póster',
     compareExportTitle: 'Exportar póster comparativo',
     compareLayoutSplit: 'Cortina vertical',
