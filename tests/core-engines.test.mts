@@ -111,8 +111,10 @@ import {
 } from '@/lib/svgPosterBuilder';
 import {
   buildOgImageUrl,
+  buildTriptychShareQuery,
   generateDeterministicCityArt,
   resolveOgCardModel,
+  SITE_URL,
 } from '@/lib/ogCardModel';
 import {
   BoundedTtlCache,
@@ -613,6 +615,11 @@ test('apiGuard: bounded LRU+TTL cache, sliding-window rate limiter, edge headers
     buildOgImageUrl({ mode: 'triptych', cities: ['tokyo', 'paris', 'newyork'], title: 'HOME · LIFE' }),
     '/api/og?mode=triptych&cities=tokyo%2Cparis%2Cnewyork&title=HOME+%C2%B7+LIFE'
   );
+  assert.equal(
+    buildTriptychShareQuery({ cities: ['tokyo', 'paris', 'newyork'], theme: 'midnight', title: 'HOME' }),
+    '?mode=triptych&cities=tokyo%2Cparis%2Cnewyork&theme=midnight&title=HOME'
+  );
+  assert.ok(SITE_URL.startsWith('http'));
   assert.equal(resolveOgCardModel({}).variant, 'brand');
   const tokyoCard = resolveOgCardModel({ city: 'tokyo', theme: 'cyberpunk' });
   assert.equal(tokyoCard.variant, 'city');

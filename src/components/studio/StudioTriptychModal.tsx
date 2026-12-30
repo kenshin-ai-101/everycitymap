@@ -12,6 +12,7 @@ import { Columns3, Loader2, X } from 'lucide-react';
 import { encodeArtworkz } from '@/lib/artworkz';
 import { getCityBySlug } from '@/lib/cities';
 import { triggerBlobDownload } from '@/lib/exportPackaging';
+import { buildTriptychShareQuery } from '@/lib/ogCardModel';
 import { canvasToPrintPdfBlob } from '@/lib/pdfExport';
 import {
   TRIPTYCH_TIERS,
@@ -141,8 +142,8 @@ export function StudioTriptychModal({
     [slots, effectiveBaseZoom, equalScale]
   );
 
-  // 构造可一键分享的人生三城 #artworkz= URL（压缩包含三城、自定义坐标、纪念主标题、独立主题与 1:1 比例尺）
-  const { shareHash, shareUrl } = useMemo(() => {
+  // 构造可一键分享的人生三城 URL（查询串供社交爬虫直出三联 OG 卡片，#artworkz= 供浏览器打开自动还原工坊）
+  const { sharePath, shareUrl } = useMemo(() => {
     const shareSlots = ([0, 1, 2] as const).map((idx): TriptychShareSlot => {
       const cp = customPlaces[idx];
       if (cp) {
@@ -189,9 +190,15 @@ export function StudioTriptychModal({
 
     const origin =
       typeof window !== 'undefined' ? window.location.origin : 'https://everycitymap.com';
+    const ogQuery = buildTriptychShareQuery({
+      cities: slots.map((s) => (getCityBySlug(s.slug) ? s.slug : s.name)),
+      theme: panelThemes[0],
+      title: seriesTitle,
+    });
     const hash = encoded ? `#artworkz=${encoded}` : '';
-    const url = `${origin}/studio/${encodeURIComponent(slots[0].slug)}${hash}`;
-    return { shareHash: hash, shareUrl: url };
+    const path = `/studio/${encodeURIComponent(slots[0].slug)}${ogQuery}${hash}`;
+    const url = `${origin}${path}`;
+    return { sharePath: path, shareUrl: url };
   }, [
     customPlaces,
     slugs,
@@ -344,8 +351,8 @@ export function StudioTriptychModal({
   };
 
   const handleCopyShareLink = () => {
-    if (typeof window !== 'undefined' && shareHash) {
-      window.history.replaceState(null, '', shareHash);
+    if (typeof window !== 'undefined' && sharePath) {
+      window.history.replaceState(null, '', sharePath);
       if (navigator.clipboard?.writeText) {
         void navigator.clipboard.writeText(shareUrl).catch(() => {});
       }

@@ -14,6 +14,8 @@ interface StudioPageProps {
   searchParams: Promise<{
     theme?: string;
     mode?: string;
+    cities?: string;
+    title?: string;
     panel?: string;
     deconstruct?: string;
     lat?: string;
@@ -35,6 +37,40 @@ export async function generateMetadata({
     query.name?.trim() ||
     curated?.name ||
     decodeURIComponent(slug).replace(/[-_]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+  if (query.mode === 'triptych') {
+    const rawCities = (query.cities ?? `${slug},paris,newyork`)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 3);
+    const cityLabels = rawCities.map((c) => getCityBySlug(c)?.name ?? c);
+    const heading = query.title?.trim() || cityLabels.join(' · ');
+    const ogUrl = buildOgImageUrl({
+      mode: 'triptych',
+      cities: rawCities,
+      theme: query.theme ?? curated?.recommendedTheme,
+      title: query.title,
+    });
+    const title = `${heading} · 3-City Triptych · EveryCityMap`;
+    const description = `1:1 true-scale 3-city triptych poster featuring ${cityLabels.join(', ')}. Preview in real rooms and export 4K/8K PNG or 300 DPI print PDF.`;
+    return {
+      title,
+      description,
+      openGraph: {
+        title,
+        description,
+        images: [{ url: ogUrl, width: 1200, height: 630, alt: `${heading} city triptych preview` }],
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title,
+        description,
+        images: [ogUrl],
+      },
+    };
+  }
+
   const ogUrl = buildOgImageUrl({
     city: curated?.slug ?? slug,
     theme: query.theme ?? curated?.recommendedTheme,

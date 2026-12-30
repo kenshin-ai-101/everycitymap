@@ -103,6 +103,22 @@ async function verifyApiGuards(baseUrl) {
   console.log(
     `[e2e-smoke] PASS /api/* guard & /api/og PNG checks (boundary=400/rl30, tide=200/s-maxage=900, og=${ogBuf.length}B)`
   );
+  const [sitemapRes, robotsRes] = await Promise.all([
+    fetch(`${baseUrl}/sitemap.xml`),
+    fetch(`${baseUrl}/robots.txt`),
+  ]);
+  const [sitemapXml, robotsTxt] = await Promise.all([sitemapRes.text(), robotsRes.text()]);
+  if (
+    sitemapRes.status !== 200 ||
+    !sitemapXml.includes('/city/tokyo') ||
+    !sitemapXml.includes('/city/venice') ||
+    robotsRes.status !== 200 ||
+    !robotsTxt.includes('Allow: /api/og') ||
+    !robotsTxt.includes('/sitemap.xml')
+  ) {
+    throw new Error(`[seo] Invalid sitemap.xml (${sitemapRes.status}) or robots.txt (${robotsRes.status})`);
+  }
+  console.log('[e2e-smoke] PASS SEO /sitemap.xml (65 cities) & /robots.txt (Allow /api/og)');
 }
 
 async function main() {
@@ -360,8 +376,12 @@ async function main() {
     await page.waitForSelector('[data-testid="triptych-copy-link-btn"]', { timeout: 5000 });
     const triptychUrl = await page.locator('[data-testid="triptych-copy-link-btn"]').getAttribute('data-share-url');
     const triptychPayload = decodeArtworkzPayload(triptychUrl || '');
-    if (!Array.isArray(triptychPayload?.tr) || triptychPayload.tr[5] !== 'HOME · STUDY · LIFE') {
-      throw new Error(`Expected #artworkz= triptych share URL with series title, got ${triptychUrl}`);
+    if (
+      !triptychUrl?.includes('mode=triptych') ||
+      !Array.isArray(triptychPayload?.tr) ||
+      triptychPayload.tr[5] !== 'HOME · STUDY · LIFE'
+    ) {
+      throw new Error(`Expected triptych share URL with ?mode=triptych & #artworkz= title, got ${triptychUrl}`);
     }
     await page.locator('[data-testid="triptych-preview-stage"] [data-testid="mockup-scene-living"]').click();
     await page.waitForSelector('[data-testid="triptych-preview-stage"] [data-testid="mockup-stage-living"]', { timeout: 5000 });

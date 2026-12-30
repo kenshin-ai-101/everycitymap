@@ -7,7 +7,7 @@
 import type { Metadata } from 'next';
 import { Fira_Mono, Merriweather, Open_Sans } from 'next/font/google';
 import { I18nProvider } from '@/components/I18nProvider';
-import { buildOgImageUrl } from '@/lib/ogCardModel';
+import { buildOgImageUrl, SITE_URL } from '@/lib/ogCardModel';
 import { DECONSTRUCT_LAYER_COUNT, THEMES } from '@/lib/themes';
 import './globals.css';
 
@@ -32,7 +32,6 @@ const firaMono = Fira_Mono({
   display: 'swap',
 });
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://everycitymap.com';
 const DEFAULT_OG_IMAGE = buildOgImageUrl();
 
 export const metadata: Metadata = {

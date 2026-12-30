@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ./cities 的 getCityBySlug/CURATED_CITIES、./themes 的 THEMES/getTheme 与 ./types
- * [OUTPUT]: 对外提供 OgCardVariant、OgCardCityItem、OgCardModel、OgMapArtGeometry、OgImageQueryParams、buildOgImageUrl、generateDeterministicCityArt 与 resolveOgCardModel
+ * [OUTPUT]: 对外提供 SITE_URL、OgCardVariant、OgCardCityItem、OgCardModel、OgMapArtGeometry、OgImageQueryParams、buildOgImageUrl、buildTriptychShareQuery、generateDeterministicCityArt 与 resolveOgCardModel
  * [POS]: lib 的动态 OG 社交分享卡纯数据与确定性地图矢量纹理模型（零 DOM/Next/打包依赖），被 /api/og 路由、页面 generateMetadata 与单元测试共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,6 +13,10 @@ function formatOgCoordinates(lat: number, lng: number): string {
   const ew = lng >= 0 ? 'E' : 'W';
   return `${Math.abs(lat).toFixed(4)}° ${ns}  ·  ${Math.abs(lng).toFixed(4)}° ${ew}`;
 }
+
+export const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL || 'https://everycitymap.com'
+).replace(/\/+$/, '');
 
 export type OgCardVariant = 'brand' | 'city' | 'triptych';
 
@@ -86,6 +90,24 @@ export function buildOgImageUrl(params: OgImageQueryParams = {}): string {
   }
   const qs = sp.toString();
   return qs ? `/api/og?${qs}` : '/api/og';
+}
+
+/** 构造挂在三城分享 URL 上的轻量查询串，供社交爬虫（不发 hash）直出三联 OG 预览图 */
+export function buildTriptychShareQuery(params: {
+  cities: readonly string[];
+  theme?: string;
+  title?: string;
+}): string {
+  const sp = new URLSearchParams();
+  sp.set('mode', 'triptych');
+  const cleanCities = params.cities
+    .slice(0, 3)
+    .map((c) => c.trim().slice(0, 40))
+    .filter(Boolean);
+  if (cleanCities.length > 0) sp.set('cities', cleanCities.join(','));
+  if (params.theme && VALID_THEME_IDS.has(params.theme)) sp.set('theme', params.theme);
+  if (params.title?.trim()) sp.set('title', params.title.trim().slice(0, 48));
+  return `?${sp.toString()}`;
 }
 
 function hashSeed(input: string): number {
