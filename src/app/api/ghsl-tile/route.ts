@@ -33,6 +33,13 @@ function emptyTileResponse(): Response {
   });
 }
 
+function parseDim(value: string | null): number {
+  if (!value) return 256;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 256;
+  return Math.max(64, Math.min(1104, Math.round(n)));
+}
+
 export async function GET(request: NextRequest): Promise<Response> {
   const params = request.nextUrl.searchParams;
 
@@ -50,8 +57,11 @@ export async function GET(request: NextRequest): Promise<Response> {
     return new Response('Invalid GHSL tile parameters.', { status: 400 });
   }
 
+  const width = parseDim(params.get('w'));
+  const height = parseDim(params.get('h'));
+
   try {
-    const png = await renderGhslCogTile(year, bbox);
+    const png = await renderGhslCogTile(year, bbox, width, height);
     if (!png) return emptyTileResponse();
     return new Response(png, {
       headers: {

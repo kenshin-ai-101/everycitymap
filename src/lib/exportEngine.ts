@@ -826,7 +826,7 @@ async function renderHighResPosterCanvas(
 
       ctx.fillStyle = mutedInk;
       ctx.font = `500 ${Math.round(17 * baseScale)}px "Fira Mono", monospace`;
-      const metaLine = [subtitle, showCoords ? coordsStr : ''].filter(Boolean).join('  ·  ');
+      const metaLine = [subtitle, showCoords ? coordsStr : ''].filter(Boolean).join(' · ');
       if (metaLine) {
         ctx.fillText(metaLine, left, bottom - Math.round(6 * baseScale));
       }
@@ -922,19 +922,19 @@ async function renderHighResPosterCanvas(
       ctx.fillText('© OpenStreetMap contributors', width - margin, height - margin);
     }
 
-    // 免费社交预览档的 everycitymap.com 签名（对齐参考站：画宽 1.6%、左下角、主题文字色）。
-    // 节日画框自带签名位，由 drawHolidayPosterOrnamentsAndFooter 处理；swiss 底栏左侧有副标题，签名改放地图区左下角
+    // 免费社交预览档的 everycitymap.com 轻量署名（柔和 58% 不透明度，视觉层级退居标题与坐标之下）
     if (includeSignature && !isHoliday) {
-      const fontPx = Math.max(10, Math.round(0.016 * width));
-      const x = Math.round(0.025 * width);
-      const y = isSwiss ? padTop + mapDestH - Math.round(0.02 * height) : Math.round(0.98 * height);
+      const fontPx = Math.max(10, Math.round(0.0135 * width));
+      const x = Math.round(0.028 * width);
+      const y = isSwiss ? padTop + mapDestH - Math.round(0.02 * height) : Math.round(0.974 * height);
       ctx.save();
-      ctx.font = `600 ${fontPx}px "Open Sans", system-ui, sans-serif`;
+      ctx.globalAlpha = 0.58;
+      ctx.font = `500 ${fontPx}px "Open Sans", system-ui, sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = Math.max(2, fontPx * 0.28);
-      ctx.strokeStyle = theme.isDarkUi ? 'rgba(13,16,22,0.7)' : 'rgba(251,250,247,0.85)';
+      ctx.lineWidth = Math.max(1.5, fontPx * 0.22);
+      ctx.strokeStyle = hexToRgba(themeBaseBg, 0.72);
       ctx.strokeText('everycitymap.com', x, y);
       ctx.fillStyle = textInk;
       ctx.fillText('everycitymap.com', x, y);

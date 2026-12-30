@@ -22,9 +22,9 @@ deconstructSlab.ts: 纸质沙盘（slab）舞台道具引擎——0.98 贴合纸
 demHeightmap.ts: 真实 30m Mapterhorn Terrarium DEM 160×120 16-bit 高程采样器，按真实水平/垂直比例缩放并自动识别平原/丘陵/盆地/山脉，驱动 3D 地形沙盘与实心底座
 deconstructRecorder.ts: 城市生长动画与循环短视频录制器（MediaRecorder MP4/WebM + 零依赖 GIF89a LZW 循环动图编码）；导出 drawStudioReelFrame 供视频导出器复用
 flightPath.ts: 纪录片式镜头编排器——三段式关键帧经单调 C¹ Hermite（PCHIP）插值、地形视线净空抬升与 7 tap 高斯云台平滑生成可按 t 采样的镜头路径；无 DEM 时自动跳过净空
-ghslCog.ts: GHSL 建成区瓦片渲染器——按需 range 读取 AWS Open Data 的 GHS-BUILT-S R2023A COG（3 角秒），重投影到 EPSG:3857 瓦片并按色带编码 PNG；带年份级数据源探测与渲染缓存，仅在服务端运行
+ghslCog.ts: GHSL 建成区瓦片渲染器——按需 range 读取 AWS Open Data 的 GHS-BUILT-S R2023A COG（3 角秒），重投影到任意宽高（64–1104px）EPSG:3857 图像并按色带编码 PNG；带年份级数据源探测与渲染缓存，仅在服务端运行
 posterTypography.ts: 海报文字排版层——按脚本决定大写与字距（拉丁文大写加字距，非拉丁文原样无字距），并提供字体栈映射与按实测宽度的自适应字号收敛；海报、分享卡、标签卡与视频帧统一经它绘制
-growthFilm.ts: GHSL 建成区生长胶片捕获器——与剖面图板同取景的 1975–2020 十年帧序列（经 /api/ghsl-tile）；先并行预热各年份数据源，再逐年捕获，并返回 ok / empty / unavailable 状态
+growthFilm.ts: GHSL 建成区生长胶片捕获器——基于图板真实 bbox 并行请求 10 年整帧 PNG（经 /api/ghsl-tile?w=736&h=552），零额外 WebGL2 上下文且支持航向旋转对齐，返回 ok / empty / unavailable 状态
 videoExporter.ts: 确定性高清视频导出器——WebCodecs H.264 逐帧离线渲染 + mp4-muxer 封装，导出期间把 WebGL 画布切到目标分辨率并在结束后还原；不支持 WebCodecs 时由调用方回退到 deconstructRecorder
 exportPresets.ts: 社交/打印/壁纸导出尺寸预设与纸张规格
 exportTiers.ts: 导出三档规则（对齐 everycitymap.com）——社交预览（平面长边 ≤1080 / 3D 1600，带 everycitymap.com 签名）、单城高清（印刷预设原生 300 DPI，否则长边 6400）、全城通享（长边 8000）；画面内容三档一致，差异只在分辨率与签名

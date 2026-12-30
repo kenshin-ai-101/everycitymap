@@ -12,7 +12,9 @@ type GeoTiffImage = Awaited<ReturnType<GeoTIFF['getImage']>>;
 /** AWS Open Data：JRC GHS-BUILT-S R2023A，WGS84 3 角秒（约 100 m）COG */
 const BUCKET = 'https://jrc-ghsl.s3.amazonaws.com/ghs-built-s/r2023a/4326/3asec';
 const WEB_MERCATOR_RADIUS = 6378137;
-const TILE_SIZE = 256;
+const DEFAULT_TILE_SIZE = 256;
+const MIN_OUT_DIM = 64;
+const MAX_OUT_DIM = 1104;
 /** 单次读取的源像素上限；超出时降级到 COG 内置 overview */
 const MAX_SOURCE_PIXELS = 600_000;
 const NODATA = 65535;
@@ -155,10 +157,12 @@ function encodePng(rgba: Uint8Array, width: number, height: number): Uint8Array<
   return png;
 }
 
-/** 读取 COG 窗口并重投影到 EPSG:3857 瓦片；窗口为空或全部无数据时返回 null */
+/** 读取 COG 窗口并重投影到指定尺寸的 EPSG:3857 图像；窗口为空或全部无数据时返回 null */
 async function renderTile(
   year: number,
-  bbox: readonly [number, number, number, number]
+  bbox: readonly [number, number, number, number],
+  outWidth: number,
+  outHeight: number
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   const tiff = await loadTiff(year);
   const base = await tiff.getImage(0);
@@ -197,25 +201,25 @@ async function renderTile(
   const width = col1 - col0;
   const height = row1 - row0;
 
-  const columnIndex = new Int32Array(TILE_SIZE);
-  for (let i = 0; i < TILE_SIZE; i++) {
-    const x = west + ((i + 0.5) / TILE_SIZE) * (east - west);
+  const columnIndex = new Int32Array(outWidth);
+  for (let i = 0; i < outWidth; i++) {
+    const x = west + ((i + 0.5) / outWidth) * (east - west);
     columnIndex[i] = Math.floor((mercatorXToLongitude(x) - originX) / levelResX) - col0;
   }
 
-  const rgba = new Uint8Array(TILE_SIZE * TILE_SIZE * 4);
+  const rgba = new Uint8Array(outWidth * outHeight * 4);
   let inked = 0;
-  for (let j = 0; j < TILE_SIZE; j++) {
-    const y = north - ((j + 0.5) / TILE_SIZE) * (north - south);
+  for (let j = 0; j < outHeight; j++) {
+    const y = north - ((j + 0.5) / outHeight) * (north - south);
     const row = Math.floor((originY - mercatorYToLatitude(y)) / -levelResY) - row0;
     if (row < 0 || row >= height) continue;
-    for (let i = 0; i < TILE_SIZE; i++) {
+    for (let i = 0; i < outWidth; i++) {
       const column = columnIndex[i];
       if (column < 0 || column >= width) continue;
       const value = raster[row * width + column];
       if (value <= 0 || value >= NODATA) continue;
       const lut = Math.min(value, RAMP_MAX) * 4;
-      const offset = (j * TILE_SIZE + i) * 4;
+      const offset = (j * outWidth + i) * 4;
       rgba[offset] = RAMP_LUT[lut];
       rgba[offset + 1] = RAMP_LUT[lut + 1];
       rgba[offset + 2] = RAMP_LUT[lut + 2];
@@ -224,18 +228,22 @@ async function renderTile(
     }
   }
   if (inked === 0) return null;
-  return encodePng(rgba, TILE_SIZE, TILE_SIZE);
+  return encodePng(rgba, outWidth, outHeight);
 }
 
-/** 渲染一张 GHSL 建成区瓦片（PNG 字节）；无数据时返回 null。相同请求走内存缓存 */
+/** 渲染一张 GHSL 建成区图像（PNG 字节，支持自定义输出宽高供生长胶片一次整帧抓取）；无数据时返回 null */
 export async function renderGhslCogTile(
   year: number,
-  bbox: readonly [number, number, number, number]
+  bbox: readonly [number, number, number, number],
+  width = DEFAULT_TILE_SIZE,
+  height = DEFAULT_TILE_SIZE
 ): Promise<Uint8Array<ArrayBuffer> | null> {
-  const key = `${year}:${bbox.join(',')}`;
+  const outWidth = Math.max(MIN_OUT_DIM, Math.min(MAX_OUT_DIM, Math.round(width)));
+  const outHeight = Math.max(MIN_OUT_DIM, Math.min(MAX_OUT_DIM, Math.round(height)));
+  const key = `${year}:${outWidth}x${outHeight}:${bbox.join(',')}`;
   const cached = renderCache.get(key);
   if (cached) return cached;
-  const png = await renderTile(year, bbox);
+  const png = await renderTile(year, bbox, outWidth, outHeight);
   if (png) {
     if (renderCache.size >= RENDER_CACHE_LIMIT) {
       const oldest = renderCache.keys().next().value;

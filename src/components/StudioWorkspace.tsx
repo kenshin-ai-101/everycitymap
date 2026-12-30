@@ -463,19 +463,13 @@ export function StudioWorkspace({
           cityBbox: cityBbox ?? null,
           axis: targetAxis,
         });
-        if (growthFilmKeyRef.current !== filmKey) {
+        if (growthFilmKeyRef.current !== filmKey && plates[0]?.bbox) {
           const reqId = ++growthFilmReqIdRef.current;
           growthFilmKeyRef.current = filmKey;
           setGrowthFilm(null);
           void captureGrowthFilm({
-            camera: cam,
-            themeId: targetTheme,
-            customColors: targetColors,
-            customAreaBbox: targetBbox ?? undefined,
-            viewportWidth: vp.width,
-            viewportHeight: vp.height,
-            cityBbox,
-            axis: targetAxis,
+            bbox: plates[0].bbox,
+            bearing: cam.bearing,
           }).then((result) => {
             if (growthFilmReqIdRef.current !== reqId) return;
             if (result.status !== 'ok') growthFilmKeyRef.current = null;
@@ -1502,12 +1496,18 @@ export function StudioWorkspace({
       {/* FLOATING LEFT POPOVER PANELS */}
       {activePanel && (
         <section
-          className={`fixed left-[68px] top-4 z-20 max-h-[calc(100vh-2rem)] w-[280px] overflow-y-auto rounded-2xl p-4 ${panelClass}`}
+          className={`fixed left-[68px] top-4 z-20 max-h-[calc(100vh-148px)] w-[280px] overflow-y-auto rounded-2xl p-4 ${panelClass}`}
         >
           {/* THEME PANEL */}
           {activePanel === 'theme' && (
             <div>
-              <div className="mb-3 flex items-center justify-between">
+              <div
+                className={`sticky -top-4 z-10 -mx-4 -mt-4 mb-3 flex items-center justify-between border-b px-4 pt-4 pb-2.5 backdrop-blur-xl ${
+                  theme.isDarkUi
+                    ? 'border-white/10 bg-[#12161f]/95'
+                    : 'border-black/6 bg-white/95'
+                }`}
+              >
                 <h2 className="text-sm font-semibold">{m.studio.themeTitle}</h2>
                 <div className="flex items-center gap-1">
                   <button
@@ -1570,7 +1570,9 @@ export function StudioWorkspace({
                                 {dots.map((hex, dIdx) => (
                                   <span
                                     key={dIdx}
-                                    className="h-2.5 w-2.5 rounded-full ring-1 ring-black/18"
+                                    className={`h-2.5 w-2.5 rounded-full ring-1 ${
+                                      theme.isDarkUi ? 'ring-white/25' : 'ring-black/18'
+                                    }`}
                                     style={{ backgroundColor: hex }}
                                   />
                                 ))}
@@ -1617,7 +1619,9 @@ export function StudioWorkspace({
                                         }`}
                                       >
                                         <span
-                                          className="h-3.5 w-3.5 rounded-full ring-1 ring-black/20"
+                                          className={`h-3.5 w-3.5 rounded-full ring-1 ${
+                                            theme.isDarkUi ? 'ring-white/25' : 'ring-black/20'
+                                          }`}
                                           style={{ backgroundColor: dots[slot.index] }}
                                         />
                                         <span>{m.colorSlots[slot.key]}</span>
@@ -1650,7 +1654,9 @@ export function StudioWorkspace({
                                           className={`h-5 w-5 rounded-full transition hover:scale-110 ${
                                             isPicked
                                               ? 'ring-2 ring-blue-500 ring-offset-1'
-                                              : 'ring-1 ring-black/20'
+                                              : theme.isDarkUi
+                                                ? 'ring-1 ring-white/25'
+                                                : 'ring-1 ring-black/20'
                                           }`}
                                           style={{ backgroundColor: presetHex }}
                                         />

@@ -196,6 +196,7 @@ export function ExportStudioOverlay({
   const [progress, setProgress] = useState(0);
   const [statusText, setStatusText] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const previewReqIdRef = useRef(0);
   // Step 1 取景框的实测 CSS 宽度：预览与各档成品共享的尺度基准（见 exportEngine“统一画面尺度”）
   const frameBoxRef = useRef<HTMLDivElement | null>(null);
   const [frameCssWidth, setFrameCssWidth] = useState<number | undefined>(undefined);
@@ -286,6 +287,7 @@ export function ExportStudioOverlay({
       withSignature?: boolean,
       nextFont = posterFont
     ) => {
+      const reqId = ++previewReqIdRef.current;
       const includeSig =
         withSignature !== undefined ? withSignature : TIER_HAS_SIGNATURE[quality];
       setRendering(true);
@@ -324,13 +326,17 @@ export function ExportStudioOverlay({
           publicLifeLegend,
           frameCssWidth,
           onProgress: (p) => {
+            if (previewReqIdRef.current !== reqId) return;
             setProgress(p);
             setStatusText(renderProgressText(m, p));
           },
         });
+        if (previewReqIdRef.current !== reqId) return;
         setPreviewUrl(url);
       } finally {
-        setRendering(false);
+        if (previewReqIdRef.current === reqId) {
+          setRendering(false);
+        }
       }
     },
     [
@@ -525,6 +531,27 @@ export function ExportStudioOverlay({
                 <span className="absolute -bottom-px -left-px h-3 w-3 border-b-2 border-l-2 border-white" />
                 <span className="absolute -bottom-px -right-px h-3 w-3 border-b-2 border-r-2 border-white" />
 
+                {/* Live Step 1 Edge Fade Preview matching theme base color */}
+                {edgeFade && (() => {
+                  const fadeBg = customColors?.[0] || theme.palette.background;
+                  return (
+                    <>
+                      <div
+                        className="pointer-events-none absolute inset-x-0 top-0 h-[25%]"
+                        style={{
+                          background: `linear-gradient(to bottom, ${fadeBg} 0%, transparent 100%)`,
+                        }}
+                      />
+                      <div
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-[25%]"
+                        style={{
+                          background: `linear-gradient(to top, ${fadeBg} 0%, transparent 100%)`,
+                        }}
+                      />
+                    </>
+                  );
+                })()}
+
                 {(showCityName && title.trim()) || subtitle.trim() || showCoords ? (
                   <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between">
                     <div
@@ -535,7 +562,15 @@ export function ExportStudioOverlay({
                       }
                     >
                       {showCityName && title.trim() && (
-                        <div className="font-serif text-xl font-bold tracking-wider uppercase sm:text-2xl">
+                        <div
+                          className={`${
+                            posterFont === 'sans'
+                              ? 'font-sans'
+                              : posterFont === 'mono'
+                                ? 'font-mono'
+                                : 'font-serif'
+                          } text-xl font-bold tracking-wider uppercase sm:text-2xl`}
+                        >
                           {giftMark !== 'none' ? `${getGiftMarkSymbol(giftMark)} ` : ''}
                           {title}
                         </div>
@@ -549,7 +584,7 @@ export function ExportStudioOverlay({
                       )}
                     </div>
                     <div
-                      className={`text-[10px] font-medium opacity-75 ${
+                      className={`text-[10px] font-medium opacity-55 ${
                         theme.isDarkUi ? 'text-white' : 'text-neutral-900'
                       }`}
                     >
@@ -1163,6 +1198,7 @@ export function ExportStudioOverlay({
                           data-testid={`poster-style-${id}`}
                           onClick={() => {
                             setPosterStyle(id);
+                            setPreviewUrl(null);
                             void generatePreview(id, undefined, posterFont);
                           }}
                           className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${

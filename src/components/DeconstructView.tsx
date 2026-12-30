@@ -2969,8 +2969,8 @@ export function DeconstructView({
         <div key="stage-3d" className="relative flex-1 overflow-hidden">
           <div ref={mountRef} className="h-full w-full" />
 
-          {/* Floating 3D-projected Minimal Callout Tags (hidden during Export Framing) */}
-          {exportStep === 0 && (
+          {/* Floating 3D-projected Minimal Callout Tags (hidden during Export Framing and collapsed Paper Slab) */}
+          {exportStep === 0 && layout !== 'slab' && (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
             {projectedLabels.map((lbl) => {
               if (!lbl.visible) return null;
@@ -4187,8 +4187,11 @@ export function DeconstructView({
         </div>
       )}
 
-      {/* GHSL 1975–2020 Interactive Growth Timeline Scrubber (Paper Slab & Relief Diorama) */}
+      {/* GHSL 1975–2020 Interactive Growth Timeline Scrubber (hidden while bottom popovers are open to prevent overlap) */}
       {exportStep === 0 &&
+        !effectsMenuOpen &&
+        !reelMenuOpen &&
+        !layersMenuOpen &&
         growthFilm &&
         growthFilm.years.length > 1 &&
         filmOn &&
@@ -4383,7 +4386,11 @@ export function DeconstructView({
                   {effectsMenuOpen && (
                     <div
                       data-testid="effects-menu-popover"
-                      className={`absolute bottom-12 left-0 w-[336px] max-w-[calc(100vw-2rem)] whitespace-normal rounded-2xl p-3 shadow-2xl ${glassPill}`}
+                      className={`absolute bottom-12 left-0 w-[336px] max-w-[calc(100vw-2rem)] whitespace-normal rounded-2xl border p-3 shadow-2xl ${
+                        theme.isDarkUi
+                          ? 'border-white/15 bg-[#12161f] text-white'
+                          : 'border-black/10 bg-white text-neutral-900'
+                      }`}
                     >
                       <div className="mb-2.5 flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
@@ -4584,7 +4591,11 @@ export function DeconstructView({
                   ? theme.isDarkUi
                     ? 'bg-emerald-400 text-neutral-950 font-semibold'
                     : 'bg-emerald-600 text-white font-semibold'
-                  : 'opacity-80 hover:bg-current/8 hover:opacity-100'
+                  : reelMenuOpen
+                    ? theme.isDarkUi
+                      ? 'bg-white/20 text-white'
+                      : 'bg-black/10 text-neutral-950'
+                    : 'opacity-80 hover:bg-current/8 hover:opacity-100'
               }`}
               title={m.deconstruct.reelTitle}
             >
@@ -4605,7 +4616,11 @@ export function DeconstructView({
             {reelMenuOpen && (
               <div
                 data-testid="reel-menu-popover"
-                className={`absolute bottom-12 left-1/2 w-[276px] -translate-x-1/2 whitespace-normal rounded-2xl p-3.5 shadow-2xl ${glassPill}`}
+                className={`absolute bottom-12 left-1/2 w-[276px] -translate-x-1/2 whitespace-normal rounded-2xl border p-3.5 shadow-2xl ${
+                  theme.isDarkUi
+                    ? 'border-white/15 bg-[#12161f] text-white'
+                    : 'border-black/10 bg-white text-neutral-900'
+                }`}
               >
                 <div className="mb-2.5 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold">

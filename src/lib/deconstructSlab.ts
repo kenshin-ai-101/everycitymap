@@ -203,32 +203,32 @@ function createPlacardTexture(title: string, subtitle: string, isDarkTheme: bool
 
 function createScaleBarTexture(label: string, isDarkTheme: boolean): THREE.CanvasTexture {
   const w = 512;
-  const h = 96;
+  const h = 112;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, w, h);
 
-  const ink = isDarkTheme ? 'rgba(243,246,251,0.72)' : 'rgba(24,28,36,0.66)';
+  const ink = isDarkTheme ? 'rgba(243,246,251,0.82)' : 'rgba(24,28,36,0.78)';
   ctx.strokeStyle = ink;
   ctx.fillStyle = ink;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(16, 62);
-  ctx.lineTo(w - 16, 62);
+  ctx.moveTo(16, 78);
+  ctx.lineTo(w - 16, 78);
   ctx.stroke();
   for (let i = 0; i <= 4; i++) {
     const x = 16 + ((w - 32) * i) / 4;
     ctx.beginPath();
-    ctx.moveTo(x, 62);
-    ctx.lineTo(x, 44);
+    ctx.moveTo(x, 78);
+    ctx.lineTo(x, 56);
     ctx.stroke();
   }
-  ctx.font = '600 26px "Fira Mono", ui-monospace, monospace';
+  ctx.font = '700 40px "Fira Mono", ui-monospace, monospace';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(label, w - 16, 34);
+  ctx.fillText(label, w - 16, 44);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -294,11 +294,11 @@ export function createSlabStageProps(opts: {
         float sheetCoord = vDepth * uSheets;
         float idx = floor(sheetCoord);
         float f = fract(sheetCoord);
-        float tone = 1.0 - 0.07 * fract(sin(idx * 91.7) * 43758.5453);
-        float aa = fwidth(sheetCoord) * 1.2;
-        float seam = 1.0 - smoothstep(0.0, 0.07 + aa, f);
+        float tone = 1.0 - 0.06 * fract(sin(idx * 91.7) * 43758.5453);
+        float aa = max(fwidth(sheetCoord) * 1.8, 0.03);
+        float seam = (1.0 - smoothstep(0.0, 0.12 + aa, f)) * (1.0 - smoothstep(0.4, 1.4, aa));
         vec3 col = uPaper * tone * vLight;
-        col = mix(col, uSeam, seam * 0.6);
+        col = mix(col, uSeam, seam * 0.55);
         float rim = 1.0 - smoothstep(0.0, 0.014, vDepth);
         col = mix(col, uPaper * 1.07, rim * 0.55);
         gl_FragColor = vec4(col, 1.0);
@@ -343,18 +343,21 @@ export function createSlabStageProps(opts: {
       uniform vec3 uOuter;
       uniform vec3 uShadow;
       varying vec2 vPos;
-      void main() {
-        vec2 q = abs(vPos) - uHalf;
+      float shapeSdf(vec2 p) {
+        vec2 q = abs(p) - uHalf;
         float boxD = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-        float circleD = length(vPos) - uHalf.x;
-        float d = mix(boxD, circleD, uCircle);
-        float contact = 1.0 - smoothstep(0.0, 0.5, d);
-        float soft = 1.0 - smoothstep(-0.2, 1.5, d);
-        vec3 col = mix(uInner, uOuter, smoothstep(0.0, 4.2, length(vPos)));
-        col = mix(col, uShadow, contact * 0.32 + soft * 0.12);
-        float alpha = 1.0 - smoothstep(3.0, 5.2, length(vPos * vec2(0.82, 1.0)));
-        if (alpha < 0.004) discard;
-        gl_FragColor = vec4(col, alpha);
+        float circleD = length(p) - uHalf.x;
+        return mix(boxD, circleD, uCircle);
+      }
+      void main() {
+        float d = shapeSdf(vPos);
+        float dCast = shapeSdf(vPos - vec2(0.11, -0.09));
+        // 紧贴底座的接触 AO + 柔和偏移方向影，彻底消除大范围浑浊灰雾
+        float contact = 1.0 - smoothstep(-0.02, 0.16, d);
+        float castSoft = 1.0 - smoothstep(0.0, 0.48, dCast);
+        float shadeAlpha = clamp(contact * 0.34 + castSoft * 0.14, 0.0, 0.44);
+        if (shadeAlpha < 0.004) discard;
+        gl_FragColor = vec4(uShadow, shadeAlpha);
         #include <colorspace_fragment>
       }
     `,
@@ -386,7 +389,7 @@ export function createSlabStageProps(opts: {
   group.add(placardMesh);
 
   /* 4. 地面蚀刻比例尺 */
-  const scaleGeom = new THREE.PlaneGeometry(1, 0.19);
+  const scaleGeom = new THREE.PlaneGeometry(1, 0.24);
   disposables.push(scaleGeom);
   const scaleMat = new THREE.MeshBasicMaterial({
     transparent: true,
