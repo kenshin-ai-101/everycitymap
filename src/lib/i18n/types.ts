@@ -356,6 +356,8 @@ export interface Messages {
     historicalFilmToggle: string;
     ghslFilmLabel: string;
     historicalLoading: string;
+    historicalPilotBadge: string;
+    openHistoricalSlab: string;
     effectLightboxName: string;
     effectLightboxDesc: string;
     effectDomeName: string;

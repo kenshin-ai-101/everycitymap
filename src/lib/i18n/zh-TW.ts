@@ -250,6 +250,8 @@ export const zhTW: Messages = {
     historicalFilmToggle: '百年歷史圖',
     ghslFilmLabel: 'GHSL 1975–2020',
     historicalLoading: '歷史圖載入中…',
+    historicalPilotBadge: '歷史策展試點',
+    openHistoricalSlab: '直達歷史 3D 沙盤',
     effectLightboxName: '紙雕燈箱',
     effectLightboxDesc: '暖光多層剪紙劇場',
     effectDomeName: '近地穹頂',

@@ -1,14 +1,17 @@
 /**
- * [INPUT]: 依赖 lucide-react、../I18nProvider、@/lib/holidayFrames 与 @/lib/types
- * [OUTPUT]: 对外提供 FormatSettingsPopover（画幅/尺寸/标题与礼物附言浮层）与 HolidayFramePopover（节日画框与祝词浮层）
- * [POS]: components/deconstruct 的 Step 1 导出框选浮层集合，由 DeconstructExportOverlay 挂载
+ * [INPUT]: 依赖 react、lucide-react、./I18nProvider、@/lib/holidayFrames 与 @/lib/types
+ * [OUTPUT]: 对外提供 ExportFormatPopover（画幅/尺寸/标题礼物浮层）、ExportHolidayPopover（节日画框浮层）与 ExportStep1Toolbar（Step 1 底部操作栏）
+ * [POS]: components 的 Step 1 共享导出浮层与工具条，被 ExportStudioOverlay 与 deconstruct/DeconstructExportOverlay 共同复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
+import type { ReactNode } from 'react';
 import {
+  ArrowRight,
   Check,
   ChevronDown,
+  ChevronUp,
   Frame,
   Gift,
   Monitor,
@@ -17,20 +20,27 @@ import {
   SlidersHorizontal,
   Sparkles,
   TreePine,
+  X,
 } from 'lucide-react';
 import {
   GIFT_MARK_OPTIONS,
   GIFT_NOTE_PRESETS,
   HOLIDAY_GREETING_PRESETS,
+  HOLIDAY_THEMES,
   HOLIDAY_THEME_LIST,
   getGiftMarkSymbol,
   type GiftMarkId,
   type HolidayFrameId,
 } from '@/lib/holidayFrames';
-import type { ExportCategory, ExportPreset } from '@/lib/types';
-import { useI18n } from '../I18nProvider';
+import type {
+  ExportCategory,
+  ExportPreset,
+  PosterFontStyle,
+} from '@/lib/types';
+import { useI18n } from './I18nProvider';
 
-export interface FormatSettingsPopoverProps {
+export interface ExportFormatPopoverProps {
+  listboxId: string;
   coordinatesFormatted: string;
   sizeDropdownOpen: boolean;
   onSetSizeDropdownOpen: (v: boolean | ((cur: boolean) => boolean)) => void;
@@ -51,14 +61,16 @@ export interface FormatSettingsPopoverProps {
   onChangePosterSubtitle: (v: string) => void;
   showPosterCoords: boolean;
   onToggleShowPosterCoords: () => void;
-  showPosterCallouts: boolean;
-  onToggleShowPosterCallouts: () => void;
   giftMark: GiftMarkId;
   onChangeGiftMark: (mark: GiftMarkId) => void;
+  /** 平面专用（渐隐/字体）或 3D 专用（图层标注开关）的附加排版控件 */
+  extraTitleControls?: ReactNode;
+  showOverlaySummary?: boolean;
   onClose: () => void;
 }
 
-export function FormatSettingsPopover({
+export function ExportFormatPopover({
+  listboxId,
   coordinatesFormatted,
   sizeDropdownOpen,
   onSetSizeDropdownOpen,
@@ -79,12 +91,12 @@ export function FormatSettingsPopover({
   onChangePosterSubtitle,
   showPosterCoords,
   onToggleShowPosterCoords,
-  showPosterCallouts,
-  onToggleShowPosterCallouts,
   giftMark,
   onChangeGiftMark,
+  extraTitleControls,
+  showOverlaySummary = false,
   onClose,
-}: FormatSettingsPopoverProps) {
+}: ExportFormatPopoverProps) {
   const { m, fmt } = useI18n();
 
   return (
@@ -137,7 +149,7 @@ export function FormatSettingsPopover({
           type="button"
           aria-haspopup="listbox"
           aria-expanded={sizeDropdownOpen}
-          aria-controls="deconstruct-output-size-options"
+          aria-controls={listboxId}
           aria-label={m.export.outputSizeAria}
           onClick={() => onSetSizeDropdownOpen((v) => !v)}
           className="flex flex-1 items-center justify-between gap-2 truncate rounded-xl border border-black/14 bg-white px-3 py-2 text-left text-xs font-medium text-neutral-900 transition hover:border-black/28"
@@ -170,7 +182,7 @@ export function FormatSettingsPopover({
 
         {sizeDropdownOpen && (
           <div
-            id="deconstruct-output-size-options"
+            id={listboxId}
             role="listbox"
             className="absolute bottom-full left-0 right-0 z-50 mb-1.5 max-h-[260px] overflow-y-auto rounded-xl border border-black/12 bg-white p-1 shadow-2xl"
           >
@@ -206,9 +218,7 @@ export function FormatSettingsPopover({
 
       <div className="mt-3 border-t border-black/8 pt-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-neutral-600">
-            {m.export.titleAndLayout}
-          </span>
+          <span className="text-xs font-medium text-neutral-600">{m.export.titleAndLayout}</span>
           <button
             type="button"
             aria-label={m.export.titleAndLayout}
@@ -275,24 +285,7 @@ export function FormatSettingsPopover({
               </button>
             </div>
 
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-neutral-800">{m.export.layerCallouts}</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={showPosterCallouts}
-                onClick={onToggleShowPosterCallouts}
-                className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors ${
-                  showPosterCallouts ? 'bg-neutral-950' : 'bg-neutral-300'
-                }`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
-                    showPosterCallouts ? 'translate-x-[15px]' : 'translate-x-[2px]'
-                  }`}
-                />
-              </button>
-            </div>
+            {extraTitleControls}
 
             <div className="space-y-1.5 border-t border-black/8 pt-2.5">
               <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-900">
@@ -357,16 +350,18 @@ export function FormatSettingsPopover({
               </div>
             </div>
 
-            <p className="m-0 truncate border-t border-black/8 pt-2 font-mono text-[10px] text-neutral-500">
-              {[
-                giftMark !== 'none' ? getGiftMarkSymbol(giftMark) : '',
-                showCityName && posterTitle.trim() ? posterTitle.trim().toUpperCase() : '',
-                posterSubtitle.trim(),
-                showPosterCoords ? coordinatesFormatted : '',
-              ]
-                .filter(Boolean)
-                .join(' · ') || m.export.noTitleOverlay}
-            </p>
+            {showOverlaySummary && (
+              <p className="m-0 truncate border-t border-black/8 pt-2 font-mono text-[10px] text-neutral-500">
+                {[
+                  giftMark !== 'none' ? getGiftMarkSymbol(giftMark) : '',
+                  showCityName && posterTitle.trim() ? posterTitle.trim().toUpperCase() : '',
+                  posterSubtitle.trim(),
+                  showPosterCoords ? coordinatesFormatted : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || m.export.noTitleOverlay}
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -378,7 +373,7 @@ export function FormatSettingsPopover({
   );
 }
 
-export function HolidayFramePopover({
+export function ExportHolidayPopover({
   holidayFrame,
   onChangeHolidayFrame,
   holidayGreeting,
@@ -398,9 +393,7 @@ export function HolidayFramePopover({
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <TreePine className="h-4 w-4 text-emerald-700" />
-          <span className="text-xs font-bold text-neutral-950">
-            {m.export.holidayCardFrame}
-          </span>
+          <span className="text-xs font-bold text-neutral-950">{m.export.holidayCardFrame}</span>
           <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100/90 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
             <Sparkles className="h-2.5 w-2.5" />
             {m.export.winterBadge}
@@ -447,7 +440,7 @@ export function HolidayFramePopover({
                   style={{ backgroundColor: ht.dotColor }}
                 />
               </span>
-              <span className="truncate">{ht.name}</span>
+              <span className="truncate">{m.holidayThemes[ht.id]}</span>
             </button>
           );
         })}
@@ -482,5 +475,182 @@ export function HolidayFramePopover({
         ))}
       </div>
     </div>
+  );
+}
+
+export function ExportStep1Toolbar({
+  category,
+  presetName,
+  formatMenuOpen,
+  onToggleFormatMenu,
+  holidayFrame,
+  onToggleHolidayMenu,
+  extraAction,
+  onContinue,
+  onExit,
+}: {
+  category: ExportCategory;
+  presetName: string;
+  formatMenuOpen: boolean;
+  onToggleFormatMenu: () => void;
+  holidayFrame: HolidayFrameId;
+  onToggleHolidayMenu: () => void;
+  extraAction?: ReactNode;
+  onContinue: () => void;
+  onExit: () => void;
+}) {
+  const { m } = useI18n();
+
+  return (
+    <div className="flex items-center gap-1.5 rounded-full border border-black/10 bg-white/96 p-1.5 text-xs text-neutral-900 shadow-2xl backdrop-blur-xl">
+      <button
+        type="button"
+        onClick={onToggleFormatMenu}
+        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition ${
+          formatMenuOpen ? 'bg-neutral-100 text-neutral-950' : 'hover:bg-black/6'
+        }`}
+      >
+        {category === 'social' ? (
+          <Share2 className="h-3.5 w-3.5 opacity-70" />
+        ) : category === 'wallpaper' ? (
+          <Monitor className="h-3.5 w-3.5 opacity-70" />
+        ) : (
+          <Frame className="h-3.5 w-3.5 opacity-70" />
+        )}
+        <span>{presetName}</span>
+        <ChevronUp
+          className={`h-3.5 w-3.5 opacity-55 transition-transform ${
+            formatMenuOpen ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      <button
+        type="button"
+        onClick={onToggleHolidayMenu}
+        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition ${
+          holidayFrame !== 'none'
+            ? 'border border-emerald-500/40 bg-emerald-50 text-emerald-900 hover:bg-emerald-100/80'
+            : 'text-neutral-700 hover:bg-black/6 hover:text-neutral-950'
+        }`}
+      >
+        <TreePine className="h-3.5 w-3.5 text-emerald-700" />
+        {holidayFrame !== 'none' && (
+          <span
+            className="h-2.5 w-2.5 rounded-full ring-1 ring-black/15"
+            style={{ backgroundColor: HOLIDAY_THEMES[holidayFrame].dotColor }}
+          />
+        )}
+        <span>{holidayFrame !== 'none' ? m.holidayThemes[holidayFrame] : m.export.holidayBtn}</span>
+      </button>
+
+      {extraAction}
+
+      <button
+        type="button"
+        onClick={onContinue}
+        className="inline-flex items-center gap-1 rounded-full bg-neutral-950 px-4 py-1.5 font-semibold text-white transition hover:bg-neutral-800"
+      >
+        <span>{m.common.continue}</span>
+        <ArrowRight className="h-3.5 w-3.5" />
+      </button>
+
+      <button
+        type="button"
+        onClick={onExit}
+        title={m.export.exitFraming}
+        aria-label={m.export.exitFraming}
+        className="rounded-full p-1.5 text-neutral-500 hover:bg-black/6 hover:text-neutral-950"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+export function FlatCropTitleOverlay({
+  edgeFade,
+  fadeBg,
+  isDarkUi,
+  showCityName,
+  title,
+  subtitle,
+  showCoords,
+  coordinatesFormatted,
+  posterFont,
+  giftMark,
+}: {
+  edgeFade: boolean;
+  fadeBg: string;
+  isDarkUi: boolean;
+  showCityName: boolean;
+  title: string;
+  subtitle: string;
+  showCoords: boolean;
+  coordinatesFormatted: string;
+  posterFont: PosterFontStyle;
+  giftMark: GiftMarkId;
+}) {
+  return (
+    <>
+      <span className="absolute -left-px -top-px h-3 w-3 border-l-2 border-t-2 border-white" />
+      <span className="absolute -right-px -top-px h-3 w-3 border-r-2 border-t-2 border-white" />
+      <span className="absolute -bottom-px -left-px h-3 w-3 border-b-2 border-l-2 border-white" />
+      <span className="absolute -bottom-px -right-px h-3 w-3 border-b-2 border-r-2 border-white" />
+
+      {edgeFade && (
+        <>
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-[25%]"
+            style={{ background: `linear-gradient(to bottom, ${fadeBg} 0%, transparent 100%)` }}
+          />
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[25%]"
+            style={{ background: `linear-gradient(to top, ${fadeBg} 0%, transparent 100%)` }}
+          />
+        </>
+      )}
+
+      {(showCityName && title.trim()) || subtitle.trim() || showCoords ? (
+        <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between">
+          <div
+            className={
+              isDarkUi
+                ? 'text-white drop-shadow'
+                : 'text-neutral-950 drop-shadow-[0_1px_8px_rgba(255,255,255,0.92)]'
+            }
+          >
+            {showCityName && title.trim() && (
+              <div
+                className={`${
+                  posterFont === 'sans'
+                    ? 'font-sans'
+                    : posterFont === 'mono'
+                      ? 'font-mono'
+                      : 'font-serif'
+                } text-xl font-bold tracking-wider uppercase sm:text-2xl`}
+              >
+                {giftMark !== 'none' ? `${getGiftMarkSymbol(giftMark)} ` : ''}
+                {title}
+              </div>
+            )}
+            {(subtitle.trim() || showCoords) && (
+              <div className="font-mono text-[10px] opacity-80">
+                {[subtitle.trim(), showCoords ? coordinatesFormatted : '']
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            )}
+          </div>
+          <div
+            className={`text-[10px] font-medium opacity-55 ${
+              isDarkUi ? 'text-white' : 'text-neutral-900'
+            }`}
+          >
+            everycitymap.com
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -257,6 +257,8 @@ export const ja: Messages = {
     historicalFilmToggle: '古地形図',
     ghslFilmLabel: 'GHSL 1975–2020',
     historicalLoading: '読込中…',
+    historicalPilotBadge: '歴史マップ試作',
+    openHistoricalSlab: '歴史3Dジオラマを開く',
     effectLightboxName: '切り絵灯箱',
     effectLightboxDesc: '暖光バックライト劇場',
     effectDomeName: '軌道ドーム',

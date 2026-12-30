@@ -257,6 +257,8 @@ export const en: Messages = {
     historicalFilmToggle: 'Historical Topo',
     ghslFilmLabel: 'GHSL 1975–2020',
     historicalLoading: 'Loading topo…',
+    historicalPilotBadge: 'Historical Pilot',
+    openHistoricalSlab: 'Open Historical 3D Slab',
     effectLightboxName: 'Paper Lightbox',
     effectLightboxDesc: 'Backlit shadowbox theater',
     effectDomeName: 'Orbital Dome',

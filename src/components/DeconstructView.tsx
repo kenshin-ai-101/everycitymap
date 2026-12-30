@@ -6,7 +6,7 @@
  */
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { isAdvancedEffect } from '@/lib/deconstructEffects';
 import type { TerrainKind } from '@/lib/demHeightmap';
@@ -59,6 +59,10 @@ export interface DeconstructViewProps {
   /** 与图板同取景的 GHSL 建成区十年帧序列；缺失时沙盘不显示生长膜 */
   growthFilm?: GrowthFilm | null;
   reloading?: boolean;
+  /** 初始 3D 布局（如从历史试点一键直达纸质沙盘 slab） */
+  initialLayout?: DeconstructLayout;
+  /** 初始时间轴来源（usgs-htmc 试点城市可直接切入历史地形图） */
+  initialFilmSource?: 'ghsl' | 'historical';
   /** 当前剖面切分轴；切换时由 StudioWorkspace 重新截取图板 */
   sectionAxis?: SectionAxisId;
   onChangeSectionAxis?: (axis: SectionAxisId) => void;
@@ -84,6 +88,8 @@ export function DeconstructView({
   plates,
   growthFilm = null,
   reloading = false,
+  initialLayout = 'stack',
+  initialFilmSource = 'ghsl',
   sectionAxis = 'vertical',
   onChangeSectionAxis,
   onChangeTheme,
@@ -100,7 +106,7 @@ export function DeconstructView({
   );
 
   // 舞台布局、特效与交互态
-  const [layout, setLayout] = useState<DeconstructLayout>('stack');
+  const [layout, setLayout] = useState<DeconstructLayout>(initialLayout);
   const [cutawayStyle, setCutawayStyle] = useState<CutawayStyle>('diagonal');
   const [lightboxLit, setLightboxLit] = useState<boolean>(true);
   const [lightboxBrightness, setLightboxBrightness] = useState<number>(1.0);
@@ -112,7 +118,7 @@ export function DeconstructView({
   const [growthPlaying, setGrowthPlaying] = useState(false);
   const [filmOn, setFilmOn] = useState(true);
   const [filmPlaying, setFilmPlaying] = useState(false);
-  const [filmSource, setFilmSource] = useState<'ghsl' | 'historical'>('ghsl');
+  const [filmSource, setFilmSource] = useState<'ghsl' | 'historical'>(initialFilmSource);
   const [historicalFilmState, setHistoricalFilmState] = useState<{
     key: string;
     film: GrowthFilm | null;
@@ -139,29 +145,47 @@ export function DeconstructView({
     filmTimelineState.film === activeFilm ? filmTimelineState.progress : 1;
 
   const historicalReqRef = useRef(0);
+  const autoHistFetchedRef = useRef(false);
+
+  const triggerHistoricalFetch = (targetKey: string) => {
+    if (!hasHistoricalPilot || !historicalPlace || !plates[0]?.bbox) return;
+    const reqId = ++historicalReqRef.current;
+    setHistoricalFilmState({ key: targetKey, film: null, loading: true });
+    void captureHistoricalMapFilm({
+      place: historicalPlace,
+      bbox: plates[0].bbox,
+    }).then((film) => {
+      if (historicalReqRef.current !== reqId) return;
+      setHistoricalFilmState({ key: targetKey, film, loading: false });
+    });
+  };
+
+  useEffect(() => {
+    if (
+      initialFilmSource !== 'historical' ||
+      autoHistFetchedRef.current ||
+      !hasHistoricalPilot ||
+      !historicalPlace ||
+      !plates[0]?.bbox
+    ) {
+      return;
+    }
+    autoHistFetchedRef.current = true;
+    const reqId = ++historicalReqRef.current;
+    const targetKey = historicalFilmKey;
+    const bbox = plates[0].bbox;
+    void captureHistoricalMapFilm({ place: historicalPlace, bbox }).then((film) => {
+      if (historicalReqRef.current !== reqId) return;
+      setHistoricalFilmState({ key: targetKey, film, loading: false });
+    });
+  }, [initialFilmSource, hasHistoricalPilot, historicalPlace, historicalFilmKey, plates]);
 
   const handleChangeFilmSource = (next: 'ghsl' | 'historical') => {
     setFilmSource(next);
     setFilmPlaying(false);
     setSelectedPinId(null);
-    if (
-      next === 'historical' &&
-      hasHistoricalPilot &&
-      historicalPlace &&
-      !historicalFilm &&
-      !historicalLoading &&
-      plates[0]?.bbox
-    ) {
-      const reqId = ++historicalReqRef.current;
-      const targetKey = historicalFilmKey;
-      setHistoricalFilmState({ key: targetKey, film: null, loading: true });
-      void captureHistoricalMapFilm({
-        place: historicalPlace,
-        bbox: plates[0].bbox,
-      }).then((film) => {
-        if (historicalReqRef.current !== reqId) return;
-        setHistoricalFilmState({ key: targetKey, film, loading: false });
-      });
+    if (next === 'historical' && !historicalFilm && !historicalLoading) {
+      triggerHistoricalFetch(historicalFilmKey);
     }
   };
 

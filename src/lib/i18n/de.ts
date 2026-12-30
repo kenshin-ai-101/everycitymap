@@ -257,6 +257,8 @@ export const de: Messages = {
     historicalFilmToggle: 'Historische Karte',
     ghslFilmLabel: 'GHSL 1975–2020',
     historicalLoading: 'Karte wird geladen…',
+    historicalPilotBadge: 'Historischer Pilot',
+    openHistoricalSlab: 'Historisches 3D-Relief öffnen',
     effectLightboxName: 'Leuchtkasten',
     effectLightboxDesc: 'Scherenschnitt-Lichttheater',
     effectDomeName: 'Orbital-Kuppel',

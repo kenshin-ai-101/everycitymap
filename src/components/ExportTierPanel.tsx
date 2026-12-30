@@ -1,13 +1,22 @@
 /**
  * [INPUT]: 依赖 lucide-react、./I18nProvider 的 useI18n 与 @/lib/exportTiers 的 ExportTier
- * [OUTPUT]: 对外提供 ExportTierPanel，作为平面导出与 3D 剖面导出 Step 2 右栏共享的三档规格、解锁横幅与主下载按钮壳层
- * [POS]: components 的共享导出壳层，被 ExportStudioOverlay 与 deconstruct/DeconstructExportOverlay 共同复用，消除双份导出 UI 维护
+ * [OUTPUT]: 对外提供 ExportTierPanel（三档规格卡与主下载栏）与 ExportStep2ModalShell（Step 2 导出弹窗共享外壳与左侧预览进度壳）
+ * [POS]: components 的 Step 2 共享导出壳层，被 ExportStudioOverlay 与 deconstruct/DeconstructExportOverlay 共同复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import type { ReactNode } from 'react';
-import { ArrowUpRight, Check, Download, Loader2, Sparkles, TreePine } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Check,
+  Download,
+  Loader2,
+  Sparkles,
+  TreePine,
+  X,
+} from 'lucide-react';
 import type { ExportTier } from '@/lib/exportTiers';
 import { useI18n } from './I18nProvider';
 
@@ -192,6 +201,123 @@ export function ExportTierPanel({
         </div>
 
         {extraFooter}
+      </div>
+    </div>
+  );
+}
+
+export interface ExportStep2ModalShellProps {
+  ariaLabel: string;
+  heading: string;
+  presetName: string;
+  previewUrl: string | null;
+  previewAlt: string;
+  busy: boolean;
+  progress: number;
+  statusText: string;
+  /** 是否在无预览图时也叠放进度蒙层（3D 导出为 true，平面导出仅在有预览图时叠放） */
+  showProgressWithoutPreview?: boolean;
+  onBackToStep1: () => void;
+  onClose: () => void;
+  bottomLeft?: ReactNode;
+  rightPanel: ReactNode;
+}
+
+export function ExportStep2ModalShell({
+  ariaLabel,
+  heading,
+  presetName,
+  previewUrl,
+  previewAlt,
+  busy,
+  progress,
+  statusText,
+  showProgressWithoutPreview = false,
+  onBackToStep1,
+  onClose,
+  bottomLeft,
+  rightPanel,
+}: ExportStep2ModalShellProps) {
+  const { m, fmt } = useI18n();
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      onClick={() => !busy && onClose()}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={ariaLabel}
+        className="flex max-h-[92vh] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white text-neutral-950 shadow-2xl"
+      >
+        <div className="flex items-center justify-between px-7 pt-5 pb-2">
+          <div className="flex items-center gap-2 text-xs">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onBackToStep1}
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/12 bg-white px-3 py-1 font-medium text-neutral-600 transition hover:border-black/25 hover:bg-neutral-50 hover:text-neutral-950"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>{fmt(m.export.step1Frame, { preset: presetName })}</span>
+            </button>
+            <span className="text-neutral-400">→</span>
+            <span className="rounded-full bg-neutral-950 px-3.5 py-1 font-semibold text-white">
+              {m.export.step2Download}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            aria-label={m.common.close}
+            className="rounded-lg p-1.5 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-950"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex items-baseline justify-between px-7 pt-2 pb-1">
+          <h2 className="text-[22px] font-bold tracking-tight text-neutral-950">{heading}</h2>
+          <span className="text-xl font-bold tracking-tight text-neutral-950">{m.common.free}</span>
+        </div>
+
+        <div className="grid flex-1 grid-cols-1 gap-7 overflow-y-auto px-7 pt-3 pb-7 md:grid-cols-12">
+          <div className="flex flex-col justify-between md:col-span-6">
+            <div className="relative flex min-h-[340px] flex-1 items-center justify-center py-2">
+              {previewUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={previewUrl}
+                  alt={previewAlt}
+                  className="max-h-[54vh] max-w-full rounded-[3px] object-contain shadow-[0_12px_36px_rgba(15,23,42,0.14)] ring-1 ring-black/6"
+                />
+              ) : (
+                <div className="flex flex-col items-center gap-2 text-xs text-neutral-500">
+                  <Loader2 className="h-5 w-5 animate-spin text-neutral-800" />
+                  <span>{statusText || m.export.generatingPreview}</span>
+                </div>
+              )}
+              {busy && (showProgressWithoutPreview || previewUrl) && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-white/85 p-4 text-center backdrop-blur-xs">
+                  <Loader2 className="h-6 w-6 animate-spin text-neutral-950" />
+                  <div className="mt-2 text-xs font-semibold text-neutral-900">{statusText}</div>
+                  <div className="mt-2 h-1.5 w-48 overflow-hidden rounded-full bg-neutral-200">
+                    <div
+                      className="h-full rounded-full bg-neutral-950 transition-all duration-200"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+            {bottomLeft}
+          </div>
+
+          {rightPanel}
+        </div>
       </div>
     </div>
   );

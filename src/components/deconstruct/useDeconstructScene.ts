@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 react、three、@/lib/deconstructEffects、@/lib/demHeightmap、@/lib/sectionGeometry，依赖同目录 plateTextures、scenePose、sceneSetup 与 types
- * [OUTPUT]: 对外提供 useDeconstructScene Hook，管理 3D WebGL 舞台生命周期、轨道交互、DEM/生长膜/图板纹理同步并暴露渲染与相机句柄
- * [POS]: components/deconstruct 的 Three.js 场景宿主 Hook，由 DeconstructView 挂载并委托 sceneSetup 与 scenePose 完成装配与姿态驱动
+ * [INPUT]: 依赖 react、three、@/lib/deconstructEffects、@/lib/demHeightmap，依赖同目录 plateTextures、sceneInteraction、scenePose、sceneSetup 与 types
+ * [OUTPUT]: 对外提供 useDeconstructScene Hook，管理 3D WebGL 舞台生命周期、DEM/生长膜/图板纹理同步并暴露 DeconstructSceneControls
+ * [POS]: components/deconstruct 的 Three.js 场景宿主 Hook，由 DeconstructView 挂载并委托 sceneSetup、sceneInteraction 与 scenePose 完成装配、输入与姿态驱动
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -23,7 +23,6 @@ import {
 } from '@/lib/demHeightmap';
 import type { GrowthFilm } from '@/lib/growthFilm';
 import type { HistoricalStoryPin } from '@/lib/historicalPlaces';
-import { stackCameraDistance } from '@/lib/sectionGeometry';
 import type {
   BBox,
   CutawayStyle,
@@ -37,6 +36,7 @@ import {
   createMaskedFilmCanvas,
   createMaskedPlateCanvases,
 } from './plateTextures';
+import { attachDeconstructInteractions } from './sceneInteraction';
 import { createScenePoseController } from './scenePose';
 import { buildDeconstructStage } from './sceneSetup';
 import type {
@@ -155,15 +155,16 @@ export function useDeconstructScene(opts: UseDeconstructSceneOptions) {
     onFilmTimelineSync,
   });
 
+  const initPreset = getLayoutCameraPreset(layout === 'unfold' ? 'stack' : layout, plates.length);
   const orbitRef = useRef<CameraOrbitState>({
-    yaw: Math.PI * 0.21,
-    pitch: 0.52,
-    distance: stackCameraDistance(plates.length),
-    lookY: 0.28,
-    targetYaw: Math.PI * 0.21,
-    targetPitch: 0.52,
-    targetDistance: stackCameraDistance(plates.length),
-    targetLookY: 0.28,
+    yaw: initPreset.yaw,
+    pitch: initPreset.pitch,
+    distance: initPreset.distance,
+    lookY: initPreset.lookY,
+    targetYaw: initPreset.yaw,
+    targetPitch: initPreset.pitch,
+    targetDistance: initPreset.distance,
+    targetLookY: initPreset.lookY,
     panX: 0,
     panY: 0,
     targetPanX: 0,
@@ -352,140 +353,17 @@ export function useDeconstructScene(opts: UseDeconstructSceneOptions) {
       orbitRef,
     });
 
-    // Pointer orbit + zero-flicker 3D hover raycasting
-    const raycaster = new THREE.Raycaster();
-    const pointerNdc = new THREE.Vector2();
-    let dragging = false;
-    let movedDuringDrag = false;
-    let lastX = 0;
-    let lastY = 0;
-
-    const domEl = renderer.domElement;
-    domEl.style.cursor = 'grab';
-
-    const updateCanvasHover = (clientX: number, clientY: number) => {
-      const st = stateRef.current;
-      if (st.exportStep !== 0 || st.layout === 'fan' || st.layout === 'slab') {
-        if (st.hoverSource === 'canvas') {
-          st.hoverSource = 'none';
-          st.hoveredLayer = null;
-          callbacksRef.current.onHoverLayerChange(null);
-        }
-        domEl.style.cursor = st.layout === 'fan' && st.exportStep === 0 ? 'pointer' : 'grab';
-        return;
-      }
-      const rect = domEl.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
-
-      const restHitTargets: THREE.Object3D[] = [];
-      for (const pl of plates) {
-        if (!st.visibleLayers[pl.id]) continue;
-        const hm = hitMeshMap.get(pl.id);
-        if (hm) {
-          hm.updateMatrixWorld();
-          restHitTargets.push(hm);
-        }
-      }
-
-      const restHits = raycaster.intersectObjects(restHitTargets, false);
-      let nextHover: DeconstructLayerId | null = null;
-      if (restHits.length > 0) {
-        nextHover = restHits[0].object.userData.layerId as DeconstructLayerId;
-      } else if (st.hoveredLayer) {
-        const liveFocused = meshMap.get(st.hoveredLayer);
-        if (liveFocused && liveFocused.visible) {
-          liveFocused.updateMatrixWorld();
-          if (raycaster.intersectObject(liveFocused, false).length > 0) {
-            nextHover = st.hoveredLayer;
-          }
-        }
-      }
-
-      if (nextHover !== st.hoveredLayer) {
-        st.hoverSource = nextHover ? 'canvas' : 'none';
-        st.hoveredLayer = nextHover;
-        callbacksRef.current.onHoverLayerChange(nextHover);
-      }
-      domEl.style.cursor = nextHover ? 'pointer' : 'grab';
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      dragging = true;
-      movedDuringDrag = false;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      domEl.style.cursor = 'grabbing';
-      (e.target as HTMLElement)?.setPointerCapture?.(e.pointerId);
-    };
-    const onWindowPointerMove = (e: PointerEvent) => {
-      if (!dragging) return;
-      const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
-      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) movedDuringDrag = true;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      const st = stateRef.current;
-      const shouldPan = st.exportStep === 1 && (st.frameTool === 'move' || e.shiftKey);
-      if (shouldPan) {
-        const panScale = orbitRef.current.distance * 0.0014;
-        orbitRef.current.targetPanX = Math.max(-3.2, Math.min(3.2, orbitRef.current.targetPanX - dx * panScale));
-        orbitRef.current.targetPanY = Math.max(-2.4, Math.min(2.4, orbitRef.current.targetPanY + dy * panScale));
-      } else {
-        orbitRef.current.targetYaw -= dx * 0.007;
-        orbitRef.current.targetPitch = Math.max(0.18, Math.min(1.42, orbitRef.current.targetPitch + dy * 0.0065));
-      }
-    };
-    const onCanvasPointerMove = (e: PointerEvent) => {
-      if (!dragging) updateCanvasHover(e.clientX, e.clientY);
-    };
-    const onCanvasPointerLeave = () => {
-      const st = stateRef.current;
-      if (st.hoverSource === 'canvas') {
-        st.hoverSource = 'none';
-        st.hoveredLayer = null;
-        callbacksRef.current.onHoverLayerChange(null);
-      }
-      if (!dragging) domEl.style.cursor = 'grab';
-    };
-    const onPointerUp = (e: PointerEvent) => {
-      const wasClick = dragging && !movedDuringDrag;
-      dragging = false;
-      const st = stateRef.current;
-      domEl.style.cursor = st.hoveredLayer || st.layout === 'fan' ? 'pointer' : 'grab';
-      if (wasClick) {
-        if (st.layout === 'fan' && st.exportStep === 0) {
-          const rect = domEl.getBoundingClientRect();
-          const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
-          callbacksRef.current.onBookFlipClick(relX >= 0.5);
-          return;
-        }
-        callbacksRef.current.onTogglePinLayer(st.hoveredLayer);
-      }
-    };
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      orbitRef.current.targetDistance = Math.max(
-        4.4,
-        Math.min(13.5, orbitRef.current.targetDistance + e.deltaY * 0.004)
-      );
-    };
-    const onResize = () => {
-      if (!container) return;
-      camera.aspect = container.clientWidth / Math.max(1, container.clientHeight);
-      camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
-    };
-
-    domEl.addEventListener('pointerdown', onPointerDown);
-    domEl.addEventListener('pointermove', onCanvasPointerMove);
-    domEl.addEventListener('pointerleave', onCanvasPointerLeave);
-    window.addEventListener('pointermove', onWindowPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    domEl.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('resize', onResize);
+    const interactions = attachDeconstructInteractions({
+      container,
+      renderer,
+      camera,
+      plates,
+      meshMap,
+      hitMeshMap,
+      stateRef,
+      orbitRef,
+      callbacksRef,
+    });
 
     let exportViewportPrev: { w: number; h: number; pr: number } | null = null;
     setExportViewportRef.current = (size) => {
@@ -533,7 +411,7 @@ export function useDeconstructScene(opts: UseDeconstructSceneOptions) {
       const timeSec = (nowMs - startClockMs) / 1000;
 
       const orb = orbitRef.current;
-      if ((st.spinning || st.growthPlaying) && !dragging && st.exportStep === 0) {
+      if ((st.spinning || st.growthPlaying) && !interactions.isDragging() && st.exportStep === 0) {
         orb.targetYaw += (st.growthPlaying ? 0.17 : 0.25) * dtSec;
       }
       const camLerp = 1 - Math.exp(-7.5 * dtSec);
@@ -617,13 +495,7 @@ export function useDeconstructScene(opts: UseDeconstructSceneOptions) {
       cancelAnimationFrame(rafId);
       poseAndRenderFrameRef.current = null;
       setExportViewportRef.current = null;
-      domEl.removeEventListener('pointerdown', onPointerDown);
-      domEl.removeEventListener('pointermove', onCanvasPointerMove);
-      domEl.removeEventListener('pointerleave', onCanvasPointerLeave);
-      window.removeEventListener('pointermove', onWindowPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      domEl.removeEventListener('wheel', onWheel);
-      window.removeEventListener('resize', onResize);
+      interactions.detach();
       stage.dispose();
       propsRigRef.current = null;
       focusBackingRef.current = null;

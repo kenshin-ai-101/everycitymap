@@ -10,9 +10,11 @@
 'use client';
 
 import {
+  ArrowRight,
   Building2,
   ChartNoAxesCombined,
   Compass,
+  History,
   Landmark,
   Leaf,
   MoonStar,
@@ -22,6 +24,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
+import { getHistoricalPlace } from '@/lib/historicalPlaces';
 import { THEMATIC_IDS, type ThematicId, type ThematicState } from '@/lib/thematic';
 import { contourInterval } from '@/lib/thematic/contours';
 import { normalizeCityGrowthYear } from '@/lib/thematic/storyLayers';
@@ -48,11 +51,23 @@ interface ThematicPanelProps {
   onClose: () => void;
   isDark: boolean;
   zoom: number;
+  citySlug?: string;
+  onOpenHistoricalSlab?: () => void;
 }
 
-export function ThematicPanel({ value, onChange, onCityGrowthYearChange, onClose, isDark, zoom }: ThematicPanelProps) {
+export function ThematicPanel({
+  value,
+  onChange,
+  onCityGrowthYearChange,
+  onClose,
+  isDark,
+  zoom,
+  citySlug,
+  onOpenHistoricalSlab,
+}: ThematicPanelProps) {
   const { m, fmt } = useI18n();
   const t = m.thematic;
+  const historicalPilot = citySlug ? getHistoricalPlace(citySlug) : null;
   const meta: Record<Exclude<ThematicId, 'none'>, { name: string; desc: string }> = {
     food: { name: t.foodName, desc: t.foodDesc },
     publicLife: { name: t.publicLifeName, desc: t.publicLifeDesc },
@@ -88,6 +103,45 @@ export function ThematicPanel({ value, onChange, onCityGrowthYearChange, onClose
           <X className="h-4 w-4" />
         </button>
       </div>
+
+      {historicalPilot && onOpenHistoricalSlab && (
+        <div
+          data-testid="historical-pilot-card"
+          className={`rounded-xl border p-2.5 ${
+            isDark
+              ? 'border-amber-300/30 bg-amber-400/10'
+              : 'border-amber-700/25 bg-amber-50/90'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold tracking-wider uppercase text-amber-600 dark:text-amber-300">
+              <History className="h-3 w-3" />
+              <span>{m.deconstruct.historicalPilotBadge}</span>
+            </span>
+            <span className="font-mono text-[10px] opacity-65">
+              {historicalPilot.pilotMode === 'usgs-htmc'
+                ? 'USGS'
+                : historicalPilot.pilotMode === 'ohm-global'
+                  ? 'OHM · GHSL'
+                  : 'GHSL'}
+            </span>
+          </div>
+          <div className="mt-1 text-xs font-semibold leading-snug">{historicalPilot.title}</div>
+          <button
+            type="button"
+            data-testid="open-historical-slab-btn"
+            onClick={onOpenHistoricalSlab}
+            className={`mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+              isDark
+                ? 'bg-amber-300 text-neutral-950 hover:bg-amber-200'
+                : 'bg-neutral-950 text-white hover:bg-neutral-800'
+            }`}
+          >
+            <span>{m.deconstruct.openHistoricalSlab}</span>
+            <ArrowRight className="h-3 w-3" />
+          </button>
+        </div>
+      )}
 
       <div className="space-y-1.5" role="radiogroup" aria-label={t.title}>
         {THEMATIC_IDS.map((id) => {

@@ -253,11 +253,17 @@ test('customThemeJson: round-trips EveryCityMap v1, parses maptoposter JSON, rej
   assert.ok(url.includes('theme=midnight') && url.includes('cc=0f172a%2C1e3a5f%2Cd4af37'));
 });
 
-test('historicalPlaces: resolves curated pilot cities and projects geo pins within plate and circle masks', () => {
-  const sf = getHistoricalPlace('sanfrancisco');
-  assert.ok(sf && sf.pilotMode === 'usgs-htmc' && sf.pins.length >= 6);
+test('historicalPlaces: resolves all 7 curated pilot cities and projects geo pins within plate and circle masks', () => {
+  for (const slug of ['sanfrancisco', 'newyork', 'boston', 'chicago']) {
+    const place = getHistoricalPlace(slug);
+    assert.ok(place && place.pilotMode === 'usgs-htmc' && place.pins.length >= 6, slug);
+  }
   const sh = getHistoricalPlace('shanghai');
   assert.ok(sh && sh.pilotMode === 'ghsl-global' && sh.pins.length >= 6);
+  for (const slug of ['tokyo', 'paris']) {
+    const place = getHistoricalPlace(slug);
+    assert.ok(place && place.pilotMode === 'ohm-global' && place.pins.length >= 6, slug);
+  }
   assert.equal(getHistoricalPlace('unknown-city-xyz'), null);
 
   const bbox: [number, number, number, number] = [-122.5, 37.7, -122.35, 37.85];

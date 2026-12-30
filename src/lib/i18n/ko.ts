@@ -256,6 +256,8 @@ export const ko: Messages = {
     historicalFilmToggle: '역사 지형도',
     ghslFilmLabel: 'GHSL 1975–2020',
     historicalLoading: '불러오는 중…',
+    historicalPilotBadge: '역사 파일럿',
+    openHistoricalSlab: '역사 3D 디오라마 열기',
     effectLightboxName: '페이퍼 라이트박스',
     effectLightboxDesc: '따뜻한 역광 다층 극장',
     effectDomeName: '궤도 돔',

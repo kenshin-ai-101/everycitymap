@@ -250,6 +250,8 @@ export const zhCN: Messages = {
     historicalFilmToggle: '百年历史图',
     ghslFilmLabel: 'GHSL 1975–2020',
     historicalLoading: '历史图加载中…',
+    historicalPilotBadge: '历史策展试点',
+    openHistoricalSlab: '直达历史 3D 沙盘',
     effectLightboxName: '纸雕灯箱',
     effectLightboxDesc: '暖光多层剪纸剧场',
     effectDomeName: '近地穹顶',

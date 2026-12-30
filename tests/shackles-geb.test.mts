@@ -226,3 +226,42 @@ test('dataSources & historicalPlaces: every curated source is commercially licen
     }
   }
 });
+
+// 800 行红线棘轮门禁（shackles_constitution）：所有新文件与已达标模块硬锁 ≤ 800 行；
+// 仅 5 个历史遗留大文件暂设只降不升天花板，收敛至 ≤ 800 后须立即从棘轮表移除。
+const LINE_LIMIT = 800;
+const LEGACY_LINE_CEILINGS: Record<string, number> = {
+  'src/lib/deconstructEffects.ts': 1660,
+  'src/lib/cities.ts': 1455,
+  'src/lib/exportEngine.ts': 1315,
+  'src/components/HomeExperience.tsx': 970,
+  'src/lib/holidayFrames.ts': 920,
+};
+
+test('shackles: every src/**/*.ts(x) honors the 800-line ceiling ratchet', () => {
+  const tsFiles = walkFiles(SRC_DIR).filter((f) => /\.(ts|tsx)$/.test(f));
+  const violations: string[] = [];
+
+  for (const file of tsFiles) {
+    const rel = path.relative(ROOT, file).split(path.sep).join('/');
+    const lineCount = fs.readFileSync(file, 'utf8').split(/\r?\n/).length;
+    const ceiling = LEGACY_LINE_CEILINGS[rel] ?? LINE_LIMIT;
+    if (lineCount > ceiling) {
+      violations.push(`${rel}: ${lineCount} lines exceeds ceiling ${ceiling}`);
+    }
+  }
+
+  for (const [rel] of Object.entries(LEGACY_LINE_CEILINGS)) {
+    const abs = path.join(ROOT, rel);
+    if (!fs.existsSync(abs)) {
+      violations.push(`LEGACY_LINE_CEILINGS stale entry (file missing): ${rel}`);
+      continue;
+    }
+    const lineCount = fs.readFileSync(abs, 'utf8').split(/\r?\n/).length;
+    if (lineCount <= LINE_LIMIT) {
+      violations.push(`LEGACY_LINE_CEILINGS entry ${rel} is now ${lineCount} <= ${LINE_LIMIT}; remove from legacy list`);
+    }
+  }
+
+  assert.deepEqual(violations, [], `800-line ratchet violations:\n${violations.join('\n')}`);
+});
