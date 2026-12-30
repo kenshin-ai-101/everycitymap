@@ -35,6 +35,7 @@ import {
   POSTER_DISPLAY_SPACING_EM,
 } from './posterTypography';
 import { ensureMapProtocols } from './mapProtocols';
+import { createMapLibreWithFallback } from './webglSupport';
 import type {
   AtmosphereState,
   BBox,
@@ -177,7 +178,7 @@ export function createDeconstructCaptureView(
     ensureMapProtocols();
   }
 
-  const map = new maplibregl.Map({
+  const map = createMapLibreWithFallback({
     container,
     style,
     center: [camera.lng, camera.lat],
@@ -509,7 +510,7 @@ async function renderHighResPosterCanvas(
       maplibregl.setWorkerUrl(`${window.location.origin}/maplibre-gl-worker.mjs`);
       ensureMapProtocols();
     }
-    map = new maplibregl.Map({
+    map = createMapLibreWithFallback({
       container,
       style,
       center: [camera.lng, camera.lat],

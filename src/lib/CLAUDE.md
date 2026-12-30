@@ -33,6 +33,7 @@ artworkz.ts: StudioState 的 URL hash 编解码与本地收藏持久化
 gpx.ts: GPX 解析、路线统计与示例路线
 reverseGeocode.ts: 客户端反向地理编码（调用 /api/reverse-geocode，失败回退策展城市/坐标），haversine 与 slug 工具
 mapProtocols.ts: MapLibre 自定义协议注册中心——relief（Imhof 晕渲）、vtdense（密集分区）、vtfood（饮食点）、vtpubliclife（公共生活设施）、contour（等高线）；专题瓦片生产逻辑在 thematic/
+webglSupport.ts: WebGL2 分级降级工厂——为 MapLibre 与 Three.js 提供从抗锯齿到兼容模式的渐进上下文创建与错误详情提取，防止低功耗/软件渲染崩溃
 tileFetch.ts: 远程瓦片抓取层（Mapterhorn DEM 解码、VersaTiles 原始 MVT），LRU + in-flight 去重；协议模块共同依赖它以避免循环引用
 mvt.ts: 零依赖 MVT v2 编解码器——protobuf 原语 + 单图层 decode/encode + 点/线 geometry 辅助
 qrcode.ts: 零依赖 QR 矩阵生成与 Canvas 绘制

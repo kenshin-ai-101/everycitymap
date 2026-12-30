@@ -133,6 +133,7 @@ import {
 import { buildFlightPath, sampleFlightPath, type FlightSample } from '@/lib/flightPath';
 import type { GrowthFilm } from '@/lib/growthFilm';
 import { getSlabReliefAmp } from '@/lib/deconstructSlab';
+import { createThreeRendererWithFallback } from '@/lib/webglSupport';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { renderProgressText } from '@/lib/i18n';
 import { HolidayCardOverlay } from './HolidayCardOverlay';
@@ -794,11 +795,15 @@ export function DeconstructView({
       100
     );
 
-    const renderer = new THREE.WebGLRenderer({
+    const renderer = createThreeRendererWithFallback({
       antialias: true,
       alpha: true,
       preserveDrawingBuffer: true,
     });
+    if (!renderer) {
+      queueMicrotask(() => setLayout('unfold'));
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;

@@ -28,6 +28,9 @@ export const zhCN: Messages = {
     searchWorldwide: '搜索全球城市',
     openInStudio: '在工作室中打开',
     pickingCity: '正在挑选城市…',
+    webglUnavailableTitle: '浏览器当前无法创建 WebGL2 渲染上下文',
+    webglUnavailableDesc: '请在浏览器设置中开启「硬件加速 / WebGL2」，或关闭多余 3D 标签页后点击重试。',
+    webglRetry: '重试加载地图',
   },
   nav: {
     explore: '探索',

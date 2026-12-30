@@ -28,6 +28,9 @@ export const es: Messages = {
     searchWorldwide: 'Buscar en todo el mundo',
     openInStudio: 'Abrir en Estudio',
     pickingCity: 'Eligiendo una ciudad…',
+    webglUnavailableTitle: 'Contexto WebGL2 no disponible',
+    webglUnavailableDesc: 'Activa la aceleración por hardware / WebGL2 en tu navegador o cierra pestañas 3D adicionales y vuelve a intentarlo.',
+    webglRetry: 'Reintentar mapa',
   },
   nav: {
     explore: 'Explorar',

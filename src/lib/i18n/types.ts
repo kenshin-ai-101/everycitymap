@@ -136,6 +136,9 @@ export interface Messages {
     searchWorldwide: string;
     openInStudio: string;
     pickingCity: string;
+    webglUnavailableTitle: string;
+    webglUnavailableDesc: string;
+    webglRetry: string;
   };
   nav: {
     explore: string;

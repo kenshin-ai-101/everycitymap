@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 maplibre-gl，依赖 @/lib/mapStyle 的 buildMapStyle，依赖 @/lib/mapProtocols，依赖 @/lib/atmosphere、@/lib/gpx，依赖专题状态与城市 slug
- * [OUTPUT]: 对外提供 MapCanvas 组件与 MapCanvasHandle（相机、截图、反投影、要素查询）
- * [POS]: components 的实时地图封装，被 StudioWorkspace 持有；地图样式按专题与城市身份更新，潮汐时段驱动客流源切换
+ * [INPUT]: 依赖 maplibre-gl，依赖 @/lib/mapStyle 的 buildMapStyle，依赖 @/lib/mapProtocols、@/lib/webglSupport，依赖 @/lib/atmosphere、@/lib/gpx，依赖专题状态与城市 slug，依赖 ./I18nProvider
+ * [OUTPUT]: 对外提供 MapCanvas 组件与 MapCanvasHandle（相机、截图、反投影、要素查询，内置 WebGL2 分级降级与无 WebGL 兜底提示）
+ * [POS]: components 的实时地图封装，被 HomeExperience 与 StudioWorkspace 持有；地图样式按专题与城市身份更新，潮汐时段驱动客流源切换
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -19,8 +19,13 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { getTheme } from '@/lib/themes';
 import { buildMapStyle } from '@/lib/mapStyle';
 import { ensureMapProtocols } from '@/lib/mapProtocols';
+import {
+  createMapLibreWithFallback,
+  extractWebglErrorDetail,
+} from '@/lib/webglSupport';
 import { computeSolarInfo, getAtmosphereVisuals } from '@/lib/atmosphere';
 import { getRouteBounds } from '@/lib/gpx';
+import { useI18n } from './I18nProvider';
 import { WeatherOverlay } from './WeatherOverlay';
 import type { ThematicState } from '@/lib/thematic';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
@@ -117,11 +122,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     },
     ref
   ) {
+    const { m } = useI18n();
     const containerRef = useRef<HTMLDivElement | null>(null);
     const mapRef = useRef<maplibregl.Map | null>(null);
     const pinMarkerRef = useRef<maplibregl.Marker | null>(null);
     const styleLoadedRef = useRef(false);
     const [styleRevision, setStyleRevision] = useState(0);
+    const [webglError, setWebglError] = useState<string | null>(null);
+    const [retryTick, setRetryTick] = useState(0);
     const onCameraChangeRef = useRef(onCameraChange);
     const onMapClickRef = useRef(onMapClick);
     const onMapReadyRef = useRef(onMapReady);
@@ -150,7 +158,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       [atmosphere, solar, theme.isDarkUi]
     );
 
-    // Initialize MapLibre once
+    // Initialize MapLibre once (or on explicit user retry after GPU recovery)
     useEffect(() => {
       if (!containerRef.current) return;
 
@@ -171,21 +179,41 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         cityBoundary,
       });
 
-      const map = new maplibregl.Map({
-        container: containerRef.current,
-        style,
-        center: [initialCamera.lng, initialCamera.lat],
-        zoom: initialCamera.zoom,
-        bearing: initialCamera.bearing,
-        pitch: mode === '3d' ? initialCamera.pitch : 0,
-        interactive,
-        attributionControl: false,
-        maxPitch: 75,
-        canvasContextAttributes: {
-          antialias: true,
-          preserveDrawingBuffer: true,
-        },
-      });
+      let map: maplibregl.Map;
+      try {
+        map = createMapLibreWithFallback({
+          container: containerRef.current,
+          style,
+          center: [initialCamera.lng, initialCamera.lat],
+          zoom: initialCamera.zoom,
+          bearing: initialCamera.bearing,
+          pitch: mode === '3d' ? initialCamera.pitch : 0,
+          interactive,
+          attributionControl: false,
+          maxPitch: 75,
+          canvasContextAttributes: {
+            antialias: true,
+            preserveDrawingBuffer: true,
+          },
+        });
+      } catch (err) {
+        const detail = extractWebglErrorDetail(err);
+        queueMicrotask(() => setWebglError(detail ?? 'WebGL2 unavailable'));
+        return;
+      }
+
+      queueMicrotask(() => setWebglError(null));
+
+      const canvasEl = map.getCanvas();
+      const onContextLost = (event: Event) => {
+        event.preventDefault();
+      };
+      const onContextRestored = () => {
+        setWebglError(null);
+        map.triggerRepaint();
+      };
+      canvasEl.addEventListener('webglcontextlost', onContextLost, false);
+      canvasEl.addEventListener('webglcontextrestored', onContextRestored, false);
 
       // Only fitBounds on load if initialBbox was explicitly provided for a searched non-curated place
       if (initialBbox) {
@@ -257,6 +285,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       mapRef.current = map;
 
       return () => {
+        canvasEl.removeEventListener('webglcontextlost', onContextLost);
+        canvasEl.removeEventListener('webglcontextrestored', onContextRestored);
         pinMarkerRef.current?.remove();
         pinMarkerRef.current = null;
         styleLoadedRef.current = false;
@@ -264,7 +294,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         mapRef.current = null;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [retryTick]);
 
     // Render sleek location pin marker when user clicks any coordinate on the map
     useEffect(() => {
@@ -660,6 +690,47 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
         {/* Animated weather particle overlay */}
         <WeatherOverlay weather={atmosphere.weather} isDarkTheme={theme.isDarkUi} />
+
+        {/* Graceful WebGL2 unavailable fallback (never crashes page shell) */}
+        {webglError && (
+          <div
+            data-testid="webgl-fallback"
+            className={`absolute inset-0 z-[20] flex items-center justify-center p-6 ${
+              theme.isDarkUi ? 'text-white' : 'text-neutral-900'
+            }`}
+          >
+            <div
+              className={`pointer-events-auto max-w-md rounded-2xl border p-6 text-center shadow-xl backdrop-blur-md ${
+                theme.isDarkUi
+                  ? 'border-white/15 bg-neutral-950/85'
+                  : 'border-black/10 bg-white/90'
+              }`}
+            >
+              <div className="text-sm font-semibold">{m.common.webglUnavailableTitle}</div>
+              <p className="mt-2 text-xs leading-relaxed opacity-75">
+                {m.common.webglUnavailableDesc}
+              </p>
+              <p className="mt-2 truncate font-mono text-[10px] opacity-50" title={webglError}>
+                {webglError}
+              </p>
+              <button
+                type="button"
+                data-testid="webgl-retry-btn"
+                onClick={() => {
+                  setWebglError(null);
+                  setRetryTick((n) => n + 1);
+                }}
+                className={`mt-4 inline-flex items-center justify-center rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  theme.isDarkUi
+                    ? 'bg-white text-neutral-950 hover:bg-neutral-200'
+                    : 'bg-neutral-950 text-white hover:bg-neutral-800'
+                }`}
+              >
+                {m.common.webglRetry}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

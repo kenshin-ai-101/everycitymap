@@ -28,6 +28,9 @@ export const de: Messages = {
     searchWorldwide: 'Weltweit suchen',
     openInStudio: 'Im Studio öffnen',
     pickingCity: 'Wähle eine Stadt…',
+    webglUnavailableTitle: 'WebGL2-Grafikkontext nicht verfügbar',
+    webglUnavailableDesc: 'Aktiviere Hardwarebeschleunigung / WebGL2 in den Browsereinstellungen oder schließe andere 3D-Tabs und versuche es erneut.',
+    webglRetry: 'Karte erneut laden',
   },
   nav: {
     explore: 'Entdecken',

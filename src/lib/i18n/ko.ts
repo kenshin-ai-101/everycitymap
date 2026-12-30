@@ -28,6 +28,9 @@ export const ko: Messages = {
     searchWorldwide: '전 세계 검색',
     openInStudio: '스튜디오에서 열기',
     pickingCity: '도시를 고르는 중…',
+    webglUnavailableTitle: 'WebGL2 그래픽 컨텍스트를 사용할 수 없습니다',
+    webglUnavailableDesc: '브라우저 설정에서 하드웨어 가속 / WebGL2를 켜거나 다른 3D 탭을 닫은 뒤 다시 시도하세요.',
+    webglRetry: '지도 다시 시도',
   },
   nav: {
     explore: '탐색',

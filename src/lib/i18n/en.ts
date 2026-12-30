@@ -28,6 +28,9 @@ export const en: Messages = {
     searchWorldwide: 'Search worldwide',
     openInStudio: 'Open in Studio',
     pickingCity: 'Picking a city…',
+    webglUnavailableTitle: 'WebGL2 graphics context unavailable',
+    webglUnavailableDesc: 'Enable hardware acceleration / WebGL2 in your browser settings or close extra GPU tabs, then click Retry.',
+    webglRetry: 'Retry map',
   },
   nav: {
     explore: 'Explore',

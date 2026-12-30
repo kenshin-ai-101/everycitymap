@@ -28,6 +28,9 @@ export const ja: Messages = {
     searchWorldwide: '世界中を検索',
     openInStudio: 'スタジオで開く',
     pickingCity: '都市を選んでいます…',
+    webglUnavailableTitle: 'WebGL2 描画コンテキストを利用できません',
+    webglUnavailableDesc: 'ブラウザ設定でハードウェアアクセラレーション／WebGL2を有効にするか、他の3Dタブを閉じて再試行してください。',
+    webglRetry: '地図を再試行',
   },
   nav: {
     explore: '探索',

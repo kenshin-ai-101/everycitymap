@@ -28,6 +28,9 @@ export const zhTW: Messages = {
     searchWorldwide: '搜尋全球城市',
     openInStudio: '在工作室中開啟',
     pickingCity: '正在挑選城市…',
+    webglUnavailableTitle: '瀏覽器目前無法建立 WebGL2 算圖環境',
+    webglUnavailableDesc: '請在瀏覽器設定中開啟「硬體加速 / WebGL2」，或關閉多餘 3D 分頁後點擊重試。',
+    webglRetry: '重試載入地圖',
   },
   nav: {
     explore: '探索',

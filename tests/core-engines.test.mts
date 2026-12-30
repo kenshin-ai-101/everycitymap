@@ -23,6 +23,7 @@ import {
 } from '@/lib/deconstructSlab';
 import { chooseSectionGrid } from '@/lib/sectionGeometry';
 import { GHSL_COG_YEARS } from '@/lib/ghslCog';
+import { buildWebgl2Profiles, extractWebglErrorDetail } from '@/lib/webglSupport';
 import type { DemHeightmapData } from '@/lib/demHeightmap';
 
 const HEX6 = /^#[0-9a-f]{6}$/i;
@@ -181,4 +182,24 @@ test('sectionGeometry & ghslCog: grid covers all layers and GHSL epochs span 197
   assert.equal(GHSL_COG_YEARS.length, 10);
   assert.equal(GHSL_COG_YEARS[0], 1975);
   assert.equal(GHSL_COG_YEARS[GHSL_COG_YEARS.length - 1], 2020);
+});
+
+test('webglSupport: progressive WebGL2 profiles always relax major performance caveat and extract statusMessage', () => {
+  const profiles = buildWebgl2Profiles({ antialias: true, preserveDrawingBuffer: true });
+  assert.equal(profiles.length, 3);
+  assert.equal(profiles[0].antialias, true);
+  assert.equal(profiles[0].failIfMajorPerformanceCaveat, false);
+  assert.equal(profiles[1].antialias, false);
+  assert.equal(profiles[1].preserveDrawingBuffer, true);
+  assert.equal(profiles[1].failIfMajorPerformanceCaveat, false);
+  assert.equal(profiles[2].antialias, false);
+  assert.equal(profiles[2].preserveDrawingBuffer, false);
+  assert.equal(profiles[2].failIfMajorPerformanceCaveat, false);
+
+  assert.equal(
+    extractWebglErrorDetail({ statusMessage: 'GPU process disabled', message: 'fallback' }),
+    'GPU process disabled'
+  );
+  assert.equal(extractWebglErrorDetail(new Error('WebGL2 missing')), 'WebGL2 missing');
+  assert.equal(extractWebglErrorDetail(null), null);
 });
