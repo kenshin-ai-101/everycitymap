@@ -12,7 +12,8 @@ historicalFilm.ts: P3 历史地形图时间序列并行抓取器，调用 /api/h
 mapSources.ts: 数据源工厂——OpenFreeMap、vtdense、晕渲、VersaTiles 原始瓦片（地下网络与轨道依赖其 z10–13 的 tunnel 标记）
 mapStyle.ts: 实时地图样式门面 buildMapStyle；单层视图按 DECONSTRUCT_LAYERS[].prefix 从剖面样式中筛选；末尾注入专题层并传递城市身份给潮汐数据源
 cityBoundary.ts: GHSL 城市轮廓契约与遮罩几何生成器：将行政边界外部构造成带洞多边形，隐藏城市范围外的专题栅格
-deconstructStyle.ts: 垂直剖面切片样式 buildDeconstructStyle；图层 id 以所属分层前缀命名（dec-under- / dec-topo- / … / dec-streets-）。轨道按物理位置严格互斥（VT_TUNNEL → 地下网络 / VT_NOT_TUNNEL → 道路与轨交，统一取自 VersaTiles，OFM 在 z<14 缺地铁与轻轨）；道路隧道归地下网络，道路桥归道路与轨交。公共领域两级层次：公共设施用地浅色打底 + 广场/步行区/码头深色压顶；分区只含商业/工业/物流/机场
+deconstructStyle.ts: 垂直剖面 8 层切片样式装配层 buildDeconstructStyle；生成 01–04（地下网络/地形/水系/绿地）并串联 deconstructUrbanLayers，轨道与道路隧道严格按物理位置互斥
+deconstructUrbanLayers.ts: 垂直剖面表层四层（05 公共领域 / 06 分区 / 07 建筑 / 08 道路与轨交）的 MapLibre 图层构建器，由 deconstructStyle 装配
 roadHierarchyStyle.ts: 路网等级剖面切片样式 buildRoadHierarchyStyle；6 层各画一个 OSM 道路等级（小径 → 快速路），图层 id 以 dec-rh-* 前缀命名，低等级道路加墨保证单独成层可读
 heightBandStyle.ts: 建筑高度剖面切片样式 buildHeightBandStyle；按 render_height 分 6 个高度带（<10 m → 150 m+），颜色自底色到主题强调色逐级加深，图层 id 以 dec-hb-* 前缀命名
 sectionAxes.ts: 剖面切分轴注册表 SECTION_AXES（vertical = DECONSTRUCT_LAYERS / roads = ROAD_HIERARCHY_LAYERS / heights = HEIGHT_BAND_LAYERS）；SECTION_AXIS_MIN_ZOOM 规定截取缩放下限（heights = 14，高度字段只在 z14 瓦片）；ALL_SECTION_LAYERS 为可见性状态的并集

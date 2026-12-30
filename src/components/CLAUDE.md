@@ -14,7 +14,8 @@ ExportStep1Popovers.tsx: 平面导出与 3D 剖面导出 Step 1 共享的画幅/
 ExportTierPanel.tsx: 平面导出与 3D 剖面导出 Step 2 共享的三档规格栏（ExportTierPanel）与下载弹窗外壳（ExportStep2ModalShell）
 deconstruct/: 3D 城市剖面视图的场景引擎、输入绑定、历史胶片、导出与录屏编排、空间故事标注、两步导出覆层、时间轴与辅助弹窗子组件（16 个文件，详见 deconstruct/CLAUDE.md）
 LightboxGalleryRig.tsx: 纸雕灯箱展厅的页面固定顶置博物馆轨道射灯 + 柔边体积光柱 + 苹果极简一体铝制遥控器（开关与 3 档亮度调节）
-ExportStudioOverlay.tsx: 平面地图两步导出编排器，复用 ExportStep1Popovers 与 ExportTierPanel/ExportStep2ModalShell，支持 5 种海报版式、3 种标题字体与主题底色边缘渐隐
+ExportStudioOverlay.tsx: 平面地图两步导出 UI 壳层，复用 ExportStep1Popovers、ExportTierPanel 与 useFlatExportController，按需懒加载分享与规格对比弹窗
+useFlatExportController.ts: 平面地图两步导出状态与渲染控制器（画幅、版式/字体/渐隐、专题图例注入、预览合成与 8K 高清下载），被 ExportStudioOverlay 调用
 ThematicPanel.tsx: “城市故事”受控面板，提供 10 个专题参数控制，并为 7 座 P3 历史策展试点城市展示一键直达历史 3D 沙盘入口
 ThematicInsightCard.tsx: 专题图例与统计卡（Studio 右下角）——饮食与公共生活统计、城市故事分类图例、GHSL 年份数字时钟与人口热度尺、潮汐强度色带与来源、罗盘玫瑰图与 φ、地形色带与淹没说明；纯展示
 AreaCropOverlay.tsx: 城市剖面拆解前的地图区域框选覆盖层

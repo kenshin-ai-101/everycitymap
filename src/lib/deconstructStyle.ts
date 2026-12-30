@@ -1,11 +1,10 @@
 /**
- * [INPUT]: 依赖 ./themes 的 getTheme/getEffectiveThemeColors/mixHex，依赖 ./mapSources 的数据源工厂，依赖 ./types
- * [OUTPUT]: 对外提供 buildDeconstructStyle（城市剖面切片样式）
- * [POS]: lib 的剖面样式层。每个样式图层以所属分层的前缀命名（见 DECONSTRUCT_LAYERS[].prefix），
- *        exportEngine 逐层截图、mapStyle 单层视图都按前缀筛选——前缀即分层归属的唯一来源
+ * [INPUT]: 依赖 ./themes 的 getTheme/getEffectiveThemeColors/mixHex、./mapSources 的数据源工厂、./deconstructUrbanLayers（05–08 城市表层样式）与 ./types
+ * [OUTPUT]: 对外提供 buildDeconstructStyle（完整 8 层垂直城市剖面切片样式）
+ * [POS]: lib 的垂直剖面样式装配层；生成 01–04 地下/地形/水系/绿地层并串联 deconstructUrbanLayers，前缀即分层归属的唯一来源
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import type { ExpressionSpecification, StyleSpecification } from 'maplibre-gl';
+import type { StyleSpecification } from 'maplibre-gl';
 import { getEffectiveThemeColors, getTheme, mixHex } from './themes';
 import {
   makeDenseZonesSource,
@@ -14,6 +13,11 @@ import {
   makeVersaTilesSource,
   OPENFREEMAP_GLYPHS,
 } from './mapSources';
+import {
+  buildDeconstructUrbanLayers,
+  RAIL_KINDS,
+  VT_TUNNEL,
+} from './deconstructUrbanLayers';
 import type { ThemeColorTriplet, ThemeId } from './types';
 
 /**
@@ -121,29 +125,11 @@ export function buildDeconstructStyle(
   const underRail = mixHex(underMetro, cBase, 0.38);
   const underRoad = dark ? mixHex(cBase, '#ffffff', 0.42) : mixHex(cBase, '#2b2f36', 0.52);
 
-  // 05 Public Realm — 石材/赤陶色系，与绿地的“软”开敞区分开；两级层次：
-  //   公共设施用地（教育/医疗/体育/文化游憩）浅色打底，整城尺度即有数据；
-  //   广场/步行区/码头（硬质公共空间）深色压在上层，街区尺度浮现
+  // 05 Public Realm — 石材/赤陶色系，与绿地的“软”开敞区分开
   const publicFill = dark ? mixHex(cBase, '#f0d9c4', 0.5) : mixHex(cBase, '#b8704f', 0.62);
   const publicEdge = dark ? mixHex(publicFill, '#ffffff', 0.3) : mixHex(publicFill, '#3a2216', 0.35);
   const publicCivic = mixHex(cBase, publicFill, dark ? 0.58 : 0.56);
-  const CIVIC_LANDUSE = [
-    'school', 'college', 'university', 'kindergarten', 'library', 'hospital',
-    'stadium', 'pitch', 'track', 'playground', 'recreation_ground', 'theme_park', 'zoo',
-  ];
-  const CIVIC_LAND_VT = ['recreation_ground', 'playground', 'pitch', 'sports_centre', 'stadium', 'zoo', 'theme_park'];
 
-  const RAIL_KINDS = ['rail', 'narrow_gauge', 'light_rail', 'subway', 'tram', 'funicular', 'monorail'];
-  /*
-   * 剖面按“物理位置”分层：
-   *   轨道（严格互斥）：tunnel = true → 地下网络；其余（地面 + 高架）→ 道路与轨交
-   *   道路：隧道 → 地下网络；地面道路与道路桥 → 道路与轨交
-   * 轨道统一取自 VersaTiles：OFM 在 z<14 缺少地铁/轻轨，地面轨道只有 VersaTiles 的 40–50%。
-   */
-  const VT_TUNNEL: ExpressionSpecification = ['==', ['get', 'tunnel'], true];
-  const VT_NOT_TUNNEL: ExpressionSpecification = ['!=', ['get', 'tunnel'], true];
-  // 编组站/侧线/渡线在剖面尺度只会形成噪点
-  const NOT_YARD: ExpressionSpecification = ['!', ['in', ['get', 'service'], ['literal', ['yard', 'siding', 'spur', 'crossover']]]];
   const ROAD_KINDS = [
     'motorway', 'trunk', 'primary', 'secondary', 'tertiary',
     'unclassified', 'residential', 'living_street', 'service',
@@ -404,359 +390,24 @@ export function buildDeconstructStyle(
         paint: { 'line-color': greenWood, 'line-width': 0.7, 'line-opacity': 0.5 },
       },
 
-      // ================= 05 PUBLIC REALM (civic land · squares · pedestrian zones · promenades · piers) =================
-      {
-        // 公共设施用地（OFM landuse）
-        id: 'dec-public-civic',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'landuse',
-        filter: ['in', ['get', 'class'], ['literal', CIVIC_LANDUSE]],
-        paint: { 'fill-color': publicCivic, 'fill-opacity': 0.9 },
-      },
-      {
-        // 体育与游憩用地（VersaTiles land，补足 OFM 在部分城市缺失的休闲场地）
-        id: 'dec-public-civic-vt',
-        type: 'fill',
-        source: 'versatiles',
-        'source-layer': 'land',
-        filter: ['in', ['get', 'kind'], ['literal', CIVIC_LAND_VT]],
-        paint: { 'fill-color': publicCivic, 'fill-opacity': 0.9 },
-      },
-      {
-        id: 'dec-public-civic-outline',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'landuse',
-        filter: ['in', ['get', 'class'], ['literal', CIVIC_LANDUSE]],
-        paint: {
-          'line-color': publicEdge,
-          // 远景加粗描边：都会尺度下几十米的设施用地仍能读作可见色块；近景回到细线
-          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.6, 11, 1.0, 13, 0.8, 15, 1.2],
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.85, 13, 0.55],
-        },
-      },
-      {
-        id: 'dec-public-plaza',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: [
-          'all',
-          ['==', ['geometry-type'], 'Polygon'],
-          ['==', ['get', 'class'], 'path'],
-          ['==', ['get', 'subclass'], 'pedestrian'],
-        ],
-        paint: { 'fill-color': publicFill, 'fill-opacity': 0.94 },
-      },
-      {
-        id: 'dec-public-pier',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'class'], 'pier']],
-        paint: { 'fill-color': publicFill, 'fill-opacity': 0.94 },
-      },
-      {
-        id: 'dec-public-outline',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: [
-          'all',
-          ['==', ['geometry-type'], 'Polygon'],
-          [
-            'any',
-            ['==', ['get', 'class'], 'pier'],
-            ['all', ['==', ['get', 'class'], 'path'], ['==', ['get', 'subclass'], 'pedestrian']],
-          ],
-        ],
-        paint: {
-          'line-color': publicEdge,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 15, 1.2],
-          'line-opacity': 0.8,
-        },
-      },
-      {
-        // 步行街与滨水步道（线）
-        id: 'dec-public-promenade',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: [
-          'all',
-          ['==', ['geometry-type'], 'LineString'],
-          [
-            'any',
-            ['==', ['get', 'class'], 'pier'],
-            ['all', ['==', ['get', 'class'], 'path'], ['==', ['get', 'subclass'], 'pedestrian']],
-          ],
-        ],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': publicEdge,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.0, 13, 1.8, 15, 3.2],
-          'line-opacity': 0.92,
-        },
-      },
-      // ================= 06 URBAN ZONES (dense real OSM commercial/industrial + institutional/airports) =================
-      {
-        id: 'dec-zones-vt-industrial',
-        type: 'fill',
-        source: 'vtdense',
-        'source-layer': 'land',
-        filter: [
-          'in',
-          ['get', 'kind'],
-          ['literal', ['industrial', 'brownfield', 'railway', 'quarry', 'garages', 'construction', 'landfill']],
-        ],
-        paint: { 'fill-color': zoneIndustrial, 'fill-opacity': 0.9 },
-      },
-      {
-        id: 'dec-zones-vt-commercial',
-        type: 'fill',
-        source: 'vtdense',
-        'source-layer': 'land',
-        filter: ['in', ['get', 'kind'], ['literal', ['commercial', 'retail']]],
-        paint: {
-          'fill-color': zoneCommercial,
-          'fill-outline-color': zoneCommercialEdge,
-          'fill-opacity': 0.95,
-        },
-      },
-      {
-        id: 'dec-zones-ofm-industrial',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'landuse',
-        filter: [
-          'in',
-          ['get', 'class'],
-          ['literal', ['industrial', 'railway', 'quarry', 'military', 'garages', 'dam', 'construction', 'bus_station']],
-        ],
-        paint: { 'fill-color': zoneIndustrial, 'fill-opacity': 0.88 },
-      },
-      {
-        id: 'dec-zones-ofm-commercial',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'landuse',
-        filter: ['in', ['get', 'class'], ['literal', ['commercial', 'retail']]],
-        paint: {
-          'fill-color': zoneCommercial,
-          'fill-outline-color': zoneCommercialEdge,
-          'fill-opacity': 0.94,
-        },
-      },
-      {
-        id: 'dec-zones-aeroway',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'aeroway',
-        filter: ['in', ['get', 'class'], ['literal', ['aerodrome', 'apron', 'helipad']]],
-        paint: { 'fill-color': zoneAero, 'fill-opacity': 0.92 },
-      },
-
-      // ================= 07 BUILT-UP AREAS & BUILDING MASS =================
-      {
-        id: 'dec-built-fabric',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'landuse',
-        filter: [
-          'in',
-          ['get', 'class'],
-          [
-            'literal',
-            [
-              'residential',
-              'commercial',
-              'retail',
-              'industrial',
-              'hospital',
-              'school',
-              'university',
-              'college',
-              'suburb',
-              'neighbourhood',
-              'garages',
-            ],
-          ],
-        ],
-        paint: {
-          'fill-color': builtFabric,
-          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.92, 14, 0.72, 16, 0.35],
-        },
-      },
-      {
-        id: 'dec-built-footprints',
-        type: 'fill',
-        source: 'openmaptiles',
-        'source-layer': 'building',
-        paint: {
-          'fill-color': [
-            'interpolate',
-            ['linear'],
-            ['coalesce', ['get', 'render_height'], 12],
-            0,
-            builtFootprint,
-            32,
-            builtTall,
-          ],
-          'fill-opacity': 0.92,
-        },
-      },
-
-      // ================= 08 STREETS & RAIL (surface + bridges/viaducts — tunnels live in 01 Underground) =================
-      {
-        id: 'dec-streets-ferry',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: ['==', ['get', 'class'], 'ferry'],
-        paint: {
-          'line-color': streetMinor,
-          'line-width': 1.0,
-          'line-dasharray': [4, 4],
-          'line-opacity': 0.65,
-        },
-      },
-      {
-        id: 'dec-streets-service',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: ['all', ['in', ['get', 'class'], ['literal', ['service', 'path', 'track']]], ['!=', ['get', 'brunnel'], 'tunnel']],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': streetService,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.35, 14, 0.6, 16, 1.15],
-          'line-opacity': 0.72,
-        },
-      },
-      {
-        id: 'dec-streets-minor',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: ['all', ['in', ['get', 'class'], ['literal', ['minor', 'residential', 'living_street', 'unclassified']]], ['!=', ['get', 'brunnel'], 'tunnel']],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': streetMinor,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.45, 13, 0.8, 15, 1.45],
-          'line-opacity': 0.88,
-        },
-      },
-      {
-        id: 'dec-streets-tertiary',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: ['all', ['==', ['get', 'class'], 'tertiary'], ['!=', ['get', 'brunnel'], 'tunnel']],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': streetSecondary,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.45, 10, 0.72, 12, 1.0, 15, 2.0],
-          'line-opacity': 0.9,
-        },
-      },
-      {
-        id: 'dec-streets-secondary',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: ['all', ['==', ['get', 'class'], 'secondary'], ['!=', ['get', 'brunnel'], 'tunnel']],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': streetSecondary,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.65, 10, 0.95, 12, 1.3, 15, 2.5],
-          'line-opacity': 0.95,
-        },
-      },
-      {
-        id: 'dec-streets-primary',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: ['all', ['in', ['get', 'class'], ['literal', ['primary', 'trunk']]], ['!=', ['get', 'brunnel'], 'tunnel']],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': streetPrimary,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.95, 10, 1.35, 12, 1.85, 15, 3.2],
-          'line-opacity': 0.98,
-        },
-      },
-      {
-        id: 'dec-streets-motorway',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        filter: ['all', ['==', ['get', 'class'], 'motorway'], ['!=', ['get', 'brunnel'], 'tunnel']],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': streetMotorway,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.35, 10, 1.9, 12, 2.55, 15, 4.2],
-        },
-      },
-      {
-        // 地面与高架轨道：铁路、地铁出地面/高架段、轻轨、单轨、缆索铁路（VersaTiles）
-        id: 'dec-streets-rail',
-        type: 'line',
-        source: 'versatiles',
-        'source-layer': 'streets',
-        filter: [
-          'all',
-          ['in', ['get', 'kind'], ['literal', RAIL_KINDS.filter((k) => k !== 'tram')]],
-          VT_NOT_TUNNEL,
-          NOT_YARD,
-        ],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': railAccent,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.0, 10, 1.45, 12, 1.85, 15, 2.8],
-          'line-opacity': 0.94,
-        },
-      },
-      {
-        // 有轨电车：在街道上行驶，线宽更细
-        id: 'dec-streets-tram',
-        type: 'line',
-        source: 'versatiles',
-        'source-layer': 'streets',
-        filter: ['all', ['==', ['get', 'kind'], 'tram'], VT_NOT_TUNNEL],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': railAccent,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.7, 12, 1.1, 15, 1.8],
-          'line-opacity': 0.78,
-        },
-      },
-      {
-        id: 'dec-streets-taxiway',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'aeroway',
-        filter: ['==', ['get', 'class'], 'taxiway'],
-        layout: { 'line-cap': 'round' },
-        paint: {
-          'line-color': railAccent,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.85, 14, 1.8],
-          'line-opacity': 0.85,
-        },
-      },
-      {
-        id: 'dec-streets-runway',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'aeroway',
-        filter: ['==', ['get', 'class'], 'runway'],
-        layout: { 'line-cap': 'butt' },
-        paint: {
-          'line-color': railAccent,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.0, 11, 3.2, 13, 4.4, 15, 6.8],
-          'line-opacity': 0.96,
-        },
-      },
+      ...buildDeconstructUrbanLayers({
+        publicFill,
+        publicEdge,
+        publicCivic,
+        zoneCommercial,
+        zoneCommercialEdge,
+        zoneIndustrial,
+        zoneAero,
+        builtFabric,
+        builtFootprint,
+        builtTall,
+        streetMotorway,
+        streetPrimary,
+        streetSecondary,
+        streetMinor,
+        streetService,
+        railAccent,
+      }),
     ],
   };
 }

@@ -245,7 +245,27 @@ test('shackles: every src/**/*.ts(x) stays strictly within 800 lines with zero l
   assert.deepEqual(violations, [], `800-line ceiling violations:\n${violations.join('\n')}`);
 });
 
-test('shackles: src/**/*.ts(x) runtime import graph has zero circular dependencies', () => {
+interface StaticImportGraph {
+  internalAdj: Map<string, string[]>;
+  externalDeps: Map<string, Set<string>>;
+}
+
+function isTypeOnlyImportStatement(stmt: string): boolean {
+  if (/^\s*(?:import|export)\s+type\b/.test(stmt)) return true;
+  const namedMatch = stmt.match(/^\s*(?:import|export)\s*\{([^}]*)\}\s*from\s*/);
+  if (namedMatch) {
+    const items = namedMatch[1]
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (items.length > 0 && items.every((item) => /^type\s+/.test(item))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildStaticRuntimeImportGraph(): StaticImportGraph {
   const tsFiles = walkFiles(SRC_DIR).filter((f) => /\.(ts|tsx)$/.test(f));
   const resolveImport = (fromFile: string, spec: string): string | null => {
     let base: string;
@@ -267,19 +287,36 @@ test('shackles: src/**/*.ts(x) runtime import graph has zero circular dependenci
     return null;
   };
 
-  const adj = new Map<string, string[]>();
-  const stmtRe = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+  const internalAdj = new Map<string, string[]>();
+  const externalDeps = new Map<string, Set<string>>();
+  // Match top-level static `import`/`export ... from` declarations (never dynamic `import(...)`).
+  const stmtRe = /(?:^|\r?\n)[ \t]*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+
   for (const file of tsFiles) {
     const norm = path.normalize(file);
     const src = fs.readFileSync(file, 'utf8');
     const deps = new Set<string>();
+    const ext = new Set<string>();
     for (const match of src.matchAll(stmtRe)) {
-      if (/^(?:import|export)\s+type\b/.test(match[0])) continue;
-      const target = resolveImport(norm, match[1]);
-      if (target) deps.add(target);
+      const stmt = match[0];
+      if (isTypeOnlyImportStatement(stmt)) continue;
+      const spec = match[1];
+      if (spec.startsWith('@/') || spec.startsWith('.')) {
+        const target = resolveImport(norm, spec);
+        if (target) deps.add(target);
+      } else {
+        ext.add(spec);
+      }
     }
-    adj.set(norm, [...deps]);
+    internalAdj.set(norm, [...deps]);
+    externalDeps.set(norm, ext);
   }
+
+  return { internalAdj, externalDeps };
+}
+
+test('shackles: src/**/*.ts(x) runtime import graph has zero circular dependencies', () => {
+  const { internalAdj } = buildStaticRuntimeImportGraph();
 
   const visitState = new Map<string, 1 | 2>();
   const stack: string[] = [];
@@ -288,7 +325,7 @@ test('shackles: src/**/*.ts(x) runtime import graph has zero circular dependenci
   const dfs = (node: string) => {
     visitState.set(node, 1);
     stack.push(node);
-    for (const next of adj.get(node) ?? []) {
+    for (const next of internalAdj.get(node) ?? []) {
       if (visitState.get(next) === 1) {
         const start = stack.indexOf(next);
         const ring = [...stack.slice(start), next]
@@ -303,9 +340,94 @@ test('shackles: src/**/*.ts(x) runtime import graph has zero circular dependenci
     visitState.set(node, 2);
   };
 
-  for (const node of adj.keys()) {
+  for (const node of internalAdj.keys()) {
     if (!visitState.has(node)) dfs(node);
   }
 
   assert.deepEqual(cycles, [], `Runtime circular imports detected:\n${cycles.join('\n')}`);
+});
+
+test('shackles: bundle boundaries block static jszip/mp4-muxer, full i18n barrel, and first-load three leakage', () => {
+  const { internalAdj, externalDeps } = buildStaticRuntimeImportGraph();
+  const relOf = (abs: string) => path.relative(ROOT, abs).split(path.sep).join('/');
+  const violations: string[] = [];
+
+  const THREE_ALLOWED_RE =
+    /^(?:src\/components\/deconstruct\/|src\/lib\/deconstruct[A-Za-z]+\.ts$|src\/lib\/demHeightmap\.ts$|src\/lib\/webglThreeSupport\.ts$)/;
+  const FULL_I18N_BARREL = path.normalize(path.join(SRC_DIR, 'lib/i18n/index.ts'));
+
+  // 1. Direct static boundary rules across all src/**/*.ts(x)
+  for (const [abs, ext] of externalDeps.entries()) {
+    const rel = relOf(abs);
+    if (ext.has('jszip')) {
+      violations.push(`${rel}: static import of "jszip" is forbidden (use dynamic import('jszip'))`);
+    }
+    if (ext.has('mp4-muxer')) {
+      violations.push(`${rel}: static import of "mp4-muxer" is forbidden (use dynamic import('mp4-muxer'))`);
+    }
+    if (ext.has('three') && !THREE_ALLOWED_RE.test(rel)) {
+      violations.push(`${rel}: static import of "three" outside 3D deconstruct domain is forbidden`);
+    }
+  }
+
+  for (const [abs, deps] of internalAdj.entries()) {
+    const rel = relOf(abs);
+    if (deps.includes(FULL_I18N_BARREL)) {
+      violations.push(`${rel}: static import of full 8-locale barrel "@/lib/i18n" is forbidden (use "@/lib/i18n/runtime")`);
+    }
+  }
+
+  // 2. Transitive static reachability guard from first-load shells (Homepage, static routes & Studio shell)
+  const FIRST_LOAD_ENTRIES = [
+    'src/app/layout.tsx',
+    'src/app/page.tsx',
+    'src/app/cities/page.tsx',
+    'src/app/city/[slug]/page.tsx',
+    'src/app/tools/print-size-calculator/page.tsx',
+    'src/components/StudioWorkspace.tsx',
+  ];
+  const FORBIDDEN_FIRST_LOAD_PACKAGES = new Set(['three', 'jszip', 'mp4-muxer']);
+  const FORBIDDEN_FIRST_LOAD_FILES = new Set([
+    FULL_I18N_BARREL,
+    ...['zh-CN', 'zh-TW', 'ja', 'ko', 'es', 'de', 'fr'].map((code) =>
+      path.normalize(path.join(SRC_DIR, `lib/i18n/${code}.ts`))
+    ),
+  ]);
+
+  for (const entryRel of FIRST_LOAD_ENTRIES) {
+    const entryAbs = path.normalize(path.join(ROOT, entryRel));
+    assert.ok(internalAdj.has(entryAbs), `Missing first-load entry: ${entryRel}`);
+
+    const parent = new Map<string, string | null>([[entryAbs, null]]);
+    const queue: string[] = [entryAbs];
+    const tracePath = (node: string): string => {
+      const chain: string[] = [];
+      let cur: string | null = node;
+      while (cur) {
+        chain.push(relOf(cur));
+        cur = parent.get(cur) ?? null;
+      }
+      return chain.reverse().join(' -> ');
+    };
+
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      for (const pkg of externalDeps.get(cur) ?? []) {
+        if (FORBIDDEN_FIRST_LOAD_PACKAGES.has(pkg)) {
+          violations.push(`First-load leak [${entryRel}] reaches "${pkg}": ${tracePath(cur)} -> ${pkg}`);
+        }
+      }
+      for (const next of internalAdj.get(cur) ?? []) {
+        if (FORBIDDEN_FIRST_LOAD_FILES.has(next)) {
+          violations.push(`First-load leak [${entryRel}] reaches ${relOf(next)}: ${tracePath(cur)} -> ${relOf(next)}`);
+        }
+        if (!parent.has(next)) {
+          parent.set(next, cur);
+          queue.push(next);
+        }
+      }
+    }
+  }
+
+  assert.deepEqual(violations, [], `Bundle boundary violations:\n${violations.join('\n')}`);
 });
