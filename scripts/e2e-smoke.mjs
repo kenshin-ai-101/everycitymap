@@ -8,6 +8,7 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { inflateRawSync } from 'node:zlib';
 
 const require = createRequire(import.meta.url);
 
@@ -19,6 +20,21 @@ function loadPlaywright() {
       '[e2e-smoke] Cannot resolve "playwright". Run with NODE_PATH pointing to an installed playwright package.'
     );
     process.exit(1);
+  }
+}
+
+function hasEncodedStoryPin(url, expectedCount, expectedFirstTitle) {
+  const m = url.match(/artworkz=([A-Za-z0-9_-]+)/);
+  if (!m) return false;
+  try {
+    const data = JSON.parse(inflateRawSync(Buffer.from(m[1], 'base64url')).toString('utf8'));
+    return (
+      Array.isArray(data?.p) &&
+      data.p.length === expectedCount &&
+      data.p[0]?.[2] === expectedFirstTitle
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -163,16 +179,15 @@ async function main() {
       () => document.querySelectorAll('[data-testid="story-pin-item"]').length === 2,
       { timeout: 5000 }
     );
-    const urlBeforeFill = page.url();
     await page.locator('[data-testid="story-pin-title-input"]').first().fill('Shibuya Crossing');
-    await page.waitForFunction(
-      (prev) => window.location.hash.includes('artworkz=') && window.location.href !== prev,
-      urlBeforeFill,
-      { timeout: 6000 }
-    );
-    const sharedUrl = page.url();
-    if (!sharedUrl.includes('#artworkz=')) {
-      throw new Error(`Expected #artworkz= hash after dropping pins, got ${sharedUrl}`);
+    const syncDeadline = Date.now() + 8000;
+    let sharedUrl = page.url();
+    while (Date.now() < syncDeadline && !hasEncodedStoryPin(sharedUrl, 2, 'Shibuya Crossing')) {
+      await page.waitForTimeout(100);
+      sharedUrl = page.url();
+    }
+    if (!hasEncodedStoryPin(sharedUrl, 2, 'Shibuya Crossing')) {
+      throw new Error(`Expected #artworkz= hash with 2 pins & "Shibuya Crossing", got ${sharedUrl}`);
     }
 
     const freshCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
