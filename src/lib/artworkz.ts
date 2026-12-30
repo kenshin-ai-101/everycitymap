@@ -11,6 +11,7 @@ import type {
   CustomStoryPin,
   GeocoderResult,
   MapLayerVisibility,
+  RibbonShareSnapshot,
   SavedMap,
   StudioState,
   ThemeColorTriplet,
@@ -37,6 +38,11 @@ type CompactTriptychTuple = [
   string, // seriesTitle
   number, // baseZoom
 ];
+type CompactRibbonTuple = [
+  ThemeId[], // 2..6 themes
+  0 | 1, // angle: 0=diagonal, 1=vertical
+  0 | 1, // darkFrame
+];
 
 interface ArtworkzPayload {
   v: 1;
@@ -55,6 +61,31 @@ interface ArtworkzPayload {
   p?: CompactPinTuple[]; // custom story pins: [lng, lat, title, date, note, icon, color]
   pj?: 0 | 1; // showJourneyLine (omitted when true)
   tr?: CompactTriptychTuple; // 3-city triptych snapshot
+  rb?: CompactRibbonTuple; // multi-theme ribbon collage snapshot
+}
+
+function encodeRibbonTuple(snap: RibbonShareSnapshot): CompactRibbonTuple {
+  const cleanThemes = snap.themes
+    .filter((id) => VALID_THEME_SET.has(id))
+    .slice(0, 6);
+  const themes: ThemeId[] =
+    cleanThemes.length >= 2 ? cleanThemes : ['paper', 'sunset', 'midnight'];
+  return [themes, snap.angle === 'vertical' ? 1 : 0, snap.darkFrame ? 1 : 0];
+}
+
+function decodeRibbonTuple(raw: unknown): RibbonShareSnapshot | undefined {
+  if (!Array.isArray(raw) || raw.length < 3) return undefined;
+  const [rawThemes, rawAngle, rawDark] = raw;
+  if (!Array.isArray(rawThemes)) return undefined;
+  const themes = rawThemes
+    .filter((t): t is ThemeId => typeof t === 'string' && VALID_THEME_SET.has(t))
+    .slice(0, 6);
+  if (themes.length < 2) return undefined;
+  return {
+    themes,
+    angle: rawAngle === 1 ? 'vertical' : 'diagonal',
+    darkFrame: rawDark === 1,
+  };
 }
 
 function encodeTriptychTuple(snap: TriptychShareSnapshot): CompactTriptychTuple {
@@ -216,6 +247,7 @@ export function encodeArtworkz(state: StudioState): string {
         }
       : {}),
     ...(state.triptych ? { tr: encodeTriptychTuple(state.triptych) } : {}),
+    ...(state.ribbon ? { rb: encodeRibbonTuple(state.ribbon) } : {}),
   };
 
   try {
@@ -298,6 +330,7 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
       : undefined;
 
     const triptych = decodeTriptychTuple(data.tr);
+    const ribbon = decodeRibbonTuple(data.rb);
 
     return {
       citySlug: data.citySlug,
@@ -314,6 +347,7 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
         ? { storyPins, showJourneyLine: data.pj !== 0 }
         : {}),
       ...(triptych ? { triptych } : {}),
+      ...(ribbon ? { ribbon } : {}),
     };
   } catch {
     return null;

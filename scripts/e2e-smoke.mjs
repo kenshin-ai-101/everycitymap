@@ -103,22 +103,47 @@ async function verifyApiGuards(baseUrl) {
   console.log(
     `[e2e-smoke] PASS /api/* guard & /api/og PNG checks (boundary=400/rl30, tide=200/s-maxage=900, og=${ogBuf.length}B)`
   );
-  const [sitemapRes, robotsRes] = await Promise.all([
+  const [sitemapRes, robotsRes, homeHtmlRes, cityHtmlRes, ribbonOgRes] = await Promise.all([
     fetch(`${baseUrl}/sitemap.xml`),
     fetch(`${baseUrl}/robots.txt`),
+    fetch(`${baseUrl}/`),
+    fetch(`${baseUrl}/city/tokyo`),
+    fetch(`${baseUrl}/api/og?mode=ribbon&city=tokyo&themes=contrast,ocean,cobalt,blueprint,midnight&angle=vertical&mat=dark`),
   ]);
-  const [sitemapXml, robotsTxt] = await Promise.all([sitemapRes.text(), robotsRes.text()]);
+  const [sitemapXml, robotsTxt, homeHtml, cityHtml] = await Promise.all([
+    sitemapRes.text(),
+    robotsRes.text(),
+    homeHtmlRes.text(),
+    cityHtmlRes.text(),
+  ]);
+  const ribbonOgBuf = Buffer.from(await ribbonOgRes.arrayBuffer());
+  const isRibbonPng =
+    ribbonOgBuf.length > 5000 &&
+    ribbonOgBuf[0] === 0x89 &&
+    ribbonOgBuf[1] === 0x50 &&
+    ribbonOgBuf[2] === 0x4e &&
+    ribbonOgBuf[3] === 0x47;
   if (
     sitemapRes.status !== 200 ||
     !sitemapXml.includes('/city/tokyo') ||
     !sitemapXml.includes('/city/venice') ||
     robotsRes.status !== 200 ||
     !robotsTxt.includes('Allow: /api/og') ||
-    !robotsTxt.includes('/sitemap.xml')
+    !robotsTxt.includes('/sitemap.xml') ||
+    !homeHtml.includes('application/ld+json') ||
+    !homeHtml.includes('WebApplication') ||
+    !cityHtml.includes('application/ld+json') ||
+    !cityHtml.includes('GeoCoordinates') ||
+    ribbonOgRes.status !== 200 ||
+    !isRibbonPng
   ) {
-    throw new Error(`[seo] Invalid sitemap.xml (${sitemapRes.status}) or robots.txt (${robotsRes.status})`);
+    throw new Error(
+      `[seo] Invalid SEO/JSON-LD/Ribbon OG check (sitemap=${sitemapRes.status}, robots=${robotsRes.status}, ribbonOg=${ribbonOgRes.status}/${ribbonOgBuf.length}B)`
+    );
   }
-  console.log('[e2e-smoke] PASS SEO /sitemap.xml (65 cities) & /robots.txt (Allow /api/og)');
+  console.log(
+    `[e2e-smoke] PASS SEO /sitemap.xml, /robots.txt, JSON-LD & ribbon /api/og (${ribbonOgBuf.length}B)`
+  );
 }
 
 async function main() {
@@ -352,6 +377,12 @@ async function main() {
     await page.waitForSelector('[data-testid="ribbon-print-marks-toggle"]', { timeout: 5000 });
     await page.locator('[data-testid="ribbon-print-marks-toggle"]').click();
     await page.locator('[data-testid="ribbon-print-marks-toggle"]').click();
+    await page.waitForSelector('[data-testid="ribbon-copy-link-btn"]', { timeout: 5000 });
+    const ribbonUrl = await page.locator('[data-testid="ribbon-copy-link-btn"]').getAttribute('data-share-url');
+    const ribbonPayload = decodeArtworkzPayload(ribbonUrl || '');
+    if (!ribbonUrl?.includes('mode=ribbon') || !Array.isArray(ribbonPayload?.rb)) {
+      throw new Error(`Expected ribbon share URL with ?mode=ribbon & #artworkz= rb payload, got ${ribbonUrl}`);
+    }
     await page.waitForSelector('[data-testid="ribbon-download-png-btn"]', { timeout: 5000 });
     await page.waitForSelector('[data-testid="ribbon-download-pdf-btn"]', { timeout: 5000 });
     await page.locator('[data-testid="theme-contact-sheet-modal"] button[aria-label="Close"]').first().click();

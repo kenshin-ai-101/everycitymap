@@ -23,6 +23,7 @@ import type {
   GpxRoute,
   LayerGroupId,
   MapLayerVisibility,
+  RibbonShareSnapshot,
   SectionAxisId,
   ThemeColorOverrides,
   ThemeColorTriplet,
@@ -112,6 +113,7 @@ export interface StudioOverlaysProps {
   onCloseExport: () => void;
   onOpenDeconstructFromFlat: () => void;
   contactSheetOpen: boolean;
+  ribbonInitialSnapshot: RibbonShareSnapshot | null;
   onCloseContactSheet: () => void;
   onSelectThemeFromSheet: (nextId: ThemeId) => void;
   triptychOpen: boolean;
@@ -187,6 +189,7 @@ export function StudioOverlays(props: StudioOverlaysProps) {
     onCloseExport,
     onOpenDeconstructFromFlat,
     contactSheetOpen,
+    ribbonInitialSnapshot,
     onCloseContactSheet,
     onSelectThemeFromSheet,
     triptychOpen,
@@ -310,11 +313,15 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           citySlug={citySlug}
           cityName={cityName}
           country={country}
+          timezone={timezone}
+          mode={mode}
           camera={camera}
           layers={layers}
+          atmosphere={atmosphere}
           activeThemeId={themeId}
           themeColorOverrides={themeColorOverrides}
           isDarkUi={isDarkUi}
+          ribbonInitialSnapshot={ribbonInitialSnapshot}
           onSelectTheme={onSelectThemeFromSheet}
           onDownloadedToast={showToast}
         />

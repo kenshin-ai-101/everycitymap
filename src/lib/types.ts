@@ -225,6 +225,12 @@ export interface TriptychShareSnapshot {
   baseZoom: number;
 }
 
+export interface RibbonShareSnapshot {
+  themes: ThemeId[];
+  angle: 'vertical' | 'diagonal';
+  darkFrame: boolean;
+}
+
 export interface StudioState {
   citySlug: string;
   cityName: string;
@@ -240,6 +246,7 @@ export interface StudioState {
   storyPins?: CustomStoryPin[];
   showJourneyLine?: boolean;
   triptych?: TriptychShareSnapshot;
+  ribbon?: RibbonShareSnapshot;
 }
 
 export interface SavedMap {

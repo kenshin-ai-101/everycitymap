@@ -17,6 +17,7 @@ import type {
   CameraState,
   LayerGroupId,
   MapLayerVisibility,
+  RibbonShareSnapshot,
   SavedMap,
   ThemeColorOverrides,
   ThemeColorTriplet,
@@ -78,6 +79,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
   const [themeColorOverrides, setThemeColorOverrides] = useState<ThemeColorOverrides>({});
   const [expandedColorThemeId, setExpandedColorThemeId] = useState<ThemeId | null>(null);
   const [contactSheetOpen, setContactSheetOpen] = useState(false);
+  const [ribbonSnapshot, setRibbonSnapshot] = useState<RibbonShareSnapshot | null>(null);
   const [triptychOpen, setTriptychOpen] = useState(false);
   const [triptychSnapshot, setTriptychSnapshot] = useState<TriptychShareSnapshot | null>(null);
   const [themeJsonOpen, setThemeJsonOpen] = useState(false);
@@ -230,6 +232,11 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     setTriptychOpen(true);
   }, []);
 
+  const handleHydrateRibbon = useCallback((snap: RibbonShareSnapshot) => {
+    setRibbonSnapshot(snap);
+    setContactSheetOpen(true);
+  }, []);
+
   const session = useStudioSessionSync({
     mapRef,
     initialSlug,
@@ -268,6 +275,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     onApplyThematic: them.handleThematicChange,
     replaceStoryPins: story.replacePins,
     onHydrateTriptych: handleHydrateTriptych,
+    onHydrateRibbon: handleHydrateRibbon,
     showToast,
     onEscapeKey: handleEscapeKey,
   });
@@ -600,7 +608,11 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
         onCloseExport={() => { setExportOpen(false); setExportInitHoliday(null); }}
         onOpenDeconstructFromFlat={() => void dec.handleStartDeconstruct(undefined, undefined, null)}
         contactSheetOpen={contactSheetOpen}
-        onCloseContactSheet={() => setContactSheetOpen(false)}
+        ribbonInitialSnapshot={ribbonSnapshot}
+        onCloseContactSheet={() => {
+          setContactSheetOpen(false);
+          setRibbonSnapshot(null);
+        }}
         onSelectThemeFromSheet={(nextId) => {
           setThemeId(nextId);
           setExpandedColorThemeId(null);

@@ -6,9 +6,11 @@
  */
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Crop, Download, FileText, Loader2, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Crop, Download, FileText, Link2, Loader2, Sparkles } from 'lucide-react';
+import { encodeArtworkz } from '@/lib/artworkz';
 import { formatCoordinates, triggerBlobDownload } from '@/lib/exportPackaging';
+import { buildRibbonShareQuery } from '@/lib/ogCardModel';
 import { canvasToPrintPdfBlob } from '@/lib/pdfExport';
 import {
   THEME_RIBBON_PRESETS,
@@ -17,8 +19,10 @@ import {
 } from '@/lib/themeRibbonRenderer';
 import { THEMES, getEffectiveThemeColors } from '@/lib/themes';
 import type {
+  AtmosphereState,
   CameraState,
   MapLayerVisibility,
+  RibbonShareSnapshot,
   ThemeColorOverrides,
   ThemeId,
 } from '@/lib/types';
@@ -29,11 +33,15 @@ export interface ThemeRibbonStudioProps {
   citySlug: string;
   cityName: string;
   country: string;
+  timezone: string;
+  mode: '2d' | '3d';
   camera: CameraState;
   layers: MapLayerVisibility;
+  atmosphere: AtmosphereState;
   thumbs: Partial<Record<ThemeId, string>>;
   themeColorOverrides: ThemeColorOverrides;
   isDarkUi: boolean;
+  initialSnapshot?: RibbonShareSnapshot | null;
   onDownloadedToast?: (msg: string) => void;
 }
 
@@ -41,31 +49,88 @@ export function ThemeRibbonStudio({
   citySlug,
   cityName,
   country,
+  timezone,
+  mode,
   camera,
   layers,
+  atmosphere,
   thumbs,
   themeColorOverrides,
   isDarkUi,
+  initialSnapshot,
   onDownloadedToast,
 }: ThemeRibbonStudioProps) {
   const { m, fmt } = useI18n();
-  const [selectedThemes, setSelectedThemes] = useState<ThemeId[]>([
-    'paper',
-    'terracotta',
-    'sunset',
-    'midnight',
-    'noir',
-  ]);
-  const [angle, setAngle] = useState<RibbonBandAngle>('diagonal');
-  const [darkFrame, setDarkFrame] = useState(false);
+  const [selectedThemes, setSelectedThemes] = useState<ThemeId[]>(
+    initialSnapshot?.themes && initialSnapshot.themes.length >= 2
+      ? initialSnapshot.themes
+      : ['paper', 'terracotta', 'sunset', 'midnight', 'noir']
+  );
+  const [angle, setAngle] = useState<RibbonBandAngle>(initialSnapshot?.angle ?? 'diagonal');
+  const [darkFrame, setDarkFrame] = useState(initialSnapshot?.darkFrame ?? false);
   const [hdQuality, setHdQuality] = useState<'4k' | 'instant'>('4k');
   const [printMarks, setPrintMarks] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [exporting, setExporting] = useState<'png' | 'pdf' | null>(null);
   const [renderProgress, setRenderProgress] = useState<{ done: number; total: number } | null>(null);
 
   const coordsText = formatCoordinates(camera.lat, camera.lng);
   const readyKey = selectedThemes.map((id) => (thumbs[id] ? '1' : '0')).join('');
+
+  // 构造双用途色带分享链接（?mode=ribbon&themes=... 供社交爬虫直出色带 OG 图，#artworkz= 供浏览器打开自动还原）
+  const { sharePath, shareUrl } = useMemo(() => {
+    const ribbon: RibbonShareSnapshot = {
+      themes: selectedThemes,
+      angle,
+      darkFrame,
+    };
+    const encoded = encodeArtworkz({
+      citySlug,
+      cityName,
+      country,
+      timezone,
+      theme: selectedThemes[0] ?? 'paper',
+      customColors: themeColorOverrides[selectedThemes[0] ?? 'paper'],
+      mode,
+      camera,
+      layers,
+      isolatedLayer: 'all',
+      atmosphere,
+      ribbon,
+    });
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://everycitymap.com';
+    const ogQuery = buildRibbonShareQuery({ themes: selectedThemes, angle, darkFrame });
+    const hash = encoded ? `#artworkz=${encoded}` : '';
+    const path = `/studio/${encodeURIComponent(citySlug)}${ogQuery}${hash}`;
+    return { sharePath: path, shareUrl: `${origin}${path}` };
+  }, [
+    selectedThemes,
+    angle,
+    darkFrame,
+    citySlug,
+    cityName,
+    country,
+    timezone,
+    themeColorOverrides,
+    mode,
+    camera,
+    layers,
+    atmosphere,
+  ]);
+
+  const handleCopyShareLink = () => {
+    if (typeof window !== 'undefined' && sharePath) {
+      window.history.replaceState(null, '', sharePath);
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(shareUrl).catch(() => {});
+      }
+    }
+    setCopiedShare(true);
+    onDownloadedToast?.(m.studio.ribbonShareCopied);
+    setTimeout(() => setCopiedShare(false), 2400);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -334,6 +399,21 @@ export function ThemeRibbonStudio({
             <span className="rounded-full bg-current/12 px-2 py-0.5 text-[10px] font-semibold">
               {printMarks ? '3mm ON' : 'OFF'}
             </span>
+          </button>
+          <button
+            type="button"
+            disabled={exporting !== null}
+            data-testid="ribbon-copy-link-btn"
+            data-share-url={shareUrl}
+            onClick={handleCopyShareLink}
+            className={`flex w-full items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+              copiedShare
+                ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
+                : 'border-current/20 hover:bg-current/8'
+            }`}
+          >
+            {copiedShare ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+            <span>{copiedShare ? m.studio.ribbonShareCopied : m.studio.ribbonCopyLinkBtn}</span>
           </button>
           <div className="grid grid-cols-2 gap-2">
           <button

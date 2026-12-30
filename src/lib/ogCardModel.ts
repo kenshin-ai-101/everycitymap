@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ./cities 的 getCityBySlug/CURATED_CITIES、./themes 的 THEMES/getTheme 与 ./types
- * [OUTPUT]: 对外提供 SITE_URL、OgCardVariant、OgCardCityItem、OgCardModel、OgMapArtGeometry、OgImageQueryParams、buildOgImageUrl、buildTriptychShareQuery、generateDeterministicCityArt 与 resolveOgCardModel
+ * [OUTPUT]: 对外提供 SITE_URL、OgCardVariant、OgCardCityItem、OgCardModel、OgMapArtGeometry、OgImageQueryParams、buildOgImageUrl、buildTriptychShareQuery、buildRibbonShareQuery、generateDeterministicCityArt 与 resolveOgCardModel
  * [POS]: lib 的动态 OG 社交分享卡纯数据与确定性地图矢量纹理模型（零 DOM/Next/打包依赖），被 /api/og 路由、页面 generateMetadata 与单元测试共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -18,13 +18,16 @@ export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || 'https://everycitymap.com'
 ).replace(/\/+$/, '');
 
-export type OgCardVariant = 'brand' | 'city' | 'triptych';
+export type OgCardVariant = 'brand' | 'city' | 'triptych' | 'ribbon';
 
 export interface OgImageQueryParams {
   city?: string;
   theme?: string;
-  mode?: 'triptych';
+  mode?: 'triptych' | 'ribbon';
   cities?: string[];
+  themes?: string[];
+  angle?: 'vertical' | 'diagonal';
+  darkFrame?: boolean;
   title?: string;
 }
 
@@ -57,6 +60,8 @@ export interface OgCardModel {
   badge: string;
   primaryCity: OgCardCityItem;
   triptychCities?: [OgCardCityItem, OgCardCityItem, OgCardCityItem];
+  ribbonBands?: OgCardCityItem[];
+  ribbonDarkFrame?: boolean;
   brandRibbonSwatches: Array<{ id: ThemeId; bg: string; road: string; water: string }>;
 }
 
@@ -82,6 +87,19 @@ export function buildOgImageUrl(params: OgImageQueryParams = {}): string {
     if (params.title?.trim()) {
       sp.set('title', params.title.trim().slice(0, 48));
     }
+  } else if (params.mode === 'ribbon') {
+    sp.set('mode', 'ribbon');
+    if (params.city?.trim()) {
+      sp.set('city', params.city.trim().toLowerCase());
+    }
+    const validThemes = (params.themes ?? [])
+      .filter((t) => VALID_THEME_IDS.has(t))
+      .slice(0, 6);
+    if (validThemes.length >= 2) {
+      sp.set('themes', validThemes.join(','));
+    }
+    if (params.angle === 'vertical') sp.set('angle', 'vertical');
+    if (params.darkFrame) sp.set('mat', 'dark');
   } else if (params.city?.trim()) {
     sp.set('city', params.city.trim().toLowerCase());
   }
@@ -90,6 +108,21 @@ export function buildOgImageUrl(params: OgImageQueryParams = {}): string {
   }
   const qs = sp.toString();
   return qs ? `/api/og?${qs}` : '/api/og';
+}
+
+/** 构造挂在多主题色带分享 URL 上的轻量查询串，供社交爬虫（不发 hash）直出色带 OG 预览图 */
+export function buildRibbonShareQuery(params: {
+  themes: readonly ThemeId[];
+  angle?: 'vertical' | 'diagonal';
+  darkFrame?: boolean;
+}): string {
+  const sp = new URLSearchParams();
+  sp.set('mode', 'ribbon');
+  const valid = params.themes.filter((t) => VALID_THEME_IDS.has(t)).slice(0, 6);
+  if (valid.length >= 2) sp.set('themes', valid.join(','));
+  if (params.angle === 'vertical') sp.set('angle', 'vertical');
+  if (params.darkFrame) sp.set('mat', 'dark');
+  return `?${sp.toString()}`;
 }
 
 /** 构造挂在三城分享 URL 上的轻量查询串，供社交爬虫（不发 hash）直出三联 OG 预览图 */
@@ -237,12 +270,14 @@ function buildCityCardItem(slugRaw: string, themeOverride?: string): OgCardCityI
   };
 }
 
-/** 根据查询参数解析完整的动态 OG 卡片数据模型（品牌主卡 / 65 城单城画廊卡 / 三城联画卡） */
+/** 根据查询参数解析完整的动态 OG 卡片数据模型（品牌主卡 / 65 城单城画廊卡 / 三城联画卡 / 多主题色带拼图卡） */
 export function resolveOgCardModel(params: {
   city?: string | null;
   theme?: string | null;
   mode?: string | null;
   cities?: string | null;
+  themes?: string | null;
+  mat?: string | null;
   title?: string | null;
 }): OgCardModel {
   const ribbonIds: ThemeId[] = ['paper', 'terracotta', 'sunset', 'cobalt', 'midnight', 'cyberpunk'];
@@ -255,6 +290,37 @@ export function resolveOgCardModel(params: {
       water: t.palette.water,
     };
   });
+
+  if (params.mode === 'ribbon') {
+    const citySlug = params.city?.trim() || 'tokyo';
+    const rawThemes = (params.themes ?? 'paper,terracotta,sunset,midnight,noir')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => VALID_THEME_IDS.has(s))
+      .slice(0, 6);
+    const chosen: ThemeId[] =
+      rawThemes.length >= 2
+        ? (rawThemes as ThemeId[])
+        : ['paper', 'terracotta', 'sunset', 'midnight', 'noir'];
+    const bands = chosen.map((tId) => buildCityCardItem(citySlug, tId));
+    const darkMat = params.mat === 'dark';
+    return {
+      variant: 'ribbon',
+      headline: bands[0].name.toUpperCase(),
+      subtitle: [
+        bands[0].country ? bands[0].country.toUpperCase() : '',
+        bands[0].coordinatesText,
+        bands.map((b) => b.themeName.toUpperCase()).join(' / '),
+      ]
+        .filter(Boolean)
+        .join('  ·  '),
+      badge: `${bands.length}-THEME RIBBON COLLAGE`,
+      primaryCity: bands[0],
+      ribbonBands: bands,
+      ribbonDarkFrame: darkMat,
+      brandRibbonSwatches,
+    };
+  }
 
   if (params.mode === 'triptych') {
     const rawList = (params.cities ?? 'tokyo,paris,newyork')

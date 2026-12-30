@@ -150,6 +150,8 @@ export const enCore: MessagesCore = {
     ribbonPickThemes: 'Sequence (2–6 themes)',
     ribbonQuality4k: '4K Offscreen HD',
     ribbonQualityInstant: 'Instant Preview',
+    ribbonCopyLinkBtn: 'Copy Ribbon Share Link',
+    ribbonShareCopied: 'Ribbon share link copied',
     ribbonDownloadPng: 'Download Ribbon PNG',
     ribbonDownloaded: 'Saved Theme Ribbon poster for {city}',
     triptychEntryBtn: '3-City Triptych Studio',

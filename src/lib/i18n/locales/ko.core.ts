@@ -149,6 +149,8 @@ export const koCore: MessagesCore = {
     ribbonPickThemes: '테마 순서 (2–6개)',
     ribbonQuality4k: '4K 오프스크린 HD',
     ribbonQualityInstant: '빠른 합성',
+    ribbonCopyLinkBtn: '리본 공유 링크 복사',
+    ribbonShareCopied: '리본 공유 링크를 복사했습니다',
     ribbonDownloadPng: '리본 포스터 PNG 저장',
     ribbonDownloaded: '{city} 테마 리본 포스터를 저장했습니다',
     triptychEntryBtn: '3도시 트립티크 스튜디오',

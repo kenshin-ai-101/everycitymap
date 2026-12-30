@@ -150,6 +150,8 @@ export const deCore: MessagesCore = {
     ribbonPickThemes: 'Abfolge (2–6 Themen)',
     ribbonQuality4k: '4K Offscreen HD',
     ribbonQualityInstant: 'Sofort-Export',
+    ribbonCopyLinkBtn: 'Streifen-Link kopieren',
+    ribbonShareCopied: 'Streifen-Link kopiert',
     ribbonDownloadPng: 'Streifen-Poster PNG',
     ribbonDownloaded: 'Themen-Streifen-Poster für {city} gespeichert',
     triptychEntryBtn: '3-Städte-Triptychon',

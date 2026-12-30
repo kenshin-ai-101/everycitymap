@@ -62,12 +62,13 @@ exportPresets.ts: 社交/打印/壁纸导出尺寸预设与纸张规格
 exportTiers.ts: 导出三档规则（对齐 everycitymap.com）——社交预览（平面长边 ≤1080 / 3D 1600，带 everycitymap.com 签名）、单城高清（印刷预设原生 300 DPI，否则长边 6400）、全城通享（长边 8000）；画面内容三档一致，差异只在分辨率与签名
 holidayFrames.ts: 节日卡片画框主题元数据、礼物标记、矢量装饰图元及节日海报背景/页脚渲染器
 shareCardRenderer.ts: 编辑风与节日风二维码分享卡片 Canvas 渲染器（renderEditorialShareCardCanvas），复用 holidayFrames 装饰图元
-artworkz.ts: StudioState（含路网粗细、暗黑霓虹发光、自定义地标钉、旅程线与人生三城三联快照）的 URL hash 压缩编解码与本地收藏持久化
+artworkz.ts: StudioState（含路网粗细、暗黑霓虹发光、自定义地标钉、旅程线、人生三城与多主题色带快照）的 URL hash 压缩编解码与本地收藏持久化
 gpx.ts: GPX 解析、路线统计与示例路线
 reverseGeocode.ts: 客户端反向地理编码（调用 /api/reverse-geocode，失败回退策展城市/坐标），haversine 与 slug 工具
 reverseGeocodeParser.ts: 反向地理编码纯数据与多源解析层（直辖市词典、8 语言兜底文案、行政区后缀清洗、BigDataCloud 与 Nominatim 城市级解析器），被 /api/reverse-geocode 与单测消费
 apiGuard.ts: 服务端 API 边缘缓存策略（含 ogCard 7 天 CDN 缓存）、有界 LRU+TTL 内存缓存、按 IP 滑动窗口限流与严格经纬度/Web Mercator 边界校验器，被全部 6 条 /api/* 路由复用
-ogCardModel.ts: 动态 OG 社交分享卡纯数据、SITE_URL、三城分享查询串构造器与确定性城市矢量纹理模型（零 DOM/Next/打包依赖），被 /api/og、sitemap/robots 与页面 generateMetadata 消费
+ogCardModel.ts: 动态 OG 社交分享卡纯数据、SITE_URL、三城/色带分享查询串构造器与确定性城市矢量纹理模型（零 DOM/Next/打包依赖），被 /api/og、sitemap/robots 与页面 generateMetadata 消费
+structuredData.ts: 零客户端 JS 开销的 Schema.org JSON-LD 结构化数据生成器（首页 WebApplication+Organization、65 城指南 CreativeWork+GeoCoordinates+BreadcrumbList 与防 XSS 序列化器）
 mapProtocols.ts: MapLibre 自定义协议注册中心——relief（Imhof 晕渲）、vtdense（密集分区）、vtfood（饮食点）、vtpubliclife（公共生活设施）、contour（等高线）；专题瓦片生产逻辑在 thematic/
 webglSupport.ts: MapLibre 专属 WebGL2 分级降级工厂与错误详情提取器（无 Three.js 依赖），被 MapCanvas、deconstructCapture、exportEngine 与 ThemeContactSheetModal 复用
 webglThreeSupport.ts: Three.js 专属 WebGLRenderer 分级降级工厂，仅被 3D 剖面舞台装配模块按需加载

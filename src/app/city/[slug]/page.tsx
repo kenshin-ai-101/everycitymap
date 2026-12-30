@@ -9,6 +9,7 @@ import { notFound } from 'next/navigation';
 import { CityGuideClient } from '@/components/CityGuideClient';
 import { CURATED_CITIES, getCityBySlug } from '@/lib/cities';
 import { buildOgImageUrl } from '@/lib/ogCardModel';
+import { buildCityGuideJsonLd, serializeJsonLd } from '@/lib/structuredData';
 
 export function generateStaticParams() {
   return CURATED_CITIES.map((c) => ({ slug: c.slug }));
@@ -52,5 +53,14 @@ export default async function CityGuidePage({
   const city = getCityBySlug(slug);
   if (!city) notFound();
 
-  return <CityGuideClient city={city} />;
+  const jsonLd = serializeJsonLd(buildCityGuideJsonLd(city));
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLd }}
+      />
+      <CityGuideClient city={city} />
+    </>
+  );
 }

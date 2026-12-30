@@ -15,6 +15,9 @@ interface StudioPageProps {
     theme?: string;
     mode?: string;
     cities?: string;
+    themes?: string;
+    angle?: string;
+    mat?: string;
     title?: string;
     panel?: string;
     deconstruct?: string;
@@ -37,6 +40,38 @@ export async function generateMetadata({
     query.name?.trim() ||
     curated?.name ||
     decodeURIComponent(slug).replace(/[-_]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+  if (query.mode === 'ribbon') {
+    const ribbonThemes = (query.themes ?? 'paper,terracotta,sunset,midnight,noir')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    const ogUrl = buildOgImageUrl({
+      mode: 'ribbon',
+      city: curated?.slug ?? slug,
+      themes: ribbonThemes,
+      angle: query.angle === 'vertical' ? 'vertical' : 'diagonal',
+      darkFrame: query.mat === 'dark',
+    });
+    const title = `${label} · ${Math.max(2, ribbonThemes.length)}-Theme Ribbon Poster · EveryCityMap`;
+    const description = `Multi-theme spectrum ribbon map collage of ${label} in 4K offscreen vector quality, room mockup previews, and 300 DPI print PDF.`;
+    return {
+      title,
+      description,
+      openGraph: {
+        title,
+        description,
+        images: [{ url: ogUrl, width: 1200, height: 630, alt: `${label} theme ribbon collage` }],
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title,
+        description,
+        images: [ogUrl],
+      },
+    };
+  }
 
   if (query.mode === 'triptych') {
     const rawCities = (query.cities ?? `${slug},paris,newyork`)

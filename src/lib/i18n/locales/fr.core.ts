@@ -150,6 +150,8 @@ export const frCore: MessagesCore = {
     ribbonPickThemes: 'Séquence (2–6 thèmes)',
     ribbonQuality4k: '4K Haute Définition',
     ribbonQualityInstant: 'Rendu rapide',
+    ribbonCopyLinkBtn: 'Copier le lien des bandes',
+    ribbonShareCopied: 'Lien des bandes copié',
     ribbonDownloadPng: 'Télécharger PNG',
     ribbonDownloaded: 'Affiche multi-bandes enregistrée pour {city}',
     triptychEntryBtn: 'Atelier Triptyque 3 villes',

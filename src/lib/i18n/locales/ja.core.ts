@@ -150,6 +150,8 @@ export const jaCore: MessagesCore = {
     ribbonPickThemes: '帯の並び（2〜6テーマ）',
     ribbonQuality4k: '4K オフスクリーン HD',
     ribbonQualityInstant: '高速合成',
+    ribbonCopyLinkBtn: '帯ポスター共有リンクをコピー',
+    ribbonShareCopied: '共有リンクをコピーしました',
     ribbonDownloadPng: '帯ポスター PNG 保存',
     ribbonDownloaded: '{city} のテーマ帯ポスターを保存しました',
     triptychEntryBtn: '3都市トリプティク工房',

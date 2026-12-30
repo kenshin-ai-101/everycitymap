@@ -238,6 +238,8 @@ export interface MessagesCore {
     ribbonPickThemes: string;
     ribbonQuality4k: string;
     ribbonQualityInstant: string;
+    ribbonCopyLinkBtn: string;
+    ribbonShareCopied: string;
     ribbonDownloadPng: string;
     ribbonDownloaded: string;
     triptychEntryBtn: string;

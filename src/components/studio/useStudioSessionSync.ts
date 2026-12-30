@@ -30,6 +30,7 @@ import type {
   CustomStoryPin,
   LayerGroupId,
   MapLayerVisibility,
+  RibbonShareSnapshot,
   StudioState,
   ThemeColorOverrides,
   ThemeId,
@@ -143,6 +144,7 @@ export interface UseStudioSessionSyncOptions {
     targetSlug?: string
   ) => void;
   onHydrateTriptych?: (snapshot: TriptychShareSnapshot) => void;
+  onHydrateRibbon?: (snapshot: RibbonShareSnapshot) => void;
   showToast: (msg: string) => void;
   onEscapeKey: () => void;
 }
@@ -185,6 +187,7 @@ export function useStudioSessionSync({
   onApplyThematic,
   replaceStoryPins,
   onHydrateTriptych,
+  onHydrateRibbon,
   showToast,
   onEscapeKey,
 }: UseStudioSessionSyncOptions) {
@@ -226,6 +229,8 @@ export function useStudioSessionSync({
           }
           if (decoded.triptych) {
             onHydrateTriptych?.(decoded.triptych);
+          } else if (decoded.ribbon) {
+            onHydrateRibbon?.(decoded.ribbon);
           }
         }
       }
@@ -244,6 +249,7 @@ export function useStudioSessionSync({
     initialSlug,
     mapRef,
     onHydrateTriptych,
+    onHydrateRibbon,
     replaceStoryPins,
     setAtmosphere,
     setCamera,

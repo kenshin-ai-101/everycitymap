@@ -150,6 +150,8 @@ export const esCore: MessagesCore = {
     ribbonPickThemes: 'Secuencia (2–6 temas)',
     ribbonQuality4k: '4K Alta Definición',
     ribbonQualityInstant: 'Síntesis rápida',
+    ribbonCopyLinkBtn: 'Copiar enlace de bandas',
+    ribbonShareCopied: 'Enlace de bandas copiado',
     ribbonDownloadPng: 'Descargar póster PNG',
     ribbonDownloaded: 'Póster de bandas guardado para {city}',
     triptychEntryBtn: 'Tríptico de 3 ciudades',

@@ -17,8 +17,10 @@ import {
 } from '@/lib/themeRibbonRenderer';
 import { THEMES, getEffectiveThemeColors } from '@/lib/themes';
 import type {
+  AtmosphereState,
   CameraState,
   MapLayerVisibility,
+  RibbonShareSnapshot,
   ThemeCategory,
   ThemeColorOverrides,
   ThemeId,
@@ -32,11 +34,16 @@ export interface ThemeContactSheetModalProps {
   citySlug: string;
   cityName: string;
   country: string;
+  timezone: string;
+  mode: '2d' | '3d';
   camera: CameraState;
   layers: MapLayerVisibility;
+  atmosphere: AtmosphereState;
   activeThemeId: ThemeId;
   themeColorOverrides: ThemeColorOverrides;
   isDarkUi: boolean;
+  initialViewMode?: 'grid' | 'ribbon';
+  ribbonInitialSnapshot?: RibbonShareSnapshot | null;
   onSelectTheme: (themeId: ThemeId) => void;
   onDownloadedToast?: (msg: string) => void;
 }
@@ -47,16 +54,23 @@ export function ThemeContactSheetModal({
   citySlug,
   cityName,
   country,
+  timezone,
+  mode,
   camera,
   layers,
+  atmosphere,
   activeThemeId,
   themeColorOverrides,
   isDarkUi,
+  initialViewMode = 'grid',
+  ribbonInitialSnapshot,
   onSelectTheme,
   onDownloadedToast,
 }: ThemeContactSheetModalProps) {
   const { m, fmt } = useI18n();
-  const [viewMode, setViewMode] = useState<'grid' | 'ribbon'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'ribbon'>(
+    ribbonInitialSnapshot ? 'ribbon' : initialViewMode
+  );
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | ThemeCategory>('ALL');
   const [thumbs, setThumbs] = useState<Partial<Record<ThemeId, string>>>({});
   const [exportingSheet, setExportingSheet] = useState(false);
@@ -427,11 +441,15 @@ export function ThemeContactSheetModal({
             citySlug={citySlug}
             cityName={cityName}
             country={country}
+            timezone={timezone}
+            mode={mode}
             camera={camera}
             layers={layers}
+            atmosphere={atmosphere}
             thumbs={thumbs}
             themeColorOverrides={themeColorOverrides}
             isDarkUi={isDarkUi}
+            initialSnapshot={ribbonInitialSnapshot}
             onDownloadedToast={onDownloadedToast}
           />
         ) : (

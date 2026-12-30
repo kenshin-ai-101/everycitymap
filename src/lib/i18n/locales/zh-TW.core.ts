@@ -145,6 +145,8 @@ export const zhTWCore: MessagesCore = {
     ribbonPickThemes: '自選色帶序列（2–6 套）',
     ribbonQuality4k: '4K 離屏超清',
     ribbonQualityInstant: '快速合成',
+    ribbonCopyLinkBtn: '複製色帶分享連結',
+    ribbonShareCopied: '已複製色帶分享連結',
     ribbonDownloadPng: '下載色帶海報 PNG',
     ribbonDownloaded: '已儲存 {city} 的多主題色帶拼圖',
     triptychEntryBtn: '多城三聯掛畫工坊',

@@ -104,6 +104,8 @@ export async function GET(request: Request) {
     theme: searchParams.get('theme'),
     mode: searchParams.get('mode'),
     cities: searchParams.get('cities'),
+    themes: searchParams.get('themes'),
+    mat: searchParams.get('mat'),
     title: searchParams.get('title'),
   });
 
@@ -111,6 +113,101 @@ export async function GET(request: Request) {
     EDGE_CACHE_POLICIES.ogCard,
     buildRateLimitHeaders(rl)
   );
+
+  if (model.variant === 'ribbon' && model.ribbonBands) {
+    const dark = Boolean(model.ribbonDarkFrame);
+    const matBg = dark ? '#0d1117' : '#faf8f4';
+    const ink = dark ? '#f4f6fb' : '#14171c';
+    const muted = dark ? 'rgba(244,246,251,0.62)' : 'rgba(20,23,28,0.58)';
+    const seamCol = dark ? 'rgba(255,255,255,0.45)' : 'rgba(250,248,244,0.92)';
+    const borderCol = dark ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.15)';
+    const bands = model.ribbonBands;
+    const bandW = Math.floor(1088 / bands.length);
+
+    return new ImageResponse(
+      (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            backgroundColor: matBg,
+            color: ink,
+            padding: '34px 54px 32px',
+            fontFamily: 'serif',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {bands.map((b, idx) => (
+                  <div
+                    key={`${b.themeId}-${idx}`}
+                    style={{
+                      width: 24,
+                      height: 8,
+                      borderRadius: 999,
+                      backgroundColor: b.swatches[2] || b.palette.roadMotorway,
+                    }}
+                  />
+                ))}
+              </div>
+              <div style={{ fontSize: 15, letterSpacing: 4, fontWeight: 700, color: muted }}>
+                {model.badge}
+              </div>
+            </div>
+            <div style={{ fontSize: 15, letterSpacing: 2, color: muted }}>EVERYCITYMAP.COM</div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              width: 1092,
+              height: 396,
+              border: `2px solid ${borderCol}`,
+              overflow: 'hidden',
+              marginTop: 12,
+              marginBottom: 14,
+            }}
+          >
+            {bands.map((b, idx) => (
+              <div
+                key={`band-${b.themeId}-${idx}`}
+                style={{
+                  display: 'flex',
+                  width: idx === bands.length - 1 ? 1088 - bandW * (bands.length - 1) : bandW,
+                  height: 392,
+                  overflow: 'hidden',
+                  borderRight: idx < bands.length - 1 ? `2px solid ${seamCol}` : 'none',
+                }}
+              >
+                {renderMiniMapSvg(b, bandW, 392)}
+              </div>
+            ))}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <div style={{ display: 'flex', fontSize: 40, fontWeight: 700, letterSpacing: 8 }}>
+              {model.headline}
+            </div>
+            <div style={{ display: 'flex', fontSize: 14, letterSpacing: 2, color: muted }}>
+              {model.subtitle}
+            </div>
+          </div>
+        </div>
+      ),
+      { width: 1200, height: 630, headers }
+    );
+  }
 
   if (model.variant === 'triptych' && model.triptychCities) {
     const dark = model.primaryCity.isDarkUi;

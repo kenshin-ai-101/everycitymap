@@ -111,11 +111,17 @@ import {
 } from '@/lib/svgPosterBuilder';
 import {
   buildOgImageUrl,
+  buildRibbonShareQuery,
   buildTriptychShareQuery,
   generateDeterministicCityArt,
   resolveOgCardModel,
   SITE_URL,
 } from '@/lib/ogCardModel';
+import {
+  buildCityGuideJsonLd,
+  buildHomeJsonLd,
+  serializeJsonLd,
+} from '@/lib/structuredData';
 import {
   BoundedTtlCache,
   buildEdgeCacheHeaders,
@@ -619,7 +625,32 @@ test('apiGuard: bounded LRU+TTL cache, sliding-window rate limiter, edge headers
     buildTriptychShareQuery({ cities: ['tokyo', 'paris', 'newyork'], theme: 'midnight', title: 'HOME' }),
     '?mode=triptych&cities=tokyo%2Cparis%2Cnewyork&theme=midnight&title=HOME'
   );
+  assert.equal(
+    buildRibbonShareQuery({ themes: ['paper', 'sunset', 'noir'], angle: 'vertical', darkFrame: true }),
+    '?mode=ribbon&themes=paper%2Csunset%2Cnoir&angle=vertical&mat=dark'
+  );
   assert.ok(SITE_URL.startsWith('http'));
+
+  const ribbonCard = resolveOgCardModel({
+    city: 'tokyo',
+    mode: 'ribbon',
+    themes: 'paper,sunset,midnight,noir',
+    mat: 'dark',
+  });
+  assert.equal(ribbonCard.variant, 'ribbon');
+  assert.equal(ribbonCard.ribbonBands?.length, 4);
+  assert.equal(ribbonCard.ribbonDarkFrame, true);
+
+  // JSON-LD structured data & XSS-safe script serialization
+  const homeLd = buildHomeJsonLd();
+  assert.equal(homeLd['@context'], 'https://schema.org');
+  assert.equal(homeLd['@graph'].length, 2);
+  const tokyoCity = getCityBySlug('tokyo')!;
+  const cityLd = buildCityGuideJsonLd(tokyoCity);
+  assert.equal(cityLd['@graph'].length, 2);
+  const serializedSafe = serializeJsonLd({ note: '</script><script>alert(1)</script>' });
+  assert.ok(!serializedSafe.includes('</script>'), 'JSON-LD serializer must escape < characters');
+  assert.ok(serializedSafe.includes('\\u003c/script>'));
   assert.equal(resolveOgCardModel({}).variant, 'brand');
   const tokyoCard = resolveOgCardModel({ city: 'tokyo', theme: 'cyberpunk' });
   assert.equal(tokyoCard.variant, 'city');
@@ -784,6 +815,37 @@ test('artworkz & posterMockupRenderer: round-trips StoryPins in URL hash and com
   assert.equal(decodedTriptych?.triptych?.darkFrame, true);
   assert.equal(decodedTriptych?.triptych?.seriesTitle, 'HOME · UNIVERSITY · LIFE');
   assert.equal(decodedTriptych?.triptych?.baseZoom, 11.8);
+
+  // Multi-theme Ribbon Collage #artworkz= round-trip
+  const encodedRibbon = encodeArtworkz({
+    citySlug: 'tokyo',
+    cityName: 'Tokyo',
+    country: 'Japan',
+    timezone: 'Asia/Tokyo',
+    theme: 'paper',
+    mode: '2d',
+    camera: { lng: 139.6503, lat: 35.6762, zoom: 12, bearing: 0, pitch: 0 },
+    layers: {
+      hideAllLabels: false,
+      showPoi: false,
+      showPlaceLabels: false,
+      showRoadLabels: false,
+      showBuildings: true,
+    },
+    isolatedLayer: 'all',
+    atmosphere: { live: false, minutes: 720, month: 5, weather: 'clear' },
+    ribbon: {
+      themes: ['contrast', 'ocean', 'cobalt', 'blueprint', 'midnight'],
+      angle: 'vertical',
+      darkFrame: true,
+    },
+  });
+  const decodedRibbon = decodeArtworkz(`#artworkz=${encodedRibbon}`);
+  assert.deepEqual(decodedRibbon?.ribbon, {
+    themes: ['contrast', 'ocean', 'cobalt', 'blueprint', 'midnight'],
+    angle: 'vertical',
+    darkFrame: true,
+  });
 
   assert.equal(Object.keys(FRAME_STYLES).length, 3);
   const portrait = computeMockupFrameRect(1000, 1500, {
