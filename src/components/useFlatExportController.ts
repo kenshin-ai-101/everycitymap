@@ -173,6 +173,7 @@ export function useFlatExportController(
   );
   const [subtitle, setSubtitle] = useState('');
   const [showCoords, setShowCoords] = useState(true);
+  const [svgPrintMarks, setSvgPrintMarks] = useState(false);
   const [edgeFade, setEdgeFade] = useState(false);
   const [giftMark, setGiftMark] = useState<GiftMarkId>('none');
   const [holidayFrame, setHolidayFrame] = useState<HolidayFrameId>(initialHolidayFrame);
@@ -546,12 +547,14 @@ export function useFlatExportController(
         showCityName,
         subtitle,
         showCoords,
+        includePrintMarks: svgPrintMarks,
         onProgress: (p) => {
           setProgress(p);
           setStatusText(renderProgressText(m, p));
         },
       });
-      triggerBlobDownload(svgBlob, `everycitymap-${citySlug}-${themeId}-vector.svg`);
+      const printSuffix = svgPrintMarks ? '-print-bleed' : '';
+      triggerBlobDownload(svgBlob, `everycitymap-${citySlug}-${themeId}-vector${printSuffix}.svg`);
       showDownloadToast(
         fmt(m.export.downloadedToast, {
           preset: `${preset.name} SVG`,
@@ -629,6 +632,8 @@ export function useFlatExportController(
     setSubtitle,
     showCoords,
     setShowCoords,
+    svgPrintMarks,
+    setSvgPrintMarks,
     edgeFade,
     setEdgeFade,
     giftMark,

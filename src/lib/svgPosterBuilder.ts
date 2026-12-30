@@ -1,16 +1,86 @@
 /**
  * [INPUT]: 依赖 ./customStoryPins 的 ProjectedPosterPin/STORY_PIN_ICON_SYMBOLS、./posterTypography 与 ./types
- * [OUTPUT]: 对外提供 SvgLayerBuckets、SvgPosterLayoutRect、VectorPosterSvgOptions、computeSvgPosterLayout、escapeXml、pointsToSvgPolylinePath、ringsToSvgPolygonPath 与 buildVectorPosterSvg
- * [POS]: lib 的纯真矢量分层 SVG 海报文档构建器（零 MapLibre/DOM 依赖），支持全部 5 套海报版式（Poster/Editorial/Gallery/Swiss/Minimal）与暗黑霓虹发光滤镜
+ * [OUTPUT]: 对外提供 SvgLayerBuckets、SvgPosterLayoutRect、SvgBleedGeometry、VectorPosterSvgOptions、computeSvgPosterLayout、computeSvgBleedGeometry、getSvgFontImportCss、escapeXml、pointsToSvgPolylinePath、ringsToSvgPolygonPath 与 buildVectorPosterSvg
+ * [POS]: lib 的纯真矢量分层 SVG 海报文档构建器（零 MapLibre/DOM 依赖），支持全部 5 套海报版式、Google Fonts CSS 嵌入、暗黑霓虹发光滤镜与专业印厂 3mm 出血及裁切/套准标记
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { STORY_PIN_ICON_SYMBOLS, type ProjectedPosterPin } from './customStoryPins';
 import {
   getPosterFontFamily,
   POSTER_DISPLAY_SPACING_EM,
+  POSTER_FONT_SPECS,
   posterTitleText,
 } from './posterTypography';
 import type { PosterFontStyle, PosterOverlayStyle } from './types';
+
+export interface SvgBleedGeometry {
+  effectiveBleedMm: number;
+  outerMarginMm: number;
+  pxPerMm: number;
+  bleedPx: number;
+  outerMarginPx: number;
+  totalW: number;
+  totalH: number;
+  totalWidthMm: number;
+  totalHeightMm: number;
+}
+
+const BUILTIN_GOOGLE_FONT_QUERIES: Record<'serif' | 'sans' | 'mono', string> = {
+  serif: 'Merriweather:wght@700',
+  sans: 'Open+Sans:wght@500;600;700',
+  mono: 'Fira+Mono:wght@400;500;700',
+};
+
+/** 生成内嵌于 SVG <defs><style> 的 Google Fonts @import 规则，让 Figma/Illustrator/浏览器准确还原所选字体 */
+export function getSvgFontImportCss(posterFont: PosterFontStyle): string {
+  const spec = POSTER_FONT_SPECS.find((s) => s.id === posterFont);
+  const primaryQuery =
+    spec?.googleQuery ??
+    BUILTIN_GOOGLE_FONT_QUERIES[
+      posterFont === 'sans' || posterFont === 'mono' ? posterFont : 'serif'
+    ];
+  const queries = Array.from(
+    new Set([
+      primaryQuery,
+      BUILTIN_GOOGLE_FONT_QUERIES.sans,
+      BUILTIN_GOOGLE_FONT_QUERIES.mono,
+    ])
+  );
+  const params = queries.map((q) => `family=${q}`).join('&');
+  return `@import url('https://fonts.googleapis.com/css2?${params}&display=swap');`;
+}
+
+/** 计算专业印厂出血区（默认 3mm）与外置裁切线安全区（+7mm）精确几何 */
+export function computeSvgBleedGeometry(
+  width: number,
+  height: number,
+  physicalWidthMm: number,
+  physicalHeightMm: number,
+  bleedMm: number = 0,
+  includePrintMarks: boolean = false
+): SvgBleedGeometry {
+  const safePhysW = Math.max(10, physicalWidthMm);
+  const pxPerMm = width / safePhysW;
+  const effectiveBleedMm = includePrintMarks
+    ? Math.max(2, bleedMm > 0 ? bleedMm : 3)
+    : Math.max(0, bleedMm);
+  const outerMarginMm = includePrintMarks ? effectiveBleedMm + 7 : effectiveBleedMm;
+  const bleedPx = Number((effectiveBleedMm * pxPerMm).toFixed(2));
+  const outerMarginPx = Number((outerMarginMm * pxPerMm).toFixed(2));
+  const totalW = Number((width + outerMarginPx * 2).toFixed(1));
+  const totalH = Number((height + outerMarginPx * 2).toFixed(1));
+  return {
+    effectiveBleedMm,
+    outerMarginMm,
+    pxPerMm,
+    bleedPx,
+    outerMarginPx,
+    totalW,
+    totalH,
+    totalWidthMm: physicalWidthMm + outerMarginMm * 2,
+    totalHeightMm: physicalHeightMm + outerMarginMm * 2,
+  };
+}
 
 export interface SvgPosterLayoutRect {
   padX: number;
@@ -115,6 +185,12 @@ export interface VectorPosterSvgOptions {
   roadWeightFactor?: number;
   /** 暗黑主题启用 SVG 霓虹高斯发光滤镜与亮芯 */
   neonGlow?: boolean;
+  /** 可选印刷出血尺寸（毫米，开启 includePrintMarks 时默认 3mm） */
+  bleedMm?: number;
+  /** 是否输出专业印厂外置裁切线、出血虚线框与四边十字套准标 */
+  includePrintMarks?: boolean;
+  /** 是否在 <defs><style> 嵌入 Google Fonts @import（默认开启） */
+  embedGoogleFonts?: boolean;
 }
 
 export function escapeXml(raw: string): string {
@@ -182,6 +258,9 @@ export function buildVectorPosterSvg(
     showJourneyLine,
     roadWeightFactor = 1.0,
     neonGlow = false,
+    bleedMm = 0,
+    includePrintMarks = false,
+    embedGoogleFonts = true,
   } = opts;
 
   const scale = Math.min(width, height) / 1080;
@@ -191,12 +270,29 @@ export function buildVectorPosterSvg(
   const monoFamily = escapeXml('"Fira Mono", monospace');
   const applyEdgeFade = edgeFade || posterStyle === 'poster';
   const fadeColor = posterStyle === 'gallery' ? palette.matBackground : palette.background;
+  const bleed = computeSvgBleedGeometry(
+    width,
+    height,
+    physicalWidthMm,
+    physicalHeightMm,
+    bleedMm,
+    includePrintMarks
+  );
+  const isFullBleedMap = padX === 0 && padTop === 0 && mapW === width && mapH === height;
+  const clipX = isFullBleedMap && bleed.bleedPx > 0 ? -bleed.bleedPx : padX;
+  const clipY = isFullBleedMap && bleed.bleedPx > 0 ? -bleed.bleedPx : padTop;
+  const clipW = isFullBleedMap && bleed.bleedPx > 0 ? mapW + bleed.bleedPx * 2 : mapW;
+  const clipH = isFullBleedMap && bleed.bleedPx > 0 ? mapH + bleed.bleedPx * 2 : mapH;
+  const viewBoxW = bleed.outerMarginPx > 0 ? bleed.totalW : width;
+  const viewBoxH = bleed.outerMarginPx > 0 ? bleed.totalH : height;
+  const fontCss = embedGoogleFonts ? getSvgFontImportCss(posterFont) : '';
 
   const lines: string[] = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${physicalWidthMm.toFixed(1)}mm" height="${physicalHeightMm.toFixed(1)}mm" viewBox="0 0 ${width} ${height}" data-poster-style="${posterStyle}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${bleed.totalWidthMm.toFixed(1)}mm" height="${bleed.totalHeightMm.toFixed(1)}mm" viewBox="0 0 ${viewBoxW} ${viewBoxH}" data-poster-style="${posterStyle}" data-bleed-mm="${bleed.effectiveBleedMm.toFixed(1)}" data-print-marks="${includePrintMarks ? 'true' : 'false'}">`,
     '  <defs>',
-    `    <clipPath id="map-frame"><rect x="${padX}" y="${padTop}" width="${mapW}" height="${mapH}" /></clipPath>`,
+    ...(fontCss ? [`    <style type="text/css"><![CDATA[${fontCss}]]></style>`] : []),
+    `    <clipPath id="map-frame"><rect x="${fmtCoord(clipX)}" y="${fmtCoord(clipY)}" width="${fmtCoord(clipW)}" height="${fmtCoord(clipH)}" /></clipPath>`,
     ...(applyEdgeFade
       ? [
           `    <linearGradient id="edge-fade-top" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${fadeColor}" stop-opacity="1" /><stop offset="100%" stop-color="${fadeColor}" stop-opacity="0" /></linearGradient>`,
@@ -214,9 +310,15 @@ export function buildVectorPosterSvg(
         ]
       : []),
     '  </defs>',
+    ...(bleed.outerMarginPx > 0
+      ? [
+          `  <rect id="print-sheet" x="0" y="0" width="${viewBoxW}" height="${viewBoxH}" fill="#ffffff" />`,
+          `  <g id="artwork-trim" transform="translate(${fmtCoord(bleed.outerMarginPx)}, ${fmtCoord(bleed.outerMarginPx)})">`,
+        ]
+      : []),
     '  <g id="background">',
-    `    <rect x="0" y="0" width="${width}" height="${height}" fill="${posterStyle === 'gallery' || posterStyle === 'swiss' ? palette.matBackground : palette.background}" />`,
-    `    <rect x="${padX}" y="${padTop}" width="${mapW}" height="${mapH}" fill="${palette.background}" />`,
+    `    <rect x="${fmtCoord(-bleed.bleedPx)}" y="${fmtCoord(-bleed.bleedPx)}" width="${fmtCoord(width + bleed.bleedPx * 2)}" height="${fmtCoord(height + bleed.bleedPx * 2)}" fill="${posterStyle === 'gallery' || posterStyle === 'swiss' ? palette.matBackground : palette.background}" />`,
+    `    <rect x="${fmtCoord(clipX)}" y="${fmtCoord(clipY)}" width="${fmtCoord(clipW)}" height="${fmtCoord(clipH)}" fill="${palette.background}" />`,
     '  </g>',
     '  <g id="map-layers" clip-path="url(#map-frame)">',
   ];
@@ -330,9 +432,10 @@ export function buildVectorPosterSvg(
   if (applyEdgeFade) {
     const topFadeH = Math.round(mapH * 0.22);
     const botFadeH = Math.round(mapH * (posterStyle === 'poster' ? 0.28 : 0.22));
+    const fadeBleed = isFullBleedMap ? bleed.bleedPx : 0;
     lines.push('  <g id="edge-fade">');
-    lines.push(`    <rect x="${padX}" y="${padTop}" width="${mapW}" height="${topFadeH}" fill="url(#edge-fade-top)" />`);
-    lines.push(`    <rect x="${padX}" y="${padTop + mapH - botFadeH}" width="${mapW}" height="${botFadeH}" fill="url(#edge-fade-bottom)" />`);
+    lines.push(`    <rect x="${fmtCoord(padX - fadeBleed)}" y="${fmtCoord(padTop - fadeBleed)}" width="${fmtCoord(mapW + fadeBleed * 2)}" height="${fmtCoord(topFadeH + fadeBleed)}" fill="url(#edge-fade-top)" />`);
+    lines.push(`    <rect x="${fmtCoord(padX - fadeBleed)}" y="${fmtCoord(padTop + mapH - botFadeH)}" width="${fmtCoord(mapW + fadeBleed * 2)}" height="${fmtCoord(botFadeH + fadeBleed)}" fill="url(#edge-fade-bottom)" />`);
     lines.push('  </g>');
   }
 
@@ -377,7 +480,7 @@ export function buildVectorPosterSvg(
     const left = 52 * scale;
     const bottom = height - 48 * scale;
     lines.push('  <g id="frame-border">');
-    lines.push(`    <rect x="0" y="${scrimTop}" width="${width}" height="${height - scrimTop}" fill="url(#editorial-scrim)" />`);
+    lines.push(`    <rect x="${fmtCoord(-bleed.bleedPx)}" y="${scrimTop}" width="${fmtCoord(width + bleed.bleedPx * 2)}" height="${fmtCoord(height - scrimTop + bleed.bleedPx)}" fill="url(#editorial-scrim)" />`);
     lines.push('  </g>');
     lines.push('  <g id="typography">');
     pushTitleText(left, bottom - 34 * scale, 'start', 48 * scale);
@@ -397,8 +500,8 @@ export function buildVectorPosterSvg(
     const margin = 44 * scale;
     const midY = barY + barH * 0.56;
     lines.push('  <g id="frame-border">');
-    lines.push(`    <rect x="0" y="${barY}" width="${width}" height="${barH}" fill="${palette.matBackground}" />`);
-    lines.push(`    <line x1="0" y1="${barY}" x2="${width}" y2="${barY}" stroke="${palette.ruleInk}" stroke-width="${(1.5 * scale).toFixed(2)}" />`);
+    lines.push(`    <rect x="${fmtCoord(-bleed.bleedPx)}" y="${barY}" width="${fmtCoord(width + bleed.bleedPx * 2)}" height="${fmtCoord(barH + bleed.bleedPx)}" fill="${palette.matBackground}" />`);
+    lines.push(`    <line x1="${fmtCoord(-bleed.bleedPx)}" y1="${barY}" x2="${fmtCoord(width + bleed.bleedPx)}" y2="${barY}" stroke="${palette.ruleInk}" stroke-width="${(1.5 * scale).toFixed(2)}" />`);
     lines.push('  </g>');
     lines.push('  <g id="typography">');
     pushTitleText(margin, midY, 'start', 36 * scale);
@@ -448,6 +551,61 @@ export function buildVectorPosterSvg(
         `    <text x="${fmtCoord(width * 0.5)}" y="${fmtCoord(titleY + 52 * scale)}" text-anchor="middle" font-family="${monoFamily}" font-size="${(13 * scale).toFixed(1)}" fill="${palette.mutedInk}">${escapeXml(coordinatesText.trim())}</text>`
       );
     }
+    lines.push('  </g>');
+  }
+
+  if (bleed.outerMarginPx > 0) {
+    lines.push('  </g>');
+  }
+
+  if (includePrintMarks) {
+    const om = bleed.outerMarginPx;
+    const bp = bleed.bleedPx;
+    const gap = Math.max(bp + 1.2 * bleed.pxPerMm, 1.5 * bleed.pxPerMm);
+    const markLen = Math.max(3.5 * bleed.pxPerMm, 10 * scale);
+    const strokeW = Math.max(0.5, 0.28 * bleed.pxPerMm).toFixed(2);
+    const tx0 = om;
+    const ty0 = om;
+    const tx1 = om + width;
+    const ty1 = om + height;
+    const regR = Math.max(1.5 * bleed.pxPerMm, 4.5 * scale);
+    const regArm = regR * 1.65;
+    const midX = (tx0 + tx1) * 0.5;
+    const midY = (ty0 + ty1) * 0.5;
+    const regOffset = bp + 3.5 * bleed.pxPerMm;
+
+    lines.push('  <g id="print-marks" fill="none">');
+    lines.push(
+      `    <rect id="bleed-box" x="${fmtCoord(tx0 - bp)}" y="${fmtCoord(ty0 - bp)}" width="${fmtCoord(width + bp * 2)}" height="${fmtCoord(height + bp * 2)}" stroke="#0ea5e9" stroke-opacity="0.45" stroke-width="${strokeW}" stroke-dasharray="${fmtCoord(3 * scale)} ${fmtCoord(3 * scale)}" />`
+    );
+    lines.push(`    <g id="crop-marks" stroke="#111111" stroke-width="${strokeW}">`);
+    // Top-left, top-right, bottom-left, bottom-right external L-shaped crop marks
+    lines.push(`      <line x1="${fmtCoord(tx0 - gap - markLen)}" y1="${fmtCoord(ty0)}" x2="${fmtCoord(tx0 - gap)}" y2="${fmtCoord(ty0)}" />`);
+    lines.push(`      <line x1="${fmtCoord(tx0)}" y1="${fmtCoord(ty0 - gap - markLen)}" x2="${fmtCoord(tx0)}" y2="${fmtCoord(ty0 - gap)}" />`);
+    lines.push(`      <line x1="${fmtCoord(tx1 + gap)}" y1="${fmtCoord(ty0)}" x2="${fmtCoord(tx1 + gap + markLen)}" y2="${fmtCoord(ty0)}" />`);
+    lines.push(`      <line x1="${fmtCoord(tx1)}" y1="${fmtCoord(ty0 - gap - markLen)}" x2="${fmtCoord(tx1)}" y2="${fmtCoord(ty0 - gap)}" />`);
+    lines.push(`      <line x1="${fmtCoord(tx0 - gap - markLen)}" y1="${fmtCoord(ty1)}" x2="${fmtCoord(tx0 - gap)}" y2="${fmtCoord(ty1)}" />`);
+    lines.push(`      <line x1="${fmtCoord(tx0)}" y1="${fmtCoord(ty1 + gap)}" x2="${fmtCoord(tx0)}" y2="${fmtCoord(ty1 + gap + markLen)}" />`);
+    lines.push(`      <line x1="${fmtCoord(tx1 + gap)}" y1="${fmtCoord(ty1)}" x2="${fmtCoord(tx1 + gap + markLen)}" y2="${fmtCoord(ty1)}" />`);
+    lines.push(`      <line x1="${fmtCoord(tx1)}" y1="${fmtCoord(ty1 + gap)}" x2="${fmtCoord(tx1)}" y2="${fmtCoord(ty1 + gap + markLen)}" />`);
+    lines.push('    </g>');
+    lines.push(`    <g id="registration-marks" stroke="#111111" stroke-width="${strokeW}">`);
+    const regPoints: Array<[number, number]> = [
+      [midX, Math.max(regArm + 1, ty0 - regOffset)],
+      [midX, Math.min(viewBoxH - regArm - 1, ty1 + regOffset)],
+      [Math.max(regArm + 1, tx0 - regOffset), midY],
+      [Math.min(viewBoxW - regArm - 1, tx1 + regOffset), midY],
+    ];
+    for (const [rx, ry] of regPoints) {
+      lines.push(`      <circle cx="${fmtCoord(rx)}" cy="${fmtCoord(ry)}" r="${fmtCoord(regR)}" />`);
+      lines.push(`      <line x1="${fmtCoord(rx - regArm)}" y1="${fmtCoord(ry)}" x2="${fmtCoord(rx + regArm)}" y2="${fmtCoord(ry)}" />`);
+      lines.push(`      <line x1="${fmtCoord(rx)}" y1="${fmtCoord(ry - regArm)}" x2="${fmtCoord(rx)}" y2="${fmtCoord(ry + regArm)}" />`);
+    }
+    lines.push('    </g>');
+    const slugNote = `TRIM ${physicalWidthMm.toFixed(1)}×${physicalHeightMm.toFixed(1)} mm · BLEED ${bleed.effectiveBleedMm.toFixed(1)} mm · ${themeName ? `${themeName.toUpperCase()} · ` : ''}EVERYCITYMAP VECTOR`;
+    lines.push(
+      `    <text id="print-slug-note" x="${fmtCoord(tx0)}" y="${fmtCoord(Math.min(viewBoxH - 3, ty1 + bp + 4.4 * bleed.pxPerMm))}" font-family="${monoFamily}" font-size="${(Math.max(6, 2.2 * bleed.pxPerMm)).toFixed(1)}" fill="#374151">${escapeXml(slugNote)}</text>`
+    );
     lines.push('  </g>');
   }
 

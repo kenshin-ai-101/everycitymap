@@ -14,6 +14,7 @@ import { ensureMapProtocols } from './mapProtocols';
 import { buildMapStyle, getRoadWeightFactor, isNeonGlowActive } from './mapStyle';
 import {
   buildVectorPosterSvg,
+  computeSvgBleedGeometry,
   computeSvgPosterLayout,
   pointsToSvgPolylinePath,
   ringsToSvgPolygonPath,
@@ -50,6 +51,9 @@ export interface RenderVectorSvgOptions {
   showCityName?: boolean;
   subtitle: string;
   showCoords: boolean;
+  /** 可选开启专业印厂 3mm 出血区、外置裁切线与四边套准标 */
+  includePrintMarks?: boolean;
+  bleedMm?: number;
   onProgress?: (pct: number) => void;
 }
 
@@ -93,6 +97,8 @@ export async function renderVectorPosterSvgBlob(
     showCityName = true,
     subtitle,
     showCoords,
+    includePrintMarks = false,
+    bleedMm = 0,
     onProgress,
   } = opts;
 
@@ -101,9 +107,26 @@ export async function renderVectorPosterSvgBlob(
   const svgW = aspect >= 1 ? 1200 : Math.round(1200 * aspect);
   const svgH = aspect >= 1 ? Math.round(1200 / aspect) : 1200;
   const { padX, padTop, mapW, mapH } = computeSvgPosterLayout(svgW, svgH, posterStyle);
+  const physicalWidthMm = (targetWidthPx / Math.max(72, dpi)) * 25.4;
+  const physicalHeightMm = (targetHeightPx / Math.max(72, dpi)) * 25.4;
+  const bleedGeom = computeSvgBleedGeometry(
+    svgW,
+    svgH,
+    physicalWidthMm,
+    physicalHeightMm,
+    bleedMm,
+    includePrintMarks
+  );
+  // 满幅版式开启印刷出血时将离屏 MapLibre 容器四周扩展 bleedPx，让真实道路与水系延展入出血区
+  const isFullBleedMap = padX === 0 && padTop === 0 && mapW === svgW && mapH === svgH;
+  const extraBleedPx = isFullBleedMap && bleedGeom.bleedPx > 0 ? Math.ceil(bleedGeom.bleedPx) : 0;
+  const captureW = mapW + extraBleedPx * 2;
+  const captureH = mapH + extraBleedPx * 2;
+  const projOffsetX = padX - extraBleedPx;
+  const projOffsetY = padTop - extraBleedPx;
 
   const container = document.createElement('div');
-  container.style.cssText = `position:fixed;left:-10000px;top:0;width:${mapW}px;height:${mapH}px;pointer-events:none;opacity:0;`;
+  container.style.cssText = `position:fixed;left:-10000px;top:0;width:${captureW}px;height:${captureH}px;pointer-events:none;opacity:0;`;
   document.body.appendChild(container);
 
   const theme = getTheme(themeId);
@@ -178,7 +201,9 @@ export async function renderVectorPosterSvgBlob(
         const polys: number[][][][] =
           geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
         for (const poly of polys) {
-          const projected = poly.map((ring: number[][]) => projectRing(map!, ring, padX, padTop));
+          const projected = poly.map((ring: number[][]) =>
+            projectRing(map!, ring, projOffsetX, projOffsetY)
+          );
           addUnique(bucket, ringsToSvgPolygonPath(projected));
         }
       } else if (
@@ -195,7 +220,7 @@ export async function renderVectorPosterSvgBlob(
                 : buckets.roadsMinor;
         const lines = geom.type === 'LineString' ? [geom.coordinates] : geom.coordinates;
         for (const line of lines) {
-          const projected = projectRing(map!, line, padX, padTop);
+          const projected = projectRing(map!, line, projOffsetX, projOffsetY);
           addUnique(target, pointsToSvgPolylinePath(projected));
         }
       }
@@ -204,19 +229,17 @@ export async function renderVectorPosterSvgBlob(
     if (route && route.points.length >= 2) {
       const routePts = route.points.map((pt) => {
         const p = map!.project([pt.lng, pt.lat]);
-        return [p.x + padX, p.y + padTop] as [number, number];
+        return [p.x + projOffsetX, p.y + projOffsetY] as [number, number];
       });
       addUnique(buckets.route, pointsToSvgPolylinePath(routePts));
     }
 
     const projectedPins: ProjectedPosterPin[] = customPins.map((pin, index) => {
       const pt = map!.project([pin.lng, pin.lat]);
-      return { x: pt.x + padX, y: pt.y + padTop, index, pin };
+      return { x: pt.x + projOffsetX, y: pt.y + projOffsetY, index, pin };
     });
 
     onProgress?.(88);
-    const physicalWidthMm = (targetWidthPx / Math.max(72, dpi)) * 25.4;
-    const physicalHeightMm = (targetHeightPx / Math.max(72, dpi)) * 25.4;
     const svgString = buildVectorPosterSvg(buckets, {
       width: svgW,
       height: svgH,
@@ -255,6 +278,8 @@ export async function renderVectorPosterSvgBlob(
       showJourneyLine,
       roadWeightFactor: getRoadWeightFactor(layers.roadWeight),
       neonGlow: isNeonGlowActive(themeId, theme.isDarkUi, layers.neonGlow),
+      includePrintMarks,
+      bleedMm,
     });
 
     onProgress?.(100);

@@ -134,6 +134,7 @@ export const esCore: MessagesCore = {
     contactSheetTabGrid: 'Galería',
     contactSheetTabRibbon: 'Bandas de temas',
     contactSheetDownloadZip: 'Pack (.ZIP)',
+    zipQualityQuick: 'Rápido',
     contactSheetZipDownloaded: 'Empaquetados {count} temas de {city} (.ZIP)',
     ribbonPresetsLabel: 'Espectros curados',
     ribbonPresetNames: {
@@ -424,6 +425,7 @@ export const esCore: MessagesCore = {
     btnDownload8k: 'Descargar PNG Maestro 8K · Gratis',
     btnDownloadPdf: 'Descargar PDF de impresión (300 DPI)',
     btnDownloadSvg: 'Descargar SVG vectorial',
+    svgPrintMarksLabel: 'Sangrado de 3 mm y marcas de corte (SVG)',
     nativeScriptTitle: 'Escritura nativa',
     customPhysicalSize: 'Tamaño físico propio',
     noPaymentSub: 'Sin pago · Sin suscripción',

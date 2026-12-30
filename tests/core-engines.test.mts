@@ -84,6 +84,7 @@ import {
 } from '@/lib/mapScale';
 import {
   THEME_RIBBON_PRESETS,
+  THEME_ZIP_QUALITY_SPECS,
   computeRibbonBandPolygon,
 } from '@/lib/themeRibbonRenderer';
 import { buildSinglePagePrintPdf } from '@/lib/pdfExport';
@@ -95,8 +96,10 @@ import {
 } from '@/lib/mapStyle';
 import {
   buildVectorPosterSvg,
+  computeSvgBleedGeometry,
   computeSvgPosterLayout,
   escapeXml,
+  getSvgFontImportCss,
   pointsToSvgPolylinePath,
   ringsToSvgPolygonPath,
 } from '@/lib/svgPosterBuilder';
@@ -1033,6 +1036,74 @@ test('svgPosterBuilder: emits valid physical-mm layered vector SVG with XML esca
       assert.ok(styleSvg.includes('id="frame-border"'));
     }
   }
+
+  // Google Fonts CSS embedding & print-ready 3mm bleed + crop/registration marks
+  assert.ok(getSvgFontImportCss('didone').includes('Playfair+Display:wght@600;700'));
+  assert.ok(getSvgFontImportCss('cjkSerif').includes('Noto+Serif+SC:wght@600;700'));
+  assert.ok(getSvgFontImportCss('grotesk').includes('Space+Grotesk:wght@600;700'));
+
+  const bleedGeom = computeSvgBleedGeometry(900, 1200, 210, 297, 3, true);
+  assert.equal(bleedGeom.effectiveBleedMm, 3);
+  assert.equal(bleedGeom.outerMarginMm, 10);
+  assert.equal(bleedGeom.totalWidthMm, 230);
+  assert.equal(bleedGeom.totalHeightMm, 317);
+
+  const printSvg = buildVectorPosterSvg(
+    {
+      water: ['M0,0L100,0L100,100Z'],
+      parks: [],
+      buildings: [],
+      roadsMinor: ['M10,10L90,10'],
+      roadsMajor: [],
+      roadsMotorway: ['M10,50L90,50'],
+      route: [],
+    },
+    {
+      width: 900,
+      height: 1200,
+      physicalWidthMm: 210,
+      physicalHeightMm: 297,
+      ...computeSvgPosterLayout(900, 1200, 'poster'),
+      palette: {
+        background: '#f7f4ee',
+        matBackground: '#fbfaf7',
+        water: '#8eb2c9',
+        park: '#b8d1b0',
+        buildingFill: '#ded9ce',
+        buildingStroke: '#cbc4b7',
+        roadMinor: '#999287',
+        roadMajor: '#4a4640',
+        roadMotorway: '#1e1b18',
+        routeColor: '#e11d48',
+        ink: '#14171c',
+        mutedInk: '#58606d',
+        ruleInk: '#d5d2ca',
+        isDarkUi: false,
+      },
+      title: 'Kyoto',
+      showCityName: true,
+      subtitle: 'Japan',
+      coordinatesText: '35.0116° N / 135.7681° E',
+      showCoords: true,
+      posterFont: 'didone',
+      posterStyle: 'poster',
+      themeName: 'Terracotta',
+      projectedPins: [],
+      showJourneyLine: false,
+      includePrintMarks: true,
+    }
+  );
+  assert.ok(printSvg.includes('width="230.0mm" height="317.0mm"'));
+  assert.ok(printSvg.includes('data-bleed-mm="3.0" data-print-marks="true"'));
+  assert.ok(printSvg.includes('<style type="text/css"><![CDATA[@import url(\'https://fonts.googleapis.com/css2?family=Playfair+Display'));
+  assert.ok(printSvg.includes('id="artwork-trim"'));
+  assert.ok(printSvg.includes('id="print-marks"'));
+  assert.ok(printSvg.includes('id="bleed-box"'));
+  assert.ok(printSvg.includes('id="crop-marks"'));
+  assert.ok(printSvg.includes('id="registration-marks"'));
+  assert.ok(printSvg.includes('TRIM 210.0×297.0 mm · BLEED 3.0 mm'));
+  assert.equal(THEME_ZIP_QUALITY_SPECS['2k'].outWidth, 2048);
+  assert.equal(THEME_ZIP_QUALITY_SPECS['4k'].outWidth, 3840);
 });
 
 test('mapStyle: road weight scaling and dark-theme GPU neon glow + luminous core layers', () => {

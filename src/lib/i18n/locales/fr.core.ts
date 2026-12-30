@@ -134,6 +134,7 @@ export const frCore: MessagesCore = {
     contactSheetTabGrid: 'Galerie',
     contactSheetTabRibbon: 'Bandes de thèmes',
     contactSheetDownloadZip: 'Pack (.ZIP)',
+    zipQualityQuick: 'Rapide',
     contactSheetZipDownloaded: '{count} thèmes exportés pour {city} (.ZIP)',
     ribbonPresetsLabel: 'Spectres curatés',
     ribbonPresetNames: {
@@ -424,6 +425,7 @@ export const frCore: MessagesCore = {
     btnDownload8k: 'Télécharger PNG Master 8K · Gratuit',
     btnDownloadPdf: 'Télécharger PDF imprimable (300 DPI)',
     btnDownloadSvg: 'Télécharger SVG vectoriel',
+    svgPrintMarksLabel: 'Fond perdu 3 mm et traits de coupe (SVG)',
     nativeScriptTitle: 'Écriture locale',
     customPhysicalSize: 'Format personnalisé',
     noPaymentSub: 'Aucun paiement · Aucun abonnement',

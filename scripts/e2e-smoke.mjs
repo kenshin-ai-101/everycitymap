@@ -294,6 +294,11 @@ async function main() {
     await page.waitForSelector('[data-testid="open-contact-sheet-btn"]', { timeout: 8000 });
     await page.locator('[data-testid="open-contact-sheet-btn"]').click();
     await page.waitForSelector('[data-testid="theme-contact-sheet-modal"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="zip-quality-quick"]', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="zip-quality-2k"]', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="zip-quality-4k"]', { timeout: 5000 });
+    await page.locator('[data-testid="zip-quality-4k"]').click();
+    await page.locator('[data-testid="zip-quality-2k"]').click();
     await page.waitForSelector('[data-testid="contact-sheet-zip-btn"]', { timeout: 5000 });
     await page.locator('[data-testid="contact-sheet-tab-ribbon"]').click();
     await page.waitForSelector('[data-testid="theme-ribbon-preview-img"]', { timeout: 10000 });
@@ -331,6 +336,9 @@ async function main() {
     await page.locator('button:has-text("Continue")').first().click();
     await page.waitForSelector('[data-testid="download-print-pdf-btn"]', { timeout: 10000 });
     await page.waitForSelector('[data-testid="download-vector-svg-btn"]', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="svg-print-marks-toggle"]', { timeout: 5000 });
+    await page.locator('[data-testid="svg-print-marks-toggle"]').click();
+    await page.locator('[data-testid="svg-print-marks-toggle"]').click();
     const mockupReady = await page
       .waitForSelector('[data-testid="mockup-stage-flat"]', { timeout: 25000 })
       .then(() => true)

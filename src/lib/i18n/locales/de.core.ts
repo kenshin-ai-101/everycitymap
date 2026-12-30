@@ -134,6 +134,7 @@ export const deCore: MessagesCore = {
     contactSheetTabGrid: 'Galerie',
     contactSheetTabRibbon: 'Themen-Streifen',
     contactSheetDownloadZip: 'Paket (.ZIP)',
+    zipQualityQuick: 'Schnell',
     contactSheetZipDownloaded: '{count} Themen für {city} als ZIP gespeichert',
     ribbonPresetsLabel: 'Kuratierte Spektren',
     ribbonPresetNames: {
@@ -424,6 +425,7 @@ export const deCore: MessagesCore = {
     btnDownload8k: '8K Master PNG laden · Kostenlos',
     btnDownloadPdf: 'Druck-PDF laden (300 DPI)',
     btnDownloadSvg: 'Vektor-SVG laden',
+    svgPrintMarksLabel: '3 mm Beschnitt & Schnittmarken (SVG)',
     nativeScriptTitle: 'Originalschrift',
     customPhysicalSize: 'Eigene Druckgröße',
     noPaymentSub: 'Keine Zahlung · Kein Abo',

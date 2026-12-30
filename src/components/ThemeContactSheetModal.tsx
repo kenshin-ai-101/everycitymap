@@ -1,18 +1,20 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、maplibre-gl、@/lib/themes、@/lib/mapStyle、@/lib/mapProtocols、@/lib/webglSupport、@/lib/exportPackaging、@/lib/posterTypography、@/lib/themeRibbonRenderer、./ThemeRibbonStudio 与 ./I18nProvider
- * [OUTPUT]: 对外提供 ThemeContactSheetModal，在当前城市取景下复用单 WebGL 上下文渐进渲染全部主题实景联展画廊，支持联展海报、全套 .ZIP 打包与多主题色带拼图模式
+ * [INPUT]: 依赖 react、lucide-react、@/lib/themes、@/lib/offscreenThemeBatch（按需）、@/lib/exportPackaging、@/lib/posterTypography、@/lib/themeRibbonRenderer、./ThemeRibbonStudio 与 ./I18nProvider
+ * [OUTPUT]: 对外提供 ThemeContactSheetModal，复用共享单 WebGL 批渲染器渐进渲染全部主题实景联展画廊，支持联展海报、Quick/2K/4K 批量 .ZIP 打包与多主题色带拼图模式
  * [POS]: components 的全主题联展对比与色带拼图画廊弹窗，由 StudioWorkspace 主题面板触发
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, Check, Columns3, Download, Grid2X2, Loader2, X } from 'lucide-react';
 import { formatCoordinates, triggerBlobDownload } from '@/lib/exportPackaging';
-import { ensureMapProtocols } from '@/lib/mapProtocols';
-import { buildMapStyle } from '@/lib/mapStyle';
 import { drawPosterTitle, getPosterFontFamily } from '@/lib/posterTypography';
-import { packageThemesZipBlob } from '@/lib/themeRibbonRenderer';
+import {
+  THEME_ZIP_QUALITY_SPECS,
+  packageThemesZipBlob,
+  type ThemeZipQuality,
+} from '@/lib/themeRibbonRenderer';
 import { THEMES, getEffectiveThemeColors } from '@/lib/themes';
 import type {
   CameraState,
@@ -21,7 +23,6 @@ import type {
   ThemeColorOverrides,
   ThemeId,
 } from '@/lib/types';
-import { createMapLibreWithFallback } from '@/lib/webglSupport';
 import { useI18n } from './I18nProvider';
 import { ThemeRibbonStudio } from './ThemeRibbonStudio';
 
@@ -39,9 +40,6 @@ export interface ThemeContactSheetModalProps {
   onSelectTheme: (themeId: ThemeId) => void;
   onDownloadedToast?: (msg: string) => void;
 }
-
-const THUMB_W = 420;
-const THUMB_H = 315;
 
 export function ThemeContactSheetModal({
   open,
@@ -62,98 +60,48 @@ export function ThemeContactSheetModal({
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | ThemeCategory>('ALL');
   const [thumbs, setThumbs] = useState<Partial<Record<ThemeId, string>>>({});
   const [exportingSheet, setExportingSheet] = useState(false);
+  const [zipQuality, setZipQuality] = useState<ThemeZipQuality>('2k');
   const [exportingZip, setExportingZip] = useState(false);
+  const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(null);
+  const zipAbortRef = useRef<AbortController | null>(null);
 
-  // 单 WebGL2 上下文按序切 style 渲染 16 套主题真图（复用浏览器已缓存矢量瓦片，零多上下文 GPU 压力）
+  // 复用共享单 WebGL2 批渲染器按序渲染全部 22 套主题实景缩略图（零多上下文 GPU 压力）
   useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    let mapInstance: import('maplibre-gl').Map | null = null;
-    let host: HTMLDivElement | null = null;
-
-    const run = async () => {
-      try {
-        const maplibregl = await import('maplibre-gl');
-        if (typeof window !== 'undefined') {
-          maplibregl.setWorkerUrl('/maplibre-gl-worker.mjs');
-        }
-        ensureMapProtocols();
-        if (cancelled) return;
-
-        host = document.createElement('div');
-        host.style.cssText = `position:fixed;left:-9999px;top:-9999px;width:${THUMB_W}px;height:${THUMB_H}px;pointer-events:none;opacity:0;`;
-        document.body.appendChild(host);
-
-        const firstTheme = THEMES[0].id;
-        mapInstance = createMapLibreWithFallback({
-          container: host,
-          style: buildMapStyle(firstTheme, {
-            mode: '2d',
-            layers: { ...layers, hideAllLabels: true },
-            customColors: themeColorOverrides[firstTheme],
-          }),
-          center: [camera.lng, camera.lat],
-          zoom: Math.max(9.5, camera.zoom - 0.55),
-          bearing: camera.bearing,
-          pitch: 0,
-          interactive: false,
-          attributionControl: false,
-          pixelRatio: 1,
-          canvasContextAttributes: { preserveDrawingBuffer: true },
-        });
-
-        const waitIdle = (mp: import('maplibre-gl').Map, timeoutMs = 4200) =>
-          new Promise<void>((resolve) => {
-            let settled = false;
-            const finish = () => {
-              if (settled) return;
-              settled = true;
-              mp.off('idle', finish);
-              resolve();
-            };
-            mp.once('idle', finish);
-            setTimeout(finish, timeoutMs);
-          });
-
-        for (let i = 0; i < THEMES.length; i++) {
-          if (cancelled || !mapInstance) break;
-          const tId = THEMES[i].id;
-          if (i > 0) {
-            mapInstance.setStyle(
-              buildMapStyle(tId, {
-                mode: '2d',
-                layers: { ...layers, hideAllLabels: true },
-                customColors: themeColorOverrides[tId],
-              })
-            );
-          }
-          await waitIdle(mapInstance);
-          if (cancelled || !mapInstance) break;
-          await new Promise((r) => requestAnimationFrame(r));
-          const dataUrl = mapInstance.getCanvas().toDataURL('image/png');
-          setThumbs((prev) => ({ ...prev, [tId]: dataUrl }));
-        }
-      } catch {
-        // GPU 上下文受限时保留调色板卡片兜底，不阻断对比与切换
-      } finally {
-        try {
-          mapInstance?.remove();
-        } catch {
-          // ignore
-        }
-        host?.remove();
-      }
+    if (!open) {
+      zipAbortRef.current?.abort();
+      return;
+    }
+    const controller = new AbortController();
+    const spec = THEME_ZIP_QUALITY_SPECS.quick;
+    const stableCam: CameraState = {
+      lng: camera.lng,
+      lat: camera.lat,
+      zoom: camera.zoom,
+      bearing: camera.bearing,
+      pitch: 0,
     };
 
-    void run();
+    void import('@/lib/offscreenThemeBatch').then(({ captureThemeBatchOffscreen }) =>
+      captureThemeBatchOffscreen({
+        themes: THEMES.map((t) => t.id),
+        cssWidth: spec.cssWidth,
+        cssHeight: spec.cssHeight,
+        pixelRatio: spec.pixelRatio,
+        camera: stableCam,
+        zoomOffset: Math.max(9.5, stableCam.zoom - 0.55) - stableCam.zoom,
+        layers,
+        themeColorOverrides,
+        idleTimeoutMs: 4200,
+        signal: controller.signal,
+        onThemeCaptured: (tId, dataUrl) => {
+          setThumbs((prev) => ({ ...prev, [tId]: dataUrl }));
+        },
+      })
+    );
+
     return () => {
-      cancelled = true;
-      try {
-        mapInstance?.remove();
-      } catch {
-        // ignore
-      }
-      host?.remove();
+      controller.abort();
+      zipAbortRef.current?.abort();
     };
   }, [open, camera.lng, camera.lat, camera.zoom, camera.bearing, layers, themeColorOverrides]);
 
@@ -290,15 +238,40 @@ export function ThemeContactSheetModal({
 
   const handleDownloadAllZip = async () => {
     setExportingZip(true);
+    setZipProgress(null);
+    const controller = new AbortController();
+    zipAbortRef.current = controller;
     try {
       const targetIds = visibleThemes.map((t) => t.id);
-      const { blob, count } = await packageThemesZipBlob(citySlug, thumbs, targetIds);
-      if (count > 0) {
-        triggerBlobDownload(blob, `everycitymap-${citySlug}-${count}-themes-pack.zip`);
+      let sourceImages: Partial<Record<ThemeId, string>> = thumbs;
+      if (zipQuality !== 'quick') {
+        const spec = THEME_ZIP_QUALITY_SPECS[zipQuality];
+        const { captureThemeBatchOffscreen } = await import('@/lib/offscreenThemeBatch');
+        const hdCaptured = await captureThemeBatchOffscreen({
+          themes: targetIds,
+          cssWidth: spec.cssWidth,
+          cssHeight: spec.cssHeight,
+          pixelRatio: spec.pixelRatio,
+          camera,
+          layers,
+          themeColorOverrides,
+          idleTimeoutMs: zipQuality === '4k' ? 14000 : 10000,
+          signal: controller.signal,
+          onThemeCaptured: (_id, _url, done, total) => setZipProgress({ done, total }),
+        });
+        if (controller.signal.aborted) return;
+        sourceImages = { ...thumbs, ...hdCaptured };
+      }
+      const { blob, count } = await packageThemesZipBlob(citySlug, sourceImages, targetIds);
+      if (count > 0 && !controller.signal.aborted) {
+        const tag = zipQuality === 'quick' ? '' : `-${zipQuality}`;
+        triggerBlobDownload(blob, `everycitymap-${citySlug}-${count}-themes${tag}-pack.zip`);
         onDownloadedToast?.(fmt(m.studio.contactSheetZipDownloaded, { city: cityName, count }));
       }
     } finally {
+      if (zipAbortRef.current === controller) zipAbortRef.current = null;
       setExportingZip(false);
+      setZipProgress(null);
     }
   };
 
@@ -374,10 +347,36 @@ export function ThemeContactSheetModal({
             </div>
             {viewMode === 'grid' && (
               <>
+                <div className="inline-flex items-center rounded-full border border-current/15 p-0.5 text-[11px]">
+                  {(
+                    [
+                      ['quick', m.studio.zipQualityQuick],
+                      ['2k', '2K'],
+                      ['4k', '4K'],
+                    ] as const
+                  ).map(([qId, qLabel]) => (
+                    <button
+                      key={qId}
+                      type="button"
+                      disabled={exportingZip}
+                      data-testid={`zip-quality-${qId}`}
+                      onClick={() => setZipQuality(qId)}
+                      className={`rounded-full px-2 py-0.5 font-semibold transition disabled:opacity-50 ${
+                        zipQuality === qId
+                          ? isDarkUi
+                            ? 'bg-white text-neutral-950'
+                            : 'bg-neutral-950 text-white'
+                          : 'opacity-65 hover:opacity-100'
+                      }`}
+                    >
+                      {qLabel}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
                   data-testid="contact-sheet-zip-btn"
-                  disabled={exportingZip || renderedCount === 0}
+                  disabled={exportingZip || (zipQuality === 'quick' && renderedCount === 0)}
                   onClick={() => void handleDownloadAllZip()}
                   className="inline-flex items-center gap-1.5 rounded-full border border-current/20 px-3.5 py-2 text-xs font-semibold transition hover:bg-current/8 disabled:opacity-45"
                 >
@@ -386,7 +385,11 @@ export function ThemeContactSheetModal({
                   ) : (
                     <Archive className="h-3.5 w-3.5" />
                   )}
-                  <span>{m.studio.contactSheetDownloadZip}</span>
+                  <span>
+                    {exportingZip && zipProgress
+                      ? `${zipProgress.done}/${zipProgress.total} · ${zipQuality.toUpperCase()}`
+                      : m.studio.contactSheetDownloadZip}
+                  </span>
                 </button>
                 <button
                   type="button"

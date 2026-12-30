@@ -129,6 +129,7 @@ export const zhTWCore: MessagesCore = {
     contactSheetTabGrid: '全主題畫廊',
     contactSheetTabRibbon: '主題色帶拼圖',
     contactSheetDownloadZip: '批次打包 (.ZIP)',
+    zipQualityQuick: '快速',
     contactSheetZipDownloaded: '已打包 {city} 的 {count} 套主題合集 (.ZIP)',
     ribbonPresetsLabel: '策展光譜預設',
     ribbonPresetNames: {
@@ -413,6 +414,7 @@ export const zhTWCore: MessagesCore = {
     btnDownload8k: '免費下載 8K 超清母版 PNG',
     btnDownloadPdf: '下載印刷級 PDF (300 DPI)',
     btnDownloadSvg: '下載向量 SVG',
+    svgPrintMarksLabel: '印廠 3mm 出血與裁切／套準線（SVG）',
     nativeScriptTitle: '母語原生字標',
     customPhysicalSize: '自訂實體尺寸',
     noPaymentSub: '無需付費 · 無需訂閱',

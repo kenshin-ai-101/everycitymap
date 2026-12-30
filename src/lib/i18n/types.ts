@@ -227,6 +227,7 @@ export interface MessagesCore {
     contactSheetTabGrid: string;
     contactSheetTabRibbon: string;
     contactSheetDownloadZip: string;
+    zipQualityQuick: string;
     contactSheetZipDownloaded: string;
     ribbonPresetsLabel: string;
     ribbonPresetNames: Record<'dawnToNight' | 'coastalInk' | 'botanical' | 'neonCity', string>;
@@ -505,6 +506,7 @@ export interface MessagesCore {
     btnDownload8k: string;
     btnDownloadPdf: string;
     btnDownloadSvg: string;
+    svgPrintMarksLabel: string;
     nativeScriptTitle: string;
     customPhysicalSize: string;
     noPaymentSub: string;

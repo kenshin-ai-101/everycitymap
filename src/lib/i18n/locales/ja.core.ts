@@ -134,6 +134,7 @@ export const jaCore: MessagesCore = {
     contactSheetTabGrid: 'テーマ一覧',
     contactSheetTabRibbon: 'テーマ帯コラージュ',
     contactSheetDownloadZip: '一括保存 (.ZIP)',
+    zipQualityQuick: '標準',
     contactSheetZipDownloaded: '{city} の {count} テーマを ZIP 保存しました',
     ribbonPresetsLabel: 'おすすめ配色帯',
     ribbonPresetNames: {
@@ -424,6 +425,7 @@ export const jaCore: MessagesCore = {
     btnDownload8k: '8K マスター PNG をダウンロード · 無料',
     btnDownloadPdf: '印刷用 PDF を保存 (300 DPI)',
     btnDownloadSvg: 'ベクター SVG を保存',
+    svgPrintMarksLabel: '印刷用 3mm 塗り足し・トンボ（SVG）',
     nativeScriptTitle: '現地表記タイトル',
     customPhysicalSize: 'カスタム印刷サイズ',
     noPaymentSub: '課金なし · サブスクなし',

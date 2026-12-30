@@ -133,6 +133,7 @@ export const koCore: MessagesCore = {
     contactSheetTabGrid: '전체 갤러리',
     contactSheetTabRibbon: '테마 리본 콜라주',
     contactSheetDownloadZip: '일괄 압축 (.ZIP)',
+    zipQualityQuick: '빠름',
     contactSheetZipDownloaded: '{city} {count}개 테마 팩(.ZIP)을 저장했습니다',
     ribbonPresetsLabel: '큐레이션 스펙트럼',
     ribbonPresetNames: {
@@ -423,6 +424,7 @@ export const koCore: MessagesCore = {
     btnDownload8k: '8K 마스터 PNG 다운로드 · 무료',
     btnDownloadPdf: '인쇄용 PDF 저장 (300 DPI)',
     btnDownloadSvg: '벡터 SVG 저장',
+    svgPrintMarksLabel: '인쇄용 3mm 도련 및 재단선 (SVG)',
     nativeScriptTitle: '현지어 제목',
     customPhysicalSize: '사용자 지정 인쇄 크기',
     noPaymentSub: '결제 없음 · 구독 없음',

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ./posterTypography、./themes 与 ./types；packageThemesZipBlob 按需动态加载 jszip（零静态包体积开销）
- * [OUTPUT]: 对外提供 RibbonBandAngle、ThemeRibbonPreset、THEME_RIBBON_PRESETS、computeRibbonBandPolygon、renderThemeRibbonPosterCanvas 与 packageThemesZipBlob
+ * [OUTPUT]: 对外提供 RibbonBandAngle、ThemeZipQuality、ThemeZipQualitySpec、THEME_ZIP_QUALITY_SPECS、ThemeRibbonPreset、THEME_RIBBON_PRESETS、computeRibbonBandPolygon、renderThemeRibbonPosterCanvas 与 packageThemesZipBlob
  * [POS]: lib 的多主题色带拼图海报合成器与批量主题 ZIP 打包器（灵感源自 maptoposter Issue #125 与 --all-themes），被 ThemeRibbonStudio 与 ThemeContactSheetModal 消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,6 +9,22 @@ import { getTheme } from './themes';
 import type { ThemeId } from './types';
 
 export type RibbonBandAngle = 'vertical' | 'diagonal';
+export type ThemeZipQuality = 'quick' | '2k' | '4k';
+
+export interface ThemeZipQualitySpec {
+  id: ThemeZipQuality;
+  cssWidth: number;
+  cssHeight: number;
+  pixelRatio: number;
+  outWidth: number;
+  outHeight: number;
+}
+
+export const THEME_ZIP_QUALITY_SPECS: Readonly<Record<ThemeZipQuality, ThemeZipQualitySpec>> = {
+  quick: { id: 'quick', cssWidth: 420, cssHeight: 315, pixelRatio: 1, outWidth: 420, outHeight: 315 },
+  '2k': { id: '2k', cssWidth: 1024, cssHeight: 768, pixelRatio: 2, outWidth: 2048, outHeight: 1536 },
+  '4k': { id: '4k', cssWidth: 1920, cssHeight: 1440, pixelRatio: 2, outWidth: 3840, outHeight: 2880 },
+};
 
 export interface ThemeRibbonPreset {
   id: 'dawnToNight' | 'coastalInk' | 'botanical' | 'neonCity';

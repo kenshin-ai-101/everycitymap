@@ -8,13 +8,13 @@ StudioWorkspace.tsx: Studio 顶层编排器，将 URL 会话同步、左侧面�
 studio/: Studio 工作台的左侧工具坞/面板宿主、自定义地标、卷帘对比与顶栏工具条/高清对比导出弹窗、HUD 控件、弹窗容器与会话/拆解/专题/地标/选点路线 Hook（16 个文件，详见 studio/CLAUDE.md）
 MapCanvas.tsx: MapLibre 实时地图封装，经 ref 暴露相机控制、60fps 移动订阅、截图、坐标反投影与只读要素查询；内置 WebGL2 分级降级、自定义地标钉同步与无 WebGL 兜底重试面板；覆盖层委托给 mapCanvasOverlays
 mapCanvasOverlays.ts: MapCanvas 的选点 SVG Marker、GPX 轨迹、太阳定向光与 GHSL 瓦片热更新同步器
-ThemeContactSheetModal.tsx: 全 22 套主题实景联展与多主题色带拼图弹窗，复用单离屏 MapLibre 上下文渐进渲染当前城市取景，支持联展海报、批量 .ZIP 打包与色带拼图切换
+ThemeContactSheetModal.tsx: 全 22 套主题实景联展与多主题色带拼图弹窗，复用 offscreenThemeBatch 单离屏上下文渲染当前城市取景，支持联展海报、Quick/2K/4K 批量 .ZIP 打包与色带拼图切换
 ThemeRibbonStudio.tsx: 多主题色带拼图海报编排子面板（4 套光谱预设、2–6 主题自由排序、垂直/斜切、白/黑卡纸、内嵌 PosterMockupPreview 实景挂墙预览与 4K 离屏/快速 PNG/PDF 下载），挂载于 ThemeContactSheetModal
 ThemeJsonModal.tsx: 自定义 JSON 主题导入/导出/链接分享弹窗，兼容 EveryCityMap v1 与 maptoposter 主题 JSON 格式并提供实时校验与三色预览
 DeconstructView.tsx: 3D 城市剖面视图顶层编排器，将 Three.js 引擎、历史与自定义地标空间故事、导出管线与辅助覆层委派给 deconstruct/ 子模块
 ExportStep1Popovers.tsx: 平面导出与 3D 剖面导出 Step 1 共享的画幅/预设及自定义物理打印尺寸/标题礼物浮层门面，并再导出 ExportStep1Chrome
 ExportStep1Chrome.tsx: 平面与 3D 导出 Step 1 共享的节日画框浮层、底部操作栏与平面取景标题/渐隐覆层，由 ExportStep1Popovers 再导出
-ExportTierPanel.tsx: 平面导出与 3D 剖面导出 Step 2 共享的三档规格栏（ExportTierPanel）与挂载 PosterMockupPreview 的下载弹窗外壳（ExportStep2ModalShell）
+ExportTierPanel.tsx: 平面导出与 3D 剖面导出 Step 2 共享的三档规格栏（含矢量 SVG 3mm 出血与裁切线开关）与挂载 PosterMockupPreview 的下载弹窗外壳（ExportStep2ModalShell）
 PosterMockupPreview.tsx: 导出 Step 2 实景装裱预览器，提供原图与客厅墙面/博物馆画廊/书桌摆台 3 套实景场景、3 款画框切换及一键 2000×1500 高清效果图 PNG 下载
 deconstruct/: 3D 城市剖面视图的场景引擎、输入绑定、历史胶片、导出与录屏编排、空间故事标注、两步导出覆层、时间轴与辅助弹窗子组件（16 个文件，详见 deconstruct/CLAUDE.md）
 LightboxGalleryRig.tsx: 纸雕灯箱展厅的页面固定顶置博物馆轨道射灯 + 柔边体积光柱 + 苹果极简一体铝制遥控器（开关与 3 档亮度调节）

@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Check,
+  Crop,
   Download,
   FileText,
   Loader2,
@@ -41,6 +42,8 @@ export interface ExportTierPanelProps {
   onDownload: () => void;
   onDownloadPdf?: () => void;
   onDownloadSvg?: () => void;
+  svgPrintMarks?: boolean;
+  onToggleSvgPrintMarks?: () => void;
   onOpenCompare: () => void;
   /** 可选底部扩展卡（例如 3D 透明分层 PNG 压缩包 .ZIP 按钮） */
   extraFooter?: ReactNode;
@@ -58,6 +61,8 @@ export function ExportTierPanel({
   onDownload,
   onDownloadPdf,
   onDownloadSvg,
+  svgPrintMarks = false,
+  onToggleSvgPrintMarks,
   onOpenCompare,
   extraFooter,
 }: ExportTierPanelProps) {
@@ -221,6 +226,33 @@ export function ExportTierPanel({
               </button>
             )}
           </div>
+        )}
+
+        {onDownloadSvg && onToggleSvgPrintMarks && (
+          <button
+            type="button"
+            disabled={busy}
+            data-testid="svg-print-marks-toggle"
+            aria-pressed={svgPrintMarks}
+            onClick={onToggleSvgPrintMarks}
+            className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-[11px] font-medium transition disabled:opacity-50 ${
+              svgPrintMarks
+                ? 'border-neutral-950 bg-neutral-950/6 text-neutral-950'
+                : 'border-black/10 bg-neutral-50/70 text-neutral-600 hover:border-black/22 hover:text-neutral-950'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Crop className="h-3.5 w-3.5 shrink-0" />
+              <span>{m.export.svgPrintMarksLabel}</span>
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                svgPrintMarks ? 'bg-neutral-950 text-white' : 'bg-black/8 text-neutral-500'
+              }`}
+            >
+              {svgPrintMarks ? '3mm ON' : 'OFF'}
+            </span>
+          </button>
         )}
 
         <div className="flex items-center justify-between px-1 text-xs text-neutral-500">

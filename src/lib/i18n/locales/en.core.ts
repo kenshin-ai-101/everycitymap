@@ -134,6 +134,7 @@ export const enCore: MessagesCore = {
     contactSheetTabGrid: 'Gallery Grid',
     contactSheetTabRibbon: 'Theme Ribbon',
     contactSheetDownloadZip: 'Download Pack (.ZIP)',
+    zipQualityQuick: 'Quick',
     contactSheetZipDownloaded: 'Packed {count} themes for {city} (.ZIP)',
     ribbonPresetsLabel: 'Curated Spectrum Presets',
     ribbonPresetNames: {
@@ -424,6 +425,7 @@ export const enCore: MessagesCore = {
     btnDownload8k: 'Download 8K Master PNG · Free',
     btnDownloadPdf: 'Download Print PDF (300 DPI)',
     btnDownloadSvg: 'Download Vector SVG',
+    svgPrintMarksLabel: 'Print-ready 3mm bleed & crop marks (SVG)',
     nativeScriptTitle: 'Native script',
     customPhysicalSize: 'Custom print size',
     noPaymentSub: 'No payment · No subscription',

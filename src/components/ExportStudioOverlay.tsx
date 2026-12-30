@@ -355,6 +355,8 @@ export function ExportStudioOverlay(props: ExportStudioOverlayProps) {
               onDownload={() => void ctrl.handleExportDownload()}
               onDownloadPdf={() => void ctrl.handleExportPdf()}
               onDownloadSvg={() => void ctrl.handleExportSvg()}
+              svgPrintMarks={ctrl.svgPrintMarks}
+              onToggleSvgPrintMarks={() => ctrl.setSvgPrintMarks((v) => !v)}
               onOpenCompare={() => ctrl.setCompareModalOpen(true)}
             />
           }
