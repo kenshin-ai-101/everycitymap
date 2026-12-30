@@ -254,6 +254,11 @@ export interface MessagesCore {
     savedMapsTitle: string;
     addCurrentMap: string;
     noSavedMaps: string;
+    exportProjectBtn: string;
+    importProjectBtn: string;
+    projectExportedToast: string;
+    projectImportedToast: string;
+    projectImportInvalid: string;
     routesTitle: string;
     importGpx: string;
     clearRoute: string;
@@ -307,6 +312,9 @@ export interface MessagesCore {
     compareGrowth: string;
     compareDualCity: string;
     compareRightCity: string;
+    compareSearchCity: string;
+    comparePanRight: string;
+    compareRecenterRight: string;
     compareRightTheme: string;
     compareSwap: string;
     compareDragHint: string;

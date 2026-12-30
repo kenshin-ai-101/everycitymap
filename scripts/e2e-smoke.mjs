@@ -212,17 +212,21 @@ async function main() {
     if (leftGrowth !== '1975' || rightGrowth !== '2020') {
       throw new Error(`Unexpected growth badges: ${leftGrowth} / ${rightGrowth}`);
     }
-    // Dual-City same-scale mode check
+    // Dual-City same-scale mode + worldwide search & right-pan toggle check
     await page.locator('[data-testid="compare-mode-cities"]').click();
     await page.waitForSelector('[data-testid="compare-right-city-select"]', { timeout: 5000 });
     await page.locator('[data-testid="compare-right-city-select"]').selectOption('paris');
+    await page.locator('[data-testid="compare-right-pan-toggle"]').click();
+    await page.waitForSelector('[data-testid="compare-right-pan-surface"]', { timeout: 3000 });
+    await page.locator('[data-testid="compare-right-pan-toggle"]').click();
     const rightCityBadge = (await page.locator('[data-testid="compare-right-badge"]').innerText()).trim();
     if (rightCityBadge !== 'Paris') {
       throw new Error(`Expected right Dual-City badge "Paris", got "${rightCityBadge}"`);
     }
-    // Open Split-Screen Comparison Poster Export Modal
+    // Open Split-Screen Comparison Poster Export Modal (PNG + 300 DPI PDF controls)
     await page.locator('[data-testid="compare-export-btn"]').click();
     await page.waitForSelector('[data-testid="compare-export-modal"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="compare-export-pdf-btn"]', { timeout: 5000 });
     await page.locator('[data-testid="compare-layout-diagonal"]').click();
     await page.locator('[data-testid="compare-layout-diptych"]').click();
     await page.locator('[data-testid="compare-tier-8k"]').click();

@@ -8,7 +8,19 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { ArrowLeftRight, Download, Globe2, GripVertical, History, Layers2, Moon, X } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Download,
+  Globe2,
+  GripVertical,
+  History,
+  Layers2,
+  Moon,
+  Move,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react';
 import { CURATED_CITIES } from '@/lib/cities';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import type { CustomStoryPin } from '@/lib/customStoryPins';
@@ -16,6 +28,7 @@ import {
   computeEquivalentZoom,
   estimateViewportSpanKm,
   formatScaleSpan,
+  panCoordsByScreenDelta,
 } from '@/lib/mapScale';
 import type { ThematicState } from '@/lib/thematic';
 import { getTheme, THEMES } from '@/lib/themes';
@@ -23,6 +36,7 @@ import type {
   AtmosphereState,
   BBox,
   CameraState,
+  GeocoderResult,
   GpxRoute,
   LayerGroupId,
   MapLayerVisibility,
@@ -31,10 +45,15 @@ import type {
 } from '@/lib/types';
 import { useI18n } from '../I18nProvider';
 import { MapCanvas, type MapCanvasHandle } from '../MapCanvas';
+import { cityFocusBounds } from './useStudioLocationAndRoutes';
 
 const StudioCompareExportModal = dynamic(
   () =>
     import('./StudioCompareExportModal').then((mod) => mod.StudioCompareExportModal),
+  { ssr: false }
+);
+const CitySearchModal = dynamic(
+  () => import('../CitySearchModal').then((mod) => mod.CitySearchModal),
   { ssr: false }
 );
 
@@ -119,30 +138,77 @@ export function StudioCompareOverlay({
   const [rightCitySlug, setRightCitySlug] = useState<string>(() =>
     pickContrastingCitySlug(citySlug)
   );
+  const [customRightPlace, setCustomRightPlace] = useState<{
+    slug: string;
+    name: string;
+    lng: number;
+    lat: number;
+    bbox: BBox;
+    timezone: string;
+  } | null>(null);
+  const [rightSearchOpen, setRightSearchOpen] = useState(false);
+  const [rightPanMode, setRightPanMode] = useState(false);
+  const [rightCenterOverride, setRightCenterOverride] = useState<{
+    lng: number;
+    lat: number;
+  } | null>(null);
   const [splitPct, setSplitPct] = useState(50);
   const [dragging, setDragging] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
   const rightMapRef = useRef<MapCanvasHandle | null>(null);
+  const rightPanDragRef = useRef<{
+    startX: number;
+    startY: number;
+    startLat: number;
+    startLng: number;
+  } | null>(null);
 
-  const rightCity = useMemo(
-    () =>
+  const rightCity = useMemo(() => {
+    if (customRightPlace) return customRightPlace;
+    const curated =
       CURATED_CITIES.find((c) => c.slug === rightCitySlug) ??
       CURATED_CITIES.find((c) => c.slug !== citySlug) ??
-      CURATED_CITIES[0],
-    [rightCitySlug, citySlug]
+      CURATED_CITIES[0];
+    return {
+      slug: curated.slug,
+      name: curated.name,
+      lng: curated.lng,
+      lat: curated.lat,
+      bbox: curated.bbox,
+      timezone: curated.timezone,
+    };
+  }, [customRightPlace, rightCitySlug, citySlug]);
+
+  const effectiveRightCenter = useMemo(
+    () => rightCenterOverride ?? { lng: rightCity.lng, lat: rightCity.lat },
+    [rightCenterOverride, rightCity.lng, rightCity.lat]
   );
 
   const rightCamera = useMemo<CameraState>(() => {
     if (compareMode !== 'cities') return camera;
     return {
-      lng: rightCity.lng,
-      lat: rightCity.lat,
-      zoom: computeEquivalentZoom(camera.zoom, camera.lat, rightCity.lat),
+      lng: effectiveRightCenter.lng,
+      lat: effectiveRightCenter.lat,
+      zoom: computeEquivalentZoom(camera.zoom, camera.lat, effectiveRightCenter.lat),
       bearing: camera.bearing,
       pitch: camera.pitch,
     };
-  }, [compareMode, camera, rightCity]);
+  }, [compareMode, camera, effectiveRightCenter]);
+
+  const handleSelectWorldwideRightCity = (place: GeocoderResult) => {
+    const slug = place.slug || place.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'custom';
+    setCustomRightPlace({
+      slug,
+      name: place.name,
+      lng: place.lng,
+      lat: place.lat,
+      bbox: place.bbox ?? cityFocusBounds(place.lng, place.lat),
+      timezone: place.timezone || 'UTC',
+    });
+    setRightCenterOverride(null);
+    setRightSearchOpen(false);
+  };
 
   const groundSpanLabel = useMemo(
     () => formatScaleSpan(estimateViewportSpanKm(camera.lat, camera.zoom)),
@@ -158,9 +224,9 @@ export function StudioCompareOverlay({
     return subscribeLeftMapMove((cam) => {
       if (compareMode === 'cities') {
         rightMapRef.current?.jumpTo({
-          lng: rightCity.lng,
-          lat: rightCity.lat,
-          zoom: computeEquivalentZoom(cam.zoom, cam.lat, rightCity.lat),
+          lng: effectiveRightCenter.lng,
+          lat: effectiveRightCenter.lat,
+          zoom: computeEquivalentZoom(cam.zoom, cam.lat, effectiveRightCenter.lat),
           bearing: cam.bearing,
           pitch: cam.pitch,
         });
@@ -168,7 +234,7 @@ export function StudioCompareOverlay({
         rightMapRef.current?.jumpTo(cam);
       }
     });
-  }, [subscribeLeftMapMove, compareMode, rightCity]);
+  }, [subscribeLeftMapMove, compareMode, effectiveRightCenter]);
 
   // Synchronize left map thematic state to GHSL 1975 when in 'growth' mode, restoring on exit
   useEffect(() => {
@@ -319,6 +385,7 @@ export function StudioCompareOverlay({
     : 'border border-black/10 bg-white/92 text-neutral-950 shadow-[0_10px_34px_rgba(15,23,42,0.14)] backdrop-blur-2xl';
 
   return (
+    <>
     <div
       data-testid="studio-compare-overlay"
       className="pointer-events-none fixed inset-0 z-[15] overflow-hidden"
@@ -356,6 +423,46 @@ export function StudioCompareOverlay({
           onMapReady={() => rightMapRef.current?.jumpTo(rightCamera)}
         />
       </div>
+
+      {/* Independent 1:1 scale-locked right-pane pan drag surface in Dual-City mode */}
+      {compareMode === 'cities' && rightPanMode && (
+        <div
+          data-testid="compare-right-pan-surface"
+          className="pointer-events-auto absolute inset-0 z-[18] cursor-grab active:cursor-grabbing"
+          style={{ clipPath: `inset(0 0 0 ${splitPct}%)` }}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            rightPanDragRef.current = {
+              startX: e.clientX,
+              startY: e.clientY,
+              startLat: effectiveRightCenter.lat,
+              startLng: effectiveRightCenter.lng,
+            };
+          }}
+          onPointerMove={(e) => {
+            const drag = rightPanDragRef.current;
+            if (!drag) return;
+            const next = panCoordsByScreenDelta(
+              drag.startLat,
+              drag.startLng,
+              rightCamera.zoom,
+              camera.bearing,
+              e.clientX - drag.startX,
+              e.clientY - drag.startY
+            );
+            setRightCenterOverride(next);
+          }}
+          onPointerUp={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+            rightPanDragRef.current = null;
+          }}
+          onPointerCancel={() => {
+            rightPanDragRef.current = null;
+          }}
+        />
+      )}
 
       {/* Draggable vertical curtain divider */}
       <div
@@ -512,20 +619,73 @@ export function StudioCompareOverlay({
             <select
               id="compare-right-city-select"
               data-testid="compare-right-city-select"
-              value={rightCity.slug}
-              onChange={(e) => setRightCitySlug(e.target.value)}
+              value={customRightPlace ? '__custom__' : rightCity.slug}
+              onChange={(e) => {
+                if (e.target.value === '__custom__') return;
+                setCustomRightPlace(null);
+                setRightCenterOverride(null);
+                setRightCitySlug(e.target.value);
+              }}
               className={`max-w-[140px] rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold focus:outline-none ${
                 isDarkUi
                   ? 'border-white/15 bg-[#1b202b] text-white'
                   : 'border-black/10 bg-neutral-100 text-neutral-900'
               }`}
             >
+              {customRightPlace && (
+                <option value="__custom__">{customRightPlace.name}</option>
+              )}
               {CURATED_CITIES.map((c) => (
                 <option key={c.slug} value={c.slug}>
                   {c.name}
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              data-testid="compare-search-right-city-btn"
+              title={m.studio.compareSearchCity}
+              aria-label={m.studio.compareSearchCity}
+              onClick={() => setRightSearchOpen(true)}
+              className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
+                isDarkUi ? 'hover:bg-white/12' : 'hover:bg-black/8'
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              data-testid="compare-right-pan-toggle"
+              title={m.studio.comparePanRight}
+              aria-label={m.studio.comparePanRight}
+              aria-pressed={rightPanMode}
+              onClick={() => setRightPanMode((v) => !v)}
+              className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
+                rightPanMode
+                  ? isDarkUi
+                    ? 'bg-white text-neutral-950'
+                    : 'bg-neutral-950 text-white'
+                  : isDarkUi
+                    ? 'hover:bg-white/12'
+                    : 'hover:bg-black/8'
+              }`}
+            >
+              <Move className="h-3.5 w-3.5" />
+            </button>
+            {rightCenterOverride && (
+              <button
+                type="button"
+                data-testid="compare-recenter-right-btn"
+                title={m.studio.compareRecenterRight}
+                aria-label={m.studio.compareRecenterRight}
+                onClick={() => setRightCenterOverride(null)}
+                className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
+                  isDarkUi ? 'hover:bg-white/12' : 'hover:bg-black/8'
+                }`}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
             <span
               data-testid="compare-scale-badge"
               className={`hidden rounded-lg px-2 py-1 font-mono text-[10px] font-semibold sm:inline-block ${
@@ -566,28 +726,38 @@ export function StudioCompareOverlay({
           <X className="h-4 w-4" />
         </button>
       </div>
-
-      {exportModalOpen && (
-        <StudioCompareExportModal
-          citySlug={citySlug}
-          cityName={cityName}
-          cityBbox={cityBbox}
-          cityBoundary={cityBoundary}
-          camera={camera}
-          mode={mode}
-          layers={layers}
-          timezone={timezone}
-          route={route}
-          customPins={customPins}
-          showJourneyLine={showJourneyLine}
-          isDarkUi={isDarkUi}
-          splitPct={splitPct}
-          initialLayout={compareMode === 'cities' ? 'diptych' : 'split'}
-          left={compareExportLeft}
-          right={compareExportRight}
-          onClose={() => setExportModalOpen(false)}
-        />
-      )}
     </div>
+
+    {exportModalOpen && (
+      <StudioCompareExportModal
+        citySlug={citySlug}
+        cityName={cityName}
+        cityBbox={cityBbox}
+        cityBoundary={cityBoundary}
+        camera={camera}
+        mode={mode}
+        layers={layers}
+        timezone={timezone}
+        route={route}
+        customPins={customPins}
+        showJourneyLine={showJourneyLine}
+        isDarkUi={isDarkUi}
+        splitPct={splitPct}
+        initialLayout={compareMode === 'cities' ? 'diptych' : 'split'}
+        left={compareExportLeft}
+        right={compareExportRight}
+        onClose={() => setExportModalOpen(false)}
+      />
+    )}
+
+    {rightSearchOpen && (
+      <CitySearchModal
+        open={rightSearchOpen}
+        onClose={() => setRightSearchOpen(false)}
+        onSelect={handleSelectWorldwideRightCity}
+        isDark={isDarkUi}
+      />
+    )}
+    </>
   );
 }

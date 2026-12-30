@@ -57,6 +57,8 @@ export interface StudioSidePanelsProps {
   ) => void;
   savedMaps: SavedMap[];
   onSaveCurrentMap: () => void;
+  onExportProject: () => void;
+  onImportProject: (file: File) => void;
   onOpenSavedMap: (item: SavedMap) => void;
   onDeleteSavedMap: (id: string) => void;
   thematic: ThematicState;
@@ -133,6 +135,8 @@ export function StudioSidePanels(props: StudioSidePanelsProps) {
           savedMaps={props.savedMaps}
           isDarkUi={isDarkUi}
           onSaveCurrent={props.onSaveCurrentMap}
+          onExportProject={props.onExportProject}
+          onImportProject={props.onImportProject}
           onOpenSaved={props.onOpenSavedMap}
           onDeleteSaved={props.onDeleteSavedMap}
           onClose={onClose}

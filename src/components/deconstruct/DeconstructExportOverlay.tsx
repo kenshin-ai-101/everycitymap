@@ -96,6 +96,7 @@ export interface DeconstructExportOverlayProps {
   exportStatus: string;
   downloadingZip: boolean;
   onDownloadHighRes: () => void;
+  onDownloadPdf: () => void;
   onDownloadZip: () => void;
   onOpenCompare: () => void;
   onSwitchToFlatExport?: (opts?: {
@@ -164,6 +165,7 @@ export function DeconstructExportOverlay(props: DeconstructExportOverlayProps) {
     exportStatus,
     downloadingZip,
     onDownloadHighRes,
+    onDownloadPdf,
     onDownloadZip,
     onOpenCompare,
     onSwitchToFlatExport,
@@ -449,6 +451,7 @@ export function DeconstructExportOverlay(props: DeconstructExportOverlayProps) {
           busy={exportingHd}
           busyLabel={exportStatus}
           onDownload={onDownloadHighRes}
+          onDownloadPdf={onDownloadPdf}
           onOpenCompare={onOpenCompare}
           extraFooter={
             <button

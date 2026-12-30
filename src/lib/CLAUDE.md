@@ -27,8 +27,9 @@ exportEngine.ts: 高分辨率平面海报 MapLibre 离屏渲染引擎（2×2 分
 posterCanvasRenderer.ts: 纯 Canvas 2D 平面海报排版与装饰合成层（天象氛围、上下渐隐、5 种海报版式、节日画框页脚、免费署名与饮食/公共生活图例）及 hexToRgba 工具
 posterMockupRenderer.ts: 纯 Canvas 2D 实景装裱 Mockup 渲染内核（2000×1500 客厅/美术馆/书桌场景与哑光黑/橡木/胡桃木画框），被 PosterMockupPreview 与 ShareModal 共享消费
 comparePosterRenderer.ts: 分屏卷帘高清对比海报合成引擎（卷帘/斜切/双联画三版式、双城同比例尺、1080p/4K/8K 印刷级 PNG 合成），被 StudioCompareExportModal 消费
-mapScale.ts: Web Mercator 真实物理尺度换算内核（跨纬度 1:1 等价缩放、视口跨度与 4/8/12/18km 半径预设），被双城对比与海报取景消费
-pdfExport.ts: 零第三方依赖的单页 300 DPI 印刷级 PDF 1.4 离线封装器，被平面海报导出控制器消费
+mapScale.ts: Web Mercator 真实物理尺度换算内核（跨纬度 1:1 等价缩放、等尺航向平移、视口跨度与 4/8/12/18km 半径预设），被双城对比与海报取景消费
+pdfExport.ts: 零第三方依赖的单页 300 DPI 印刷级 PDF 1.4 离线封装器，被平面海报、3D 剖面海报与分屏对比海报导出统一消费
+projectFile.ts: 离线作品工程文件（.everycitymap.json）序列化与严格校验协议层，支持完整备份与还原相机、主题、三色定制、专题与地标旅程线
 deconstructCapture.ts: 城市剖面离屏 MapLibre 分层捕手，按切分轴与分层前缀逐层截图并测算覆盖率（createDeconstructCaptureView、captureDeconstructPlates、waitForMapIdle/waitTwoFrames）
 exportPackaging.ts: 坐标格式化、分享卡快照、展开图集 PNG、按需动态加载 jszip 的多图层 ZIP 打包与浏览器文件下载触发器
 deconstructPoster.ts: 3D 堆叠/层叠与全部进阶 3D 特效分块海报合成器，并再导出 deconstructUnfoldedPoster 的展开海报能力

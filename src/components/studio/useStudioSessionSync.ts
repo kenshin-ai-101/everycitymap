@@ -18,7 +18,10 @@ import { decodeArtworkz, encodeArtworkz } from '@/lib/artworkz';
 import { computeSolarInfo, getCityClock } from '@/lib/atmosphere';
 import { getCityBySlug } from '@/lib/cities';
 import { decodeThemeColorsParam } from '@/lib/customThemeJson';
+import { triggerBlobDownload } from '@/lib/exportPackaging';
 import { computeZoomForRadiusKm } from '@/lib/mapScale';
+import { parseProjectFile, serializeProjectFile } from '@/lib/projectFile';
+import type { ThematicState } from '@/lib/thematic';
 import { THEMES } from '@/lib/themes';
 import type {
   AtmosphereState,
@@ -31,7 +34,9 @@ import type {
   ThemeColorOverrides,
   ThemeId,
 } from '@/lib/types';
+import { useI18n } from '../I18nProvider';
 import type { MapCanvasHandle } from '../MapCanvas';
+import { cityFocusBounds } from './useStudioLocationAndRoutes';
 
 export interface StudioInitialQuery {
   theme?: string;
@@ -113,6 +118,7 @@ export interface UseStudioSessionSyncOptions {
   layers: MapLayerVisibility;
   isolatedLayer: LayerGroupId;
   atmosphere: AtmosphereState;
+  thematic: ThematicState;
   storyPins: CustomStoryPin[];
   showJourneyLine: boolean;
   exportOpen: boolean;
@@ -121,17 +127,21 @@ export interface UseStudioSessionSyncOptions {
   setCityName: Dispatch<SetStateAction<string>>;
   setCountry: Dispatch<SetStateAction<string>>;
   setTimezone: Dispatch<SetStateAction<string>>;
+  setCityBbox: Dispatch<SetStateAction<BBox>>;
   setThemeId: Dispatch<SetStateAction<ThemeId>>;
   setThemeColorOverrides: Dispatch<SetStateAction<ThemeColorOverrides>>;
   setMode: Dispatch<SetStateAction<'2d' | '3d'>>;
   setCamera: Dispatch<SetStateAction<CameraState>>;
   setLayers: Dispatch<SetStateAction<MapLayerVisibility>>;
+  setIsolatedLayer: Dispatch<SetStateAction<LayerGroupId>>;
   setAtmosphere: Dispatch<SetStateAction<AtmosphereState>>;
+  onApplyThematic: (next: ThematicState) => void;
   replaceStoryPins: (
     pins: CustomStoryPin[],
     journeyLine?: boolean,
     targetSlug?: string
   ) => void;
+  showToast: (msg: string) => void;
   onEscapeKey: () => void;
 }
 
@@ -153,6 +163,7 @@ export function useStudioSessionSync({
   layers,
   isolatedLayer,
   atmosphere,
+  thematic,
   storyPins,
   showJourneyLine,
   exportOpen,
@@ -161,15 +172,20 @@ export function useStudioSessionSync({
   setCityName,
   setCountry,
   setTimezone,
+  setCityBbox,
   setThemeId,
   setThemeColorOverrides,
   setMode,
   setCamera,
   setLayers,
+  setIsolatedLayer,
   setAtmosphere,
+  onApplyThematic,
   replaceStoryPins,
+  showToast,
   onEscapeKey,
 }: UseStudioSessionSyncOptions) {
+  const { m, fmt } = useI18n();
   const hydratedFromUrlRef = useRef(false);
 
   // 挂载时一次性恢复 #artworkz= 分享态与 ?cc= 自定义主题参数
@@ -366,6 +382,68 @@ export function useStudioSessionSync({
     mapRef.current?.flyTo({ zoom }, 650);
   };
 
+  const handleExportProjectFile = () => {
+    const liveCam = mapRef.current?.getCamera() ?? camera;
+    const json = serializeProjectFile({
+      studio: {
+        citySlug,
+        cityName,
+        country,
+        timezone,
+        theme: themeId,
+        customColors: themeColorOverrides[themeId],
+        mode,
+        camera: liveCam,
+        layers,
+        isolatedLayer,
+        atmosphere,
+      },
+      thematic,
+      storyPins,
+      showJourneyLine,
+    });
+    const blob = new Blob([json], { type: 'application/json' });
+    triggerBlobDownload(blob, `${citySlug}-${themeId}.everycitymap.json`);
+    showToast(fmt(m.studio.projectExportedToast, { city: cityName }));
+  };
+
+  const handleImportProjectFile = async (file: File) => {
+    try {
+      const raw = await file.text();
+      const parsed = parseProjectFile(raw);
+      if (!parsed.ok) {
+        showToast(m.studio.projectImportInvalid);
+        return;
+      }
+      const { studio: s, thematic: nextThematic, storyPins: nextPins, showJourneyLine: nextLine } =
+        parsed.data;
+      setCitySlug(s.citySlug);
+      setCityName(s.cityName);
+      setCountry(s.country);
+      setTimezone(s.timezone);
+      const matched = getCityBySlug(s.citySlug);
+      setCityBbox(matched?.bbox ?? cityFocusBounds(s.camera.lng, s.camera.lat));
+      setThemeId(s.theme);
+      setThemeColorOverrides((prev) => {
+        const copy = { ...prev };
+        if (s.customColors) copy[s.theme] = s.customColors;
+        else delete copy[s.theme];
+        return copy;
+      });
+      setMode(s.mode);
+      setCamera(s.camera);
+      setLayers(s.layers);
+      setIsolatedLayer(s.isolatedLayer);
+      setAtmosphere(s.atmosphere);
+      onApplyThematic(nextThematic);
+      replaceStoryPins(nextPins, nextLine, s.citySlug);
+      setTimeout(() => mapRef.current?.jumpTo(s.camera), 80);
+      showToast(fmt(m.studio.projectImportedToast, { city: s.cityName }));
+    } catch {
+      showToast(m.studio.projectImportInvalid);
+    }
+  };
+
   return {
     shareUrl,
     solar,
@@ -374,5 +452,7 @@ export function useStudioSessionSync({
     cyclePitch,
     returnToCity,
     flyToRadiusKm,
+    handleExportProjectFile,
+    handleImportProjectFile,
   };
 }

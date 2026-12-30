@@ -7,7 +7,7 @@
 'use client';
 
 import { useRef } from 'react';
-import { Bookmark, Pause, Play, Trash2, Upload, X } from 'lucide-react';
+import { Bookmark, Download, Pause, Play, Trash2, Upload, X } from 'lucide-react';
 import { SAMPLE_ROUTES } from '@/lib/gpx';
 import type { GpxRoute, SavedMap } from '@/lib/types';
 import { useI18n } from '../I18nProvider';
@@ -18,6 +18,8 @@ export function StudioSavedMapsPanel({
   savedMaps,
   isDarkUi,
   onSaveCurrent,
+  onExportProject,
+  onImportProject,
   onOpenSaved,
   onDeleteSaved,
   onClose,
@@ -25,11 +27,14 @@ export function StudioSavedMapsPanel({
   savedMaps: SavedMap[];
   isDarkUi: boolean;
   onSaveCurrent: () => void;
+  onExportProject: () => void;
+  onImportProject: (file: File) => void;
   onOpenSaved: (item: SavedMap) => void;
   onDeleteSaved: (id: string) => void;
   onClose: () => void;
 }) {
   const { m } = useI18n();
+  const projectInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
     <div className="space-y-3">
@@ -56,6 +61,48 @@ export function StudioSavedMapsPanel({
         <Bookmark className="h-3.5 w-3.5" />
         <span>{m.studio.addCurrentMap}</span>
       </button>
+
+      {/* Offline .everycitymap.json project file backup & restore */}
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          data-testid="export-project-json-btn"
+          onClick={onExportProject}
+          className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition ${
+            isDarkUi
+              ? 'border-white/15 bg-white/8 text-white hover:bg-white/15'
+              : 'border-black/10 bg-black/[0.04] text-neutral-900 hover:bg-black/8'
+          }`}
+        >
+          <Download className="h-3 w-3 shrink-0" />
+          <span className="truncate">{m.studio.exportProjectBtn}</span>
+        </button>
+        <button
+          type="button"
+          data-testid="import-project-json-btn"
+          onClick={() => projectInputRef.current?.click()}
+          className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition ${
+            isDarkUi
+              ? 'border-white/15 bg-white/8 text-white hover:bg-white/15'
+              : 'border-black/10 bg-black/[0.04] text-neutral-900 hover:bg-black/8'
+          }`}
+        >
+          <Upload className="h-3 w-3 shrink-0" />
+          <span className="truncate">{m.studio.importProjectBtn}</span>
+        </button>
+        <input
+          ref={projectInputRef}
+          type="file"
+          accept=".json,application/json"
+          data-testid="import-project-file-input"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) onImportProject(f);
+            e.target.value = '';
+          }}
+        />
+      </div>
 
       {savedMaps.length === 0 ? (
         <p className="py-6 text-center text-xs opacity-55">{m.studio.noSavedMaps}</p>

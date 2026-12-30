@@ -7,11 +7,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Columns2, Download, Loader2, Slash, SplitSquareHorizontal, X } from 'lucide-react';
+import { Columns2, Download, FileText, Loader2, Slash, SplitSquareHorizontal, X } from 'lucide-react';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import {
   COMPARE_POSTER_TIERS,
   renderComparePosterBlob,
+  renderComparePosterCanvas,
   renderComparePosterDataUrl,
   type ComparePosterLayout,
   type ComparePosterTier,
@@ -19,6 +20,7 @@ import {
 } from '@/lib/comparePosterRenderer';
 import type { CustomStoryPin } from '@/lib/customStoryPins';
 import { triggerBlobDownload } from '@/lib/exportPackaging';
+import { canvasToPrintPdfBlob } from '@/lib/pdfExport';
 import type {
   BBox,
   CameraState,
@@ -182,6 +184,43 @@ export function StudioCompareExportModal(props: StudioCompareExportModalProps) {
     }
   };
 
+  const handleDownloadPdf = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    setProgress(8);
+    try {
+      const canvas = await renderComparePosterCanvas({
+        width: selectedTier.width,
+        height: selectedTier.height,
+        splitPct,
+        layout,
+        citySlug,
+        cityName,
+        cityBounds: cityBbox,
+        cityBoundary,
+        camera,
+        mode,
+        layers,
+        timezone,
+        route,
+        customPins,
+        showJourneyLine,
+        isDarkUi,
+        includeSignature: selectedTier.includeSignature,
+        left,
+        right,
+        onProgress: setProgress,
+      });
+      const pdfBlob = await canvasToPrintPdfBlob(canvas, 300);
+      triggerBlobDownload(
+        pdfBlob,
+        `everycitymap-${citySlug}-compare-${layout}-${selectedTier.width}x${selectedTier.height}.pdf`
+      );
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const busy = rendering || downloading;
   const heading = `${cityName} · ${left.label} vs ${right.label}`;
 
@@ -321,24 +360,36 @@ export function StudioCompareExportModal(props: StudioCompareExportModalProps) {
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={busy}
-              data-testid="compare-export-download-btn"
-              onClick={() => void handleDownload()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-950 py-3 text-xs font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-50"
-            >
-              {downloading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4" />
-              )}
-              <span>
-                {downloading
-                  ? `${m.studio.compareRendering} ${progress}%`
-                  : `${m.studio.compareDownloadBtn} (${selectedTier.width}×${selectedTier.height})`}
-              </span>
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="compare-export-download-btn"
+                onClick={() => void handleDownload()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-950 py-3 text-xs font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-50"
+              >
+                {downloading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                <span>
+                  {downloading
+                    ? `${m.studio.compareRendering} ${progress}%`
+                    : `${m.studio.compareDownloadBtn} (${selectedTier.width}×${selectedTier.height})`}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="compare-export-pdf-btn"
+                onClick={() => void handleDownloadPdf()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-black/14 bg-white py-2.5 text-xs font-semibold text-neutral-900 transition hover:bg-neutral-50 disabled:opacity-50"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span>{m.export.btnDownloadPdf}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

@@ -181,7 +181,7 @@ function drawBadgePill(
   ctx.restore();
 }
 
-async function renderComparePosterCanvas(
+export async function renderComparePosterCanvas(
   opts: RenderComparePosterOptions
 ): Promise<HTMLCanvasElement> {
   const {

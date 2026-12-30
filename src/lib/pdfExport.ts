@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 零外部依赖，仅使用标准 TypedArray 与 Canvas 2D
- * [OUTPUT]: 对外提供 buildSinglePagePrintPdf 与 canvasToPrintPdfBlob，离线封装精确物理印刷尺寸（300 DPI）的单页 PDF 1.4 文档
- * [POS]: lib 的零依赖印刷级 PDF 导出器，被平面海报导出控制器消费，与 PNG 共享同一高分辨率画布
+ * [OUTPUT]: 对外提供 buildSinglePagePrintPdf、canvasToPrintPdfBlob 与 pngBlobToPrintPdfBlob，离线封装精确物理印刷尺寸（300 DPI）的单页 PDF 1.4 文档
+ * [POS]: lib 的零依赖印刷级 PDF 导出器，被平面海报、3D 剖面海报与分屏对比海报导出共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -111,4 +111,31 @@ export async function canvasToPrintPdfBlob(
   const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
   const pdfBytes = buildSinglePagePrintPdf(jpegBytes, canvas.width, canvas.height, dpi);
   return new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+}
+
+/** 将已渲染的高分辨率 PNG Blob 转换为精确 300 DPI 单页印刷 PDF Blob */
+export async function pngBlobToPrintPdfBlob(
+  pngBlob: Blob,
+  dpi = 300,
+  jpegQuality = 0.96
+): Promise<Blob> {
+  const url = URL.createObjectURL(pngBlob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Failed to decode PNG for PDF export'));
+      el.src = url;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth || img.width;
+    canvas.height = img.naturalHeight || img.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0);
+    return await canvasToPrintPdfBlob(canvas, dpi, jpegQuality);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

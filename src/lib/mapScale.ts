@@ -67,3 +67,28 @@ export function formatScaleSpan(spanKm: number): string {
   if (spanKm < 10) return `${spanKm.toFixed(1)} km`;
   return `${Math.round(spanKm)} km`;
 }
+
+/** 将屏幕像素拖拽位移按航向旋转并换算为等比例尺经纬度平移（保持缩放不变） */
+export function panCoordsByScreenDelta(
+  lat: number,
+  lng: number,
+  zoom: number,
+  bearingDeg: number,
+  dxPx: number,
+  dyPx: number
+): { lat: number; lng: number } {
+  const mpp = metersPerPixelAt(lat, zoom);
+  const rad = (bearingDeg * Math.PI) / 180;
+  const cosB = Math.cos(rad);
+  const sinB = Math.sin(rad);
+  // Dragging cursor right (+dx) moves map center west (-east)
+  const eastMeters = (-dxPx * cosB + dyPx * sinB) * mpp;
+  const northMeters = (dxPx * sinB + dyPx * cosB) * mpp;
+  const nextLat = Math.max(-82, Math.min(82, lat + northMeters / 111_320));
+  const rawLng = lng + eastMeters / (111_320 * clampedCosLat(lat));
+  const nextLng = ((((rawLng + 180) % 360) + 360) % 360) - 180;
+  return {
+    lat: Number(nextLat.toFixed(6)),
+    lng: Number(nextLng.toFixed(6)),
+  };
+}

@@ -240,6 +240,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     layers,
     isolatedLayer,
     atmosphere,
+    thematic: them.thematic,
     storyPins: story.storyPins,
     showJourneyLine: story.showJourneyLine,
     exportOpen,
@@ -248,13 +249,17 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     setCityName,
     setCountry,
     setTimezone,
+    setCityBbox,
     setThemeId,
     setThemeColorOverrides,
     setMode,
     setCamera,
     setLayers,
+    setIsolatedLayer,
     setAtmosphere,
+    onApplyThematic: them.handleThematicChange,
     replaceStoryPins: story.replacePins,
+    showToast,
     onEscapeKey: handleEscapeKey,
   });
 
@@ -446,6 +451,8 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
           onChangeAtmosphere={setAtmosphere}
           savedMaps={loc.savedMaps}
           onSaveCurrentMap={loc.handleSaveCurrentMap}
+          onExportProject={session.handleExportProjectFile}
+          onImportProject={(file) => void session.handleImportProjectFile(file)}
           onOpenSavedMap={loc.handleOpenSavedMap}
           onDeleteSavedMap={loc.handleDeleteSavedMap}
           thematic={them.thematic}

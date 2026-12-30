@@ -27,6 +27,7 @@ import { EXPORT_PRESETS } from '@/lib/exportPresets';
 import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/exportTiers';
 import type { GiftMarkId, HolidayFrameId } from '@/lib/holidayFrames';
 import { renderProgressText } from '@/lib/i18n/runtime';
+import { pngBlobToPrintPdfBlob } from '@/lib/pdfExport';
 import {
   exportDeconstructHdVideo,
   isWebCodecsVideoSupported,
@@ -374,6 +375,68 @@ export function useDeconstructExport({
     }
   };
 
+  const renderMaster3dBlob = async (): Promise<Blob | null> => {
+    if (layout === 'unfold') {
+      return await renderUnfoldedDeconstructPosterBlob({
+        plates,
+        visibleLayers,
+        mask,
+        themeId,
+        cardBgHex: activeColors[0],
+        width: exportTargetDims.width,
+        height: exportTargetDims.height,
+        title: posterTitle,
+        showCityName,
+        subtitle: posterSubtitle,
+        lat,
+        lng,
+        showCoords: showPosterCoords,
+        showCallouts: showPosterCallouts,
+        showBorder: showPosterBorder,
+        giftMark,
+        holidayFrame,
+        holidayGreeting,
+        includeSignature: TIER_HAS_SIGNATURE[exportQuality],
+        onProgress: (pct) => {
+          setExportProgress(pct);
+          setExportStatus(renderProgressText(m, pct));
+        },
+      });
+    }
+    const bundle = sceneControls.getRenderBundle();
+    if (!bundle) return null;
+    return await renderTiledDeconstructPosterBlob({
+      renderer: bundle.renderer,
+      scene: bundle.scene,
+      camera: bundle.camera,
+      meshes: bundle.meshes,
+      plates,
+      visibleLayers,
+      mask,
+      layout,
+      themeId,
+      width: exportTargetDims.width,
+      height: exportTargetDims.height,
+      frameHeightRatio: getFrameHeightRatio(),
+      title: posterTitle,
+      showCityName,
+      subtitle: posterSubtitle,
+      lat,
+      lng,
+      showCoords: showPosterCoords,
+      showCallouts: showPosterCallouts,
+      showBorder: showPosterBorder,
+      giftMark,
+      holidayFrame,
+      holidayGreeting,
+      includeSignature: TIER_HAS_SIGNATURE[exportQuality],
+      onProgress: (pct) => {
+        setExportProgress(pct);
+        setExportStatus(renderProgressText(m, pct));
+      },
+    });
+  };
+
   const handleDownloadHighResPoster = async () => {
     setExportingHd(true);
     setExportProgress(5);
@@ -382,68 +445,8 @@ export function useDeconstructExport({
     );
     sceneControls.setExportingLock(true);
     try {
-      let blob: Blob;
-      if (layout === 'unfold') {
-        blob = await renderUnfoldedDeconstructPosterBlob({
-          plates,
-          visibleLayers,
-          mask,
-          themeId,
-          cardBgHex: activeColors[0],
-          width: exportTargetDims.width,
-          height: exportTargetDims.height,
-          title: posterTitle,
-          showCityName,
-          subtitle: posterSubtitle,
-          lat,
-          lng,
-          showCoords: showPosterCoords,
-          showCallouts: showPosterCallouts,
-          showBorder: showPosterBorder,
-          giftMark,
-          holidayFrame,
-          holidayGreeting,
-          includeSignature: TIER_HAS_SIGNATURE[exportQuality],
-          onProgress: (pct) => {
-            setExportProgress(pct);
-            setExportStatus(renderProgressText(m, pct));
-          },
-        });
-      } else {
-        const bundle = sceneControls.getRenderBundle();
-        if (!bundle) return;
-
-        blob = await renderTiledDeconstructPosterBlob({
-          renderer: bundle.renderer,
-          scene: bundle.scene,
-          camera: bundle.camera,
-          meshes: bundle.meshes,
-          plates,
-          visibleLayers,
-          mask,
-          layout,
-          themeId,
-          width: exportTargetDims.width,
-          height: exportTargetDims.height,
-          frameHeightRatio: getFrameHeightRatio(),
-          title: posterTitle,
-          showCityName,
-          subtitle: posterSubtitle,
-          lat,
-          lng,
-          showCoords: showPosterCoords,
-          showCallouts: showPosterCallouts,
-          showBorder: showPosterBorder,
-          giftMark,
-          holidayFrame,
-          holidayGreeting,
-          includeSignature: TIER_HAS_SIGNATURE[exportQuality],
-          onProgress: (pct) => {
-            setExportProgress(pct);
-            setExportStatus(renderProgressText(m, pct));
-          },
-        });
-      }
+      const blob = await renderMaster3dBlob();
+      if (!blob) return;
       const layoutTag =
         layout === 'unfold'
           ? 'unfold'
@@ -488,6 +491,41 @@ export function useDeconstructExport({
       });
       onSetExportStep(1);
       setShareModalOpen(true);
+    } finally {
+      sceneControls.setExportingLock(false);
+      setExportingHd(false);
+    }
+  };
+
+  const handleDownload3dPdf = async () => {
+    setExportingHd(true);
+    setExportProgress(5);
+    setExportStatus(
+      fmt(m.export.preparingMasterPng, { w: exportTargetDims.width, h: exportTargetDims.height })
+    );
+    sceneControls.setExportingLock(true);
+    try {
+      const pngBlob = await renderMaster3dBlob();
+      if (!pngBlob) return;
+      const pdfBlob = await pngBlobToPrintPdfBlob(pngBlob, activePreset.dpi ?? 300);
+      const layoutTag =
+        layout === 'unfold'
+          ? 'unfold'
+          : layout === 'stack'
+            ? `${plates.length}-layers`
+            : layout;
+      const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
+      triggerBlobDownload(
+        pdfBlob,
+        `everycitymap-${citySlug}-${themeId}-${layoutTag}${holidaySuffix}-${exportTargetDims.width}x${exportTargetDims.height}.pdf`
+      );
+      showDownloadToast(
+        fmt(m.export.downloadedToast, {
+          preset: `${activePreset.name} PDF`,
+          w: exportTargetDims.width,
+          h: exportTargetDims.height,
+        })
+      );
     } finally {
       sceneControls.setExportingLock(false);
       setExportingHd(false);
@@ -665,6 +703,7 @@ export function useDeconstructExport({
     handleToggleHolidayMenu,
     handleContinueToStep2,
     handleDownloadHighResPoster,
+    handleDownload3dPdf,
     handleDownloadZip,
     handleDownloadUnfoldedPng,
     handleExportCategoryChange,

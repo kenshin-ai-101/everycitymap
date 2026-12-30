@@ -76,8 +76,10 @@ import {
   computeZoomForRadiusKm,
   estimateViewportSpanKm,
   formatScaleSpan,
+  panCoordsByScreenDelta,
 } from '@/lib/mapScale';
 import { buildSinglePagePrintPdf } from '@/lib/pdfExport';
+import { parseProjectFile, serializeProjectFile } from '@/lib/projectFile';
 import {
   BoundedTtlCache,
   buildEdgeCacheHeaders,
@@ -701,4 +703,58 @@ test('mapScale & pdfExport: equal-scale latitude zoom compensation and valid 300
   assert.ok(text.includes('/Filter /DCTDecode'));
   assert.ok(text.includes('xref\n0 6\n'));
   assert.ok(text.trimEnd().endsWith('%%EOF'));
+
+  const panned = panCoordsByScreenDelta(35.68, 139.75, 12, 0, 120, -60);
+  assert.ok(panned.lng < 139.75 && panned.lat < 35.68, 'Right+up drag should pan map west+south');
+});
+
+test('projectFile: round-trips .everycitymap.json with custom colors, thematic, and StoryPins while rejecting invalid input', () => {
+  const pin = createCustomStoryPin({ lat: 48.8566, lng: 2.3522, title: 'Louvre', index: 0 });
+  pin.date = '2025';
+  const json = serializeProjectFile({
+    studio: {
+      citySlug: 'paris',
+      cityName: 'Paris',
+      country: 'France',
+      timezone: 'Europe/Paris',
+      theme: 'ocean',
+      customColors: ['#f0f8fa', '#b8d8e8', '#1a5f7a'],
+      mode: '3d',
+      camera: { lng: 2.3522, lat: 48.8566, zoom: 12.5, bearing: 10, pitch: 42 },
+      layers: {
+        hideAllLabels: false,
+        showPoi: true,
+        showPlaceLabels: true,
+        showRoadLabels: false,
+        showBuildings: true,
+      },
+      isolatedLayer: 'all',
+      atmosphere: { live: false, minutes: 960, month: 4, weather: 'clear' },
+    },
+    thematic: {
+      id: 'cityGrowth',
+      terrain: { tint: true, contours: false, seaLevel: 0 },
+      cityGrowthYear: 1990,
+      cityFunctionView: 'landuse',
+      cityTidePeriod: 'weekday-am',
+    },
+    storyPins: [pin],
+    showJourneyLine: false,
+  });
+
+  const parsed = parseProjectFile(json);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.data.studio.citySlug, 'paris');
+    assert.equal(parsed.data.studio.theme, 'ocean');
+    assert.deepEqual(parsed.data.studio.customColors, ['#f0f8fa', '#b8d8e8', '#1a5f7a']);
+    assert.equal(parsed.data.thematic.id, 'cityGrowth');
+    assert.equal(parsed.data.thematic.cityGrowthYear, 1990);
+    assert.equal(parsed.data.storyPins.length, 1);
+    assert.equal(parsed.data.storyPins[0].title, 'Louvre');
+    assert.equal(parsed.data.showJourneyLine, false);
+  }
+
+  assert.equal(parseProjectFile('not-json').ok, false);
+  assert.equal(parseProjectFile('{"format":"other","version":1}').ok, false);
 });
