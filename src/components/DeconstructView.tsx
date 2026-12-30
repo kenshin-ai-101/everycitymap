@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 @/lib/themes、@/lib/deconstructEffects、@/lib/exportEngine、@/lib/sectionAxes、@/lib/sectionGeometry，以及 ./deconstruct/* 与 ./LightboxGalleryRig、./FormatCompareModal、./ShareModal
+ * [INPUT]: 依赖 @/lib/themes、@/lib/deconstructEffects、@/lib/exportEngine、@/lib/historicalPlaces、@/lib/historicalFilm、@/lib/sectionAxes、@/lib/sectionGeometry，以及 ./deconstruct/* 与 ./LightboxGalleryRig、./FormatCompareModal、./ShareModal
  * [OUTPUT]: 对外提供 DeconstructView 组件与 DeconstructViewProps 类型
- * [POS]: components 的 3D 城市剖面视图编排器，将 Three.js 场景与导出管线分别委托给 deconstruct/useDeconstructScene 与 deconstruct/useDeconstructExport，并装配所有展示子组件
+ * [POS]: components 的 3D 城市剖面视图编排器，将 Three.js 场景与导出管线分别委托给 deconstruct/useDeconstructScene 与 deconstruct/useDeconstructExport，并挂载空间故事标注与历史地形图试点
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -12,6 +12,8 @@ import { isAdvancedEffect } from '@/lib/deconstructEffects';
 import type { TerrainKind } from '@/lib/demHeightmap';
 import { formatCoordinates } from '@/lib/exportEngine';
 import type { GrowthFilm } from '@/lib/growthFilm';
+import { captureHistoricalMapFilm } from '@/lib/historicalFilm';
+import { getHistoricalPlace } from '@/lib/historicalPlaces';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
 import { ALL_SECTION_LAYERS } from '@/lib/sectionAxes';
 import { chooseSectionGrid } from '@/lib/sectionGeometry';
@@ -40,6 +42,7 @@ import {
   LayerLightboxModal,
 } from './deconstruct/DeconstructUnfoldGallery';
 import { GrowthTimelineBar } from './deconstruct/GrowthTimelineBar';
+import { SpatialStoryOverlay } from './deconstruct/SpatialStoryOverlay';
 import { useDeconstructExport } from './deconstruct/useDeconstructExport';
 import { useDeconstructScene } from './deconstruct/useDeconstructScene';
 
@@ -109,12 +112,58 @@ export function DeconstructView({
   const [growthPlaying, setGrowthPlaying] = useState(false);
   const [filmOn, setFilmOn] = useState(true);
   const [filmPlaying, setFilmPlaying] = useState(false);
+  const [filmSource, setFilmSource] = useState<'ghsl' | 'historical'>('ghsl');
+  const [historicalFilmState, setHistoricalFilmState] = useState<{
+    key: string;
+    film: GrowthFilm | null;
+    loading: boolean;
+  }>({ key: '', film: null, loading: false });
+  const [storyPinsOn, setStoryPinsOn] = useState(true);
+  const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
+
+  const historicalPlace = useMemo(() => getHistoricalPlace(citySlug), [citySlug]);
+  const hasHistoricalPilot = historicalPlace?.pilotMode === 'usgs-htmc';
+  const historicalFilmKey = `${citySlug}:${plates[0]?.bbox?.join(',') ?? ''}`;
+  const historicalFilm =
+    historicalFilmState.key === historicalFilmKey ? historicalFilmState.film : null;
+  const historicalLoading =
+    historicalFilmState.key === historicalFilmKey && historicalFilmState.loading;
+  const activeFilm =
+    filmSource === 'historical' && historicalFilm ? historicalFilm : growthFilm;
+
   const [filmTimelineState, setFilmTimelineState] = useState<{
     film: GrowthFilm | null;
     progress: number;
   }>({ film: null, progress: 1 });
   const filmProgress =
-    filmTimelineState.film === growthFilm ? filmTimelineState.progress : 1;
+    filmTimelineState.film === activeFilm ? filmTimelineState.progress : 1;
+
+  const historicalReqRef = useRef(0);
+
+  const handleChangeFilmSource = (next: 'ghsl' | 'historical') => {
+    setFilmSource(next);
+    setFilmPlaying(false);
+    setSelectedPinId(null);
+    if (
+      next === 'historical' &&
+      hasHistoricalPilot &&
+      historicalPlace &&
+      !historicalFilm &&
+      !historicalLoading &&
+      plates[0]?.bbox
+    ) {
+      const reqId = ++historicalReqRef.current;
+      const targetKey = historicalFilmKey;
+      setHistoricalFilmState({ key: targetKey, film: null, loading: true });
+      void captureHistoricalMapFilm({
+        place: historicalPlace,
+        bbox: plates[0].bbox,
+      }).then((film) => {
+        if (historicalReqRef.current !== reqId) return;
+        setHistoricalFilmState({ key: targetKey, film, loading: false });
+      });
+    }
+  };
 
   const [visibleLayers, setVisibleLayers] = useState<Record<DeconstructLayerId, boolean>>(
     () =>
@@ -152,6 +201,7 @@ export function DeconstructView({
     demData,
     demLoading,
     projectedLabels,
+    projectedStoryPins,
   } = useDeconstructScene({
     plates,
     cityName,
@@ -177,7 +227,8 @@ export function DeconstructView({
     frameTool,
     filmOn,
     filmPlaying,
-    growthFilm,
+    growthFilm: activeFilm,
+    storyPins: historicalPlace?.pins,
     onWebglFallbackToUnfold: () => setLayout('unfold'),
     onHoverLayerChange: (id) => setHoveredLayer(id),
     onTogglePinLayer: (id) =>
@@ -427,6 +478,26 @@ export function DeconstructView({
               }}
             />
           )}
+          {exportStep === 0 &&
+            storyPinsOn &&
+            (layout === 'slab' || layout === 'diorama') &&
+            projectedStoryPins.length > 0 && (
+              <SpatialStoryOverlay
+                pins={projectedStoryPins}
+                activeYear={
+                  activeFilm && activeFilm.years.length >= 2 && filmOn
+                    ? Math.round(
+                        activeFilm.years[0] +
+                          (activeFilm.years[activeFilm.years.length - 1] - activeFilm.years[0]) *
+                            filmProgress
+                      )
+                    : null
+                }
+                selectedPinId={selectedPinId}
+                isDarkUi={theme.isDarkUi}
+                onSelectPin={setSelectedPinId}
+              />
+            )}
         </div>
       ) : (
         <DeconstructUnfoldGallery
@@ -529,27 +600,36 @@ export function DeconstructView({
         !effectsMenuOpen &&
         !reelMenuOpen &&
         !layersMenuOpen &&
-        growthFilm &&
-        growthFilm.years.length > 1 &&
-        filmOn &&
-        (layout === 'slab' || layout === 'diorama') && (
+        (layout === 'slab' || layout === 'diorama') &&
+        ((activeFilm && activeFilm.years.length > 1 && filmOn) ||
+          hasHistoricalPilot ||
+          (historicalPlace?.pins.length ?? 0) > 0) && (
           <GrowthTimelineBar
-            growthFilm={growthFilm}
+            growthFilm={filmOn ? activeFilm : null}
             filmProgress={filmProgress}
             filmPlaying={filmPlaying}
             isDarkUi={theme.isDarkUi}
             glassPill={glassPill}
+            hasHistoricalPilot={hasHistoricalPilot}
+            filmSource={filmSource}
+            historicalLoading={historicalLoading}
+            onChangeFilmSource={handleChangeFilmSource}
+            storyPinsCount={historicalPlace?.pins.length ?? 0}
+            storyPinsOn={storyPinsOn}
+            onToggleStoryPins={() => setStoryPinsOn((v) => !v)}
             onTogglePlay={() => {
+              if (!activeFilm) return;
               if (!filmPlaying && filmProgress >= 0.995) {
                 sceneControls.setFilmProgress(0);
-                setFilmTimelineState({ film: growthFilm, progress: 0 });
+                setFilmTimelineState({ film: activeFilm, progress: 0 });
               }
               setFilmPlaying((p) => !p);
             }}
             onScrub={(next) => {
+              if (!activeFilm) return;
               setFilmPlaying(false);
               sceneControls.setFilmProgress(next);
-              setFilmTimelineState({ film: growthFilm, progress: next });
+              setFilmTimelineState({ film: activeFilm, progress: next });
             }}
           />
         )}

@@ -14,6 +14,7 @@ DeconstructExportPopovers.tsx: 3D 导出 Step 1 画幅/尺寸/标题礼物浮层
 DeconstructExportOverlay.tsx: 3D 剖面两步导出覆层（Step 1 实时取景构图 + Step 2 高清弹窗），复用 ../ExportTierPanel
 DeconstructPopovers.tsx: 底部工具坞三组浮层（EffectsPopover、ReelPopover、LayersPopover）与特效元数据映射
 DeconstructControlDock.tsx: 底部悬浮主控坞，聚合基础布局、特效菜单、旋转、录屏、缩放、区域重选、分层、分享与导出入口
-GrowthTimelineBar.tsx: GHSL 1975–2020 建成区扩张交互式年代滑块与播放胶囊
+GrowthTimelineBar.tsx: GHSL 1975–2020 与 P3 历史地形图年代滑块、数据源切换及空间故事开关胶囊
+SpatialStoryOverlay.tsx: 3D 纸质沙盘/地形沙盘空间故事标注覆层，绘制发丝级 SVG 引线、地形表面白色锚点与烟熏玻璃叙事卡并随时间轴同步
 
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

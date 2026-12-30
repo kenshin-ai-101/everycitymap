@@ -186,6 +186,7 @@ export interface StudioState {
   country: string;
   timezone: string;
   theme: ThemeId;
+  customColors?: ThemeColorTriplet;
   mode: '2d' | '3d';
   camera: CameraState;
   layers: MapLayerVisibility;

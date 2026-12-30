@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 MapCanvas/DeconstructView/ExportStudioOverlay/ShareModal/AreaCropOverlay/CitySearchModal/ThematicPanel/ThematicInsightCard 子组件，依赖 @/lib/thematic 的统计、罗盘海报与 GHSL 年份归一化，依赖 @/lib 的 themes/atmosphere/artworkz/gpx/exportEngine/reverseGeocode，依赖 ./I18nProvider 的 useI18n
+ * [INPUT]: 依赖 MapCanvas/DeconstructView/ExportStudioOverlay/ShareModal/AreaCropOverlay/CitySearchModal/ThematicPanel/ThematicInsightCard/ThemeContactSheetModal/ThemeJsonModal 子组件，依赖 @/lib/thematic 的统计、罗盘海报与 GHSL 年份归一化，依赖 @/lib 的 themes/customThemeJson/atmosphere/artworkz/gpx/exportEngine/reverseGeocode，依赖 ./I18nProvider 的 useI18n
  * [OUTPUT]: 对外提供 StudioWorkspace 组件；依赖 @/lib/sectionAxes 的 SECTION_AXES 生成按轴拆解进度
  * [POS]: components 的 Studio 编排中枢：持有城市/相机/主题/图层/氛围、潮汐时段与剖面切分轴状态；GHSL 年份播放和城市边界请求按身份同步
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -13,10 +13,12 @@ import {
   CloudFog,
   CloudRain,
   CloudSnow,
+  Code2,
   Crosshair,
   Download,
   Flower2,
   FolderHeart,
+  Grid2X2,
   Layers,
   Leaf,
   Loader2,
@@ -52,6 +54,9 @@ import { CitySearchModal } from './CitySearchModal';
 import { ExportStudioOverlay } from './ExportStudioOverlay';
 import { ShareModal } from './ShareModal';
 import { DeconstructView } from './DeconstructView';
+import { ThemeContactSheetModal } from './ThemeContactSheetModal';
+import { ThemeJsonModal } from './ThemeJsonModal';
+import { decodeThemeColorsParam } from '@/lib/customThemeJson';
 import { SECTION_AXES, SECTION_AXIS_MIN_ZOOM } from '@/lib/sectionAxes';
 import { AreaCropOverlay, type ScreenSelectionRect } from './AreaCropOverlay';
 import { useI18n } from './I18nProvider';
@@ -219,6 +224,8 @@ export function StudioWorkspace({
   const [themeColorOverrides, setThemeColorOverrides] = useState<ThemeColorOverrides>({});
   const [activeStudioColorSlot, setActiveStudioColorSlot] = useState<0 | 1 | 2>(0);
   const [expandedColorThemeId, setExpandedColorThemeId] = useState<ThemeId | null>(null);
+  const [contactSheetOpen, setContactSheetOpen] = useState(false);
+  const [themeJsonOpen, setThemeJsonOpen] = useState(false);
   const [mode, setMode] = useState<'2d' | '3d'>(initialMode);
   const [camera, setCamera] = useState<CameraState>({
     lng: defaultLng,
@@ -386,6 +393,12 @@ export function StudioWorkspace({
           if (decoded.country !== undefined) setCountry(decoded.country);
           if (decoded.timezone) setTimezone(decoded.timezone);
           if (decoded.theme) setThemeId(decoded.theme);
+          if (decoded.customColors && decoded.theme) {
+            setThemeColorOverrides((prev) => ({
+              ...prev,
+              [decoded.theme!]: decoded.customColors,
+            }));
+          }
           if (decoded.mode) setMode(decoded.mode);
           if (decoded.layers) setLayers(decoded.layers);
           if (decoded.atmosphere) setAtmosphere(decoded.atmosphere);
@@ -395,9 +408,17 @@ export function StudioWorkspace({
           }
         }
       }
+      if (typeof window !== 'undefined' && window.location.search) {
+        const sp = new URLSearchParams(window.location.search);
+        const cc = decodeThemeColorsParam(sp.get('cc'));
+        if (cc) {
+          const targetTheme = (sp.get('theme') as ThemeId | null) ?? initialTheme;
+          setThemeColorOverrides((prev) => ({ ...prev, [targetTheme]: cc }));
+        }
+      }
     });
     return () => window.cancelAnimationFrame(frameId);
-  }, []);
+  }, [initialTheme]);
 
   // Auto-open Deconstruct if ?deconstruct=1 was passed
   const autoDeconstructRan = useRef(false);
@@ -860,6 +881,7 @@ export function StudioWorkspace({
       country,
       timezone,
       theme: themeId,
+      customColors: themeColorOverrides[themeId],
       mode,
       camera,
       layers,
@@ -872,6 +894,7 @@ export function StudioWorkspace({
       country,
       timezone,
       themeId,
+      themeColorOverrides,
       mode,
       camera,
       layers,
@@ -1536,6 +1559,34 @@ export function StudioWorkspace({
                     <X className="h-4 w-4" />
                   </button>
                 </div>
+              </div>
+              <div className="mb-3 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  data-testid="open-contact-sheet-btn"
+                  onClick={() => setContactSheetOpen(true)}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                    theme.isDarkUi
+                      ? 'border-white/14 bg-white/[0.06] hover:bg-white/14'
+                      : 'border-black/10 bg-black/[0.03] hover:bg-black/[0.07]'
+                  }`}
+                >
+                  <Grid2X2 className="h-3.5 w-3.5 opacity-80" />
+                  <span className="truncate">{m.studio.compareThemes}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="open-theme-json-btn"
+                  onClick={() => setThemeJsonOpen(true)}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                    theme.isDarkUi
+                      ? 'border-white/14 bg-white/[0.06] hover:bg-white/14'
+                      : 'border-black/10 bg-black/[0.03] hover:bg-black/[0.07]'
+                  }`}
+                >
+                  <Code2 className="h-3.5 w-3.5 opacity-80" />
+                  <span className="truncate">{m.studio.themeJson}</span>
+                </button>
               </div>
               <div className="space-y-4">
                 {categories.map((cat) => (
@@ -2550,6 +2601,43 @@ export function StudioWorkspace({
           onOpenDeconstruct={() => void handleStartDeconstruct(undefined, undefined, null)}
         />
       )}
+
+      <ThemeContactSheetModal
+        open={contactSheetOpen}
+        onClose={() => setContactSheetOpen(false)}
+        citySlug={citySlug}
+        cityName={cityName}
+        country={country}
+        camera={camera}
+        layers={layers}
+        activeThemeId={themeId}
+        themeColorOverrides={themeColorOverrides}
+        isDarkUi={theme.isDarkUi}
+        onSelectTheme={(nextId) => {
+          setThemeId(nextId);
+          setExpandedColorThemeId(null);
+        }}
+        onDownloadedToast={showToast}
+      />
+
+      <ThemeJsonModal
+        open={themeJsonOpen}
+        onClose={() => setThemeJsonOpen(false)}
+        themeId={themeId}
+        activeColors={getEffectiveThemeColors(themeId, themeColorOverrides[themeId])}
+        isDarkUi={theme.isDarkUi}
+        shareBaseUrl={
+          typeof window !== 'undefined'
+            ? `${window.location.origin}/studio/${encodeURIComponent(citySlug)}`
+            : `https://everycitymap.com/studio/${encodeURIComponent(citySlug)}`
+        }
+        onApplyImportedTheme={(baseTheme, colors, name) => {
+          setThemeId(baseTheme);
+          handleChangeThemeColors(baseTheme, colors);
+          setExpandedColorThemeId(baseTheme);
+          showToast(fmt(m.studio.themeJsonApplied, { name }));
+        }}
+      />
 
       {/* INTERACTIVE 3D CITY SECTION STUDIO (hidden while picking custom Area on live map) */}
       {deconstructPlates && !areaPickerOpen && (

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { MESSAGES } from '@/lib/i18n';
+import { DATA_SOURCES, HISTORICAL_PLACES, getLicensedSource } from '@/lib/historicalPlaces';
 import { SECTION_AXES } from '@/lib/sectionAxes';
 
 const ROOT = process.cwd();
@@ -175,6 +176,53 @@ test('sectionAxes: layer prefixes are prefix-free within every axis', () => {
           `${axis}: prefix "${prefixes[i]}" shadows "${prefixes[j]}"`
         );
       }
+    }
+  }
+});
+
+test('dataSources & historicalPlaces: every curated source is commercially licensed and pins satisfy bbox + 50-year horizon', () => {
+  assert.ok(DATA_SOURCES.length >= 6, 'Expected licensed data sources registry');
+  for (const src of DATA_SOURCES) {
+    assert.ok(src.id && src.license && src.attribution, `Incomplete source entry: ${src.id}`);
+    assert.equal(
+      src.commercialAllowed,
+      true,
+      `Non-commercial source forbidden in sources.json: ${src.id}`
+    );
+  }
+
+  for (const place of HISTORICAL_PLACES) {
+    const placeSrc = getLicensedSource(place.sourceId);
+    assert.ok(
+      placeSrc && placeSrc.commercialAllowed,
+      `${place.citySlug}: unregistered or non-commercial source "${place.sourceId}"`
+    );
+    assert.ok(place.epochs.length >= 3, `${place.citySlug}: expected >=3 epochs`);
+    const minEpochYear = Math.min(...place.epochs.map((e) => e.year));
+
+    for (const ep of place.epochs) {
+      const epSrc = getLicensedSource(ep.sourceId);
+      assert.ok(
+        epSrc && epSrc.commercialAllowed,
+        `${place.citySlug} epoch ${ep.year}: invalid source "${ep.sourceId}"`
+      );
+    }
+
+    const [west, south, east, north] = place.bbox;
+    for (const pin of place.pins) {
+      const pinSrc = getLicensedSource(pin.sourceId);
+      assert.ok(
+        pinSrc && pinSrc.commercialAllowed,
+        `${place.citySlug} pin ${pin.id}: invalid source "${pin.sourceId}"`
+      );
+      assert.ok(
+        pin.lng >= west && pin.lng <= east && pin.lat >= south && pin.lat <= north,
+        `${place.citySlug} pin ${pin.id} (${pin.lng}, ${pin.lat}) outside place bbox`
+      );
+      assert.ok(
+        pin.year >= minEpochYear - 50,
+        `${place.citySlug} pin ${pin.id} (${pin.year}) violates 50-year horizon (${minEpochYear})`
+      );
     }
   }
 });

@@ -14,10 +14,12 @@ import {
   PLATE_H,
   PLATE_W,
   computePlateRestTransform,
+  getDioramaAmplitude,
   getSpreadCameraExtra,
 } from '@/lib/deconstructEffects';
 import { getSlabReliefAmp } from '@/lib/deconstructSlab';
 import { buildFlightPath, sampleFlightPath, type FlightSample } from '@/lib/flightPath';
+import { projectGeoToPlateLocal, type HistoricalStoryPin } from '@/lib/historicalPlaces';
 import { sectionCenter } from '@/lib/sectionGeometry';
 import type {
   CutawayStyle,
@@ -29,6 +31,7 @@ import type {
 import type {
   CameraOrbitState,
   ProjectedLabel,
+  ProjectedStoryPin,
   SceneMutableRefs,
   SceneRenderHandles,
 } from './types';
@@ -63,6 +66,12 @@ export interface ScenePoseController {
     cw: number,
     ch: number
   ) => ProjectedLabel[];
+  projectStoryPins: (
+    pins: HistoricalStoryPin[],
+    curLayout: Exclude<DeconstructLayout, 'unfold'>,
+    cw: number,
+    ch: number
+  ) => ProjectedStoryPin[];
 }
 
 export function createScenePoseController(opts: {
@@ -641,10 +650,71 @@ export function createScenePoseController(opts: {
     return nextLabels;
   };
 
+  const tipVec = new THREE.Vector3();
+
+  const projectStoryPins = (
+    pins: HistoricalStoryPin[],
+    curLayout: Exclude<DeconstructLayout, 'unfold'>,
+    cw: number,
+    ch: number
+  ): ProjectedStoryPin[] => {
+    if (pins.length === 0 || (curLayout !== 'slab' && curLayout !== 'diorama')) return [];
+    const bbox = plates[0]?.bbox;
+    if (!bbox) return [];
+    const topPlate = plates[plates.length - 1];
+    const topMesh = topPlate ? meshMap.get(topPlate.id) : undefined;
+    if (!topMesh) return [];
+
+    topMesh.updateMatrixWorld();
+    const st = stateRef.current;
+    const spreadRatio = Math.max(0, Math.min(1, st.spread / 100));
+    const dem = st.demData;
+    const reliefAmp = dem
+      ? curLayout === 'slab'
+        ? getSlabReliefAmp(dem.suggestedReliefAmplitude, spreadRatio)
+        : getDioramaAmplitude(dem.suggestedReliefAmplitude)
+      : 0;
+
+    const out: ProjectedStoryPin[] = [];
+    for (const pin of pins) {
+      const local = projectGeoToPlateLocal(pin.lng, pin.lat, bbox, st.mask);
+      if (!local) continue;
+
+      let elev = 0;
+      if (dem && reliefAmp > 0) {
+        const cx = Math.max(0, Math.min(dem.cols - 1, Math.round(local.normU * (dem.cols - 1))));
+        const cy = Math.max(0, Math.min(dem.rows - 1, Math.round((1 - local.normV) * (dem.rows - 1))));
+        elev = (dem.normalized[cy * dem.cols + cx] ?? 0) * reliefAmp;
+      }
+
+      const lx = local.u * PLATE_W;
+      const ly = local.v * PLATE_H;
+      tempVec.set(lx, ly, elev + 0.03).applyMatrix4(topMesh.matrixWorld);
+      tipVec.set(lx, ly, elev + 0.62).applyMatrix4(topMesh.matrixWorld);
+
+      tempVec.project(camera);
+      tipVec.project(camera);
+      const anchorX = (tempVec.x * 0.5 + 0.5) * cw;
+      const anchorY = (-tempVec.y * 0.5 + 0.5) * ch;
+      const tipX = (tipVec.x * 0.5 + 0.5) * cw;
+      const tipY = (-tipVec.y * 0.5 + 0.5) * ch;
+      out.push({
+        pin,
+        anchorX,
+        anchorY,
+        tipX,
+        tipY,
+        visible: tempVec.z < 1 && anchorX > 24 && anchorX < cw - 24 && anchorY > 40 && anchorY < ch - 40,
+      });
+    }
+    return out;
+  };
+
   return {
     applyCameraFromOrbit,
     applyScenePose,
     poseAndRenderFrame,
     projectLayerCallouts,
+    projectStoryPins,
   };
 }

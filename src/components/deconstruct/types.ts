@@ -8,6 +8,7 @@ import type * as THREE from 'three';
 import type { StageEffectPropsRig } from '@/lib/deconstructEffects';
 import type { DemHeightmapData } from '@/lib/demHeightmap';
 import type { GrowthFilm } from '@/lib/growthFilm';
+import type { HistoricalStoryPin } from '@/lib/historicalPlaces';
 import type {
   CutawayStyle,
   DeconstructLayerId,
@@ -24,6 +25,15 @@ export interface ProjectedLabel {
   dotColor: string;
   x: number;
   y: number;
+  visible: boolean;
+}
+
+export interface ProjectedStoryPin {
+  pin: HistoricalStoryPin;
+  anchorX: number;
+  anchorY: number;
+  tipX: number;
+  tipY: number;
   visible: boolean;
 }
 
@@ -86,6 +96,7 @@ export interface SceneMutableRefs {
   frameBadge: string | undefined;
   exportingLock: boolean;
   hoverSource: 'none' | 'pill' | 'canvas';
+  storyPins: HistoricalStoryPin[];
 }
 
 export type FramePoserFn = (

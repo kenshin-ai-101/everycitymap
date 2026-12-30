@@ -1,0 +1,53 @@
+{
+  "schema": "everycitymap-sources/v1",
+  "sources": [
+    {
+      "id": "openfreemap",
+      "name": "OpenFreeMap Planet Vector Tiles",
+      "license": "ODbL 1.0 (OpenStreetMap)",
+      "commercialAllowed": true,
+      "attribution": "© OpenStreetMap contributors · OpenFreeMap",
+      "homepage": "https://openfreemap.org"
+    },
+    {
+      "id": "versatiles",
+      "name": "VersaTiles Shortbread Vector Tiles",
+      "license": "ODbL 1.0 (OpenStreetMap)",
+      "commercialAllowed": true,
+      "attribution": "© OpenStreetMap contributors · VersaTiles",
+      "homepage": "https://versatiles.org"
+    },
+    {
+      "id": "mapterhorn-dem",
+      "name": "Mapterhorn Terrarium 30m DEM",
+      "license": "Open Data (Copernicus GLO-30 / Public Domain DEM)",
+      "commercialAllowed": true,
+      "attribution": "Elevation: Mapterhorn / Copernicus DEM",
+      "homepage": "https://mapterhorn.com"
+    },
+    {
+      "id": "aws-ghsl",
+      "name": "JRC Global Human Settlement Layer (GHS-BUILT-S R2023A)",
+      "license": "CC BY 4.0",
+      "commercialAllowed": true,
+      "attribution": "GHS-BUILT-S R2023A · European Commission JRC (CC BY 4.0)",
+      "homepage": "https://human-settlement.emergency.copernicus.eu"
+    },
+    {
+      "id": "usgs-htmc",
+      "name": "USGS Historical Topographic Map Collection (HTMC) & USA Topo",
+      "license": "Public Domain (17 U.S.C. §105)",
+      "commercialAllowed": true,
+      "attribution": "USGS Historical Topographic Map Collection (Public Domain)",
+      "homepage": "https://www.usgs.gov/programs/national-geospatial-program/historical-topographic-maps-preserving-past"
+    },
+    {
+      "id": "openhistoricalmap",
+      "name": "OpenHistoricalMap",
+      "license": "ODbL 1.0 / CC0",
+      "commercialAllowed": true,
+      "attribution": "© OpenHistoricalMap contributors",
+      "homepage": "https://www.openhistoricalmap.org"
+    }
+  ]
+}

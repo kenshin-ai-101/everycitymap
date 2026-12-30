@@ -24,6 +24,14 @@ import {
 import { chooseSectionGrid } from '@/lib/sectionGeometry';
 import { GHSL_COG_YEARS } from '@/lib/ghslCog';
 import { buildWebgl2Profiles, extractWebglErrorDetail } from '@/lib/webglSupport';
+import {
+  buildThemeShareUrl,
+  decodeThemeColorsParam,
+  encodeThemeColorsParam,
+  exportThemeToJson,
+  parseCustomThemeJson,
+} from '@/lib/customThemeJson';
+import { getHistoricalPlace, projectGeoToPlateLocal } from '@/lib/historicalPlaces';
 import type { DemHeightmapData } from '@/lib/demHeightmap';
 
 const HEX6 = /^#[0-9a-f]{6}$/i;
@@ -202,4 +210,63 @@ test('webglSupport: progressive WebGL2 profiles always relax major performance c
   );
   assert.equal(extractWebglErrorDetail(new Error('WebGL2 missing')), 'WebGL2 missing');
   assert.equal(extractWebglErrorDetail(null), null);
+});
+
+test('customThemeJson: round-trips EveryCityMap v1, parses maptoposter JSON, rejects invalid input, and encodes share URLs', () => {
+  const exported = exportThemeToJson('midnight', ['#0f172a', '#1e3a5f', '#d4af37'], 'My Night');
+  const parsedV1 = parseCustomThemeJson(exported);
+  assert.equal(parsedV1.ok, true);
+  if (parsedV1.ok) {
+    assert.equal(parsedV1.format, 'everycitymap-v1');
+    assert.equal(parsedV1.baseTheme, 'midnight');
+    assert.equal(parsedV1.name, 'My Night');
+    assert.deepEqual(parsedV1.colors, ['#0f172a', '#1e3a5f', '#d4af37']);
+  }
+
+  const maptoposterRaw = JSON.stringify({
+    name: 'Autumn Ink',
+    bg: '#F8F1E5',
+    water: '#7CA3B8',
+    road_motorway: '#9E3B2B',
+  });
+  const parsedMtp = parseCustomThemeJson(maptoposterRaw);
+  assert.equal(parsedMtp.ok, true);
+  if (parsedMtp.ok) {
+    assert.equal(parsedMtp.format, 'maptoposter');
+    assert.equal(parsedMtp.baseTheme, 'paper');
+    assert.deepEqual(parsedMtp.colors, ['#f8f1e5', '#7ca3b8', '#9e3b2b']);
+  }
+
+  const invalid = parseCustomThemeJson('{"colors":["#fff","#000","not-hex"]}');
+  assert.equal(invalid.ok, false);
+
+  const param = encodeThemeColorsParam(['#0f172a', '#1e3a5f', '#d4af37']);
+  assert.equal(param, '0f172a,1e3a5f,d4af37');
+  assert.deepEqual(decodeThemeColorsParam(param), ['#0f172a', '#1e3a5f', '#d4af37']);
+  assert.equal(decodeThemeColorsParam('bad,input'), null);
+
+  const url = buildThemeShareUrl('https://everycitymap.com/studio/paris', 'midnight', [
+    '#0f172a',
+    '#1e3a5f',
+    '#d4af37',
+  ]);
+  assert.ok(url.includes('theme=midnight') && url.includes('cc=0f172a%2C1e3a5f%2Cd4af37'));
+});
+
+test('historicalPlaces: resolves curated pilot cities and projects geo pins within plate and circle masks', () => {
+  const sf = getHistoricalPlace('sanfrancisco');
+  assert.ok(sf && sf.pilotMode === 'usgs-htmc' && sf.pins.length >= 6);
+  const sh = getHistoricalPlace('shanghai');
+  assert.ok(sh && sh.pilotMode === 'ghsl-global' && sh.pins.length >= 6);
+  assert.equal(getHistoricalPlace('unknown-city-xyz'), null);
+
+  const bbox: [number, number, number, number] = [-122.5, 37.7, -122.35, 37.85];
+  const center = projectGeoToPlateLocal(-122.425, 37.775, bbox, 'plate');
+  assert.ok(center && Math.abs(center.u) < 1e-6 && Math.abs(center.v) < 1e-6);
+
+  const corner = projectGeoToPlateLocal(-122.49, 37.84, bbox, 'circle');
+  assert.equal(corner, null, 'Corner pin outside circular slab must be clipped');
+
+  const outside = projectGeoToPlateLocal(-120.0, 37.775, bbox, 'plate');
+  assert.equal(outside, null);
 });

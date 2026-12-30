@@ -5,6 +5,10 @@
 types.ts: 全局领域类型（ThemeId、LayerGroupId/DeconstructLayerId、PosterOverlayStyle、PosterFontStyle、City、StudioState、SavedMap 等），所有层的共同语言
 themes.ts: 视觉数据层（不构建样式）——汇总 16 套主题调色板（含 posterText / reliefTone / 剖面色阶）、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
 posterThemes.ts: 8 套源自 maptoposter（MIT）色板的策展海报主题扩展（terracotta / noir / sunset / pastel / copper / emerald / midnight / cyberpunk）与对应三色预设表，被 themes.ts 汇总导出
+customThemeJson.ts: 自定义主题 JSON 序列化、导入校验与分享参数编解码，兼容 EveryCityMap v1 与 maptoposter JSON 格式
+sources.json: 全球与历史数据源授权合规注册表（协议、商业许可标记与署名），由 historicalPlaces 与自动化测试门禁共同校验
+historicalPlaces.ts: P3 历史地图策展试点与 3D 空间故事数据集（旧金山/纽约 USGS HTMC 公有领域 + 上海 GHSL/OHM 全球试点）及地理-图板坐标映射
+historicalFilm.ts: P3 历史地形图时间序列并行抓取器，调用 /api/historical-tile 生成与 GrowthFilm 同构的 3D 沙盘交叉淡入帧序列
 mapSources.ts: 数据源工厂——OpenFreeMap、vtdense、晕渲、VersaTiles 原始瓦片（地下网络与轨道依赖其 z10–13 的 tunnel 标记）
 mapStyle.ts: 实时地图样式门面 buildMapStyle；单层视图按 DECONSTRUCT_LAYERS[].prefix 从剖面样式中筛选；末尾注入专题层并传递城市身份给潮汐数据源
 cityBoundary.ts: GHSL 城市轮廓契约与遮罩几何生成器：将行政边界外部构造成带洞多边形，隐藏城市范围外的专题栅格

@@ -22,6 +22,7 @@ import {
   type DemHeightmapData,
 } from '@/lib/demHeightmap';
 import type { GrowthFilm } from '@/lib/growthFilm';
+import type { HistoricalStoryPin } from '@/lib/historicalPlaces';
 import { stackCameraDistance } from '@/lib/sectionGeometry';
 import type {
   BBox,
@@ -43,6 +44,7 @@ import type {
   DeconstructSceneControls,
   FramePoserFn,
   ProjectedLabel,
+  ProjectedStoryPin,
   SceneMutableRefs,
 } from './types';
 
@@ -72,6 +74,7 @@ export interface UseDeconstructSceneOptions {
   filmOn: boolean;
   filmPlaying: boolean;
   growthFilm: GrowthFilm | null;
+  storyPins?: HistoricalStoryPin[];
   onWebglFallbackToUnfold: () => void;
   onHoverLayerChange: (id: DeconstructLayerId | null) => void;
   onTogglePinLayer: (id: DeconstructLayerId | null) => void;
@@ -107,6 +110,7 @@ export function useDeconstructScene(opts: UseDeconstructSceneOptions) {
     filmOn,
     filmPlaying,
     growthFilm,
+    storyPins = [],
     onWebglFallbackToUnfold,
     onHoverLayerChange,
     onTogglePinLayer,
@@ -126,6 +130,7 @@ export function useDeconstructScene(opts: UseDeconstructSceneOptions) {
   const demData = demDataState?.regionKey === demRegionKey ? demDataState.data : null;
   const demLoading = usesDem && !demData;
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
+  const [projectedStoryPins, setProjectedStoryPins] = useState<ProjectedStoryPin[]>([]);
 
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -192,6 +197,7 @@ export function useDeconstructScene(opts: UseDeconstructSceneOptions) {
     frameBadge: undefined,
     exportingLock: false,
     hoverSource: 'none',
+    storyPins,
   });
 
   useLayoutEffect(() => {
@@ -224,6 +230,7 @@ export function useDeconstructScene(opts: UseDeconstructSceneOptions) {
     st.filmOn = filmOn;
     st.filmPlaying = filmPlaying;
     st.growthFilm = growthFilm;
+    st.storyPins = storyPins;
   });
 
   // 新生长胶片到达时重置时间轴到最新年份（换遮罩保留进度）
@@ -591,6 +598,16 @@ export function useDeconstructScene(opts: UseDeconstructSceneOptions) {
         setProjectedLabels(
           poseController.projectLayerCallouts(curLayout, container.clientWidth, container.clientHeight)
         );
+        setProjectedStoryPins(
+          st.storyPins.length > 0
+            ? poseController.projectStoryPins(
+                st.storyPins,
+                curLayout,
+                container.clientWidth,
+                container.clientHeight
+              )
+            : []
+        );
       }
     };
 
@@ -775,5 +792,6 @@ export function useDeconstructScene(opts: UseDeconstructSceneOptions) {
     demData,
     demLoading,
     projectedLabels,
+    projectedStoryPins,
   };
 }

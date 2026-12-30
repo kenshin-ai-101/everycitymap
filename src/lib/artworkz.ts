@@ -12,6 +12,7 @@ import type {
   MapLayerVisibility,
   SavedMap,
   StudioState,
+  ThemeColorTriplet,
   ThemeId,
 } from './types';
 import { CURATED_CITIES } from './cities';
@@ -25,6 +26,7 @@ interface ArtworkzPayload {
   country?: string;
   tz?: string;
   theme: ThemeId;
+  cc?: ThemeColorTriplet;
   mode: '2d' | '3d';
   c: [number, number, number, number, number]; // lng, lat, zoom, bearing, pitch
   l?: [number, number, number, number, number]; // hideAll, poi, place, road, buildings
@@ -58,6 +60,7 @@ export function encodeArtworkz(state: StudioState): string {
     country: state.country,
     tz: state.timezone,
     theme: state.theme,
+    ...(state.customColors ? { cc: state.customColors } : {}),
     mode: state.mode,
     c: [
       Number(state.camera.lng.toFixed(5)),
@@ -137,6 +140,7 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
       country: data.country,
       timezone: data.tz,
       theme: data.theme,
+      ...(Array.isArray(data.cc) && data.cc.length === 3 ? { customColors: data.cc } : {}),
       mode: data.mode,
       camera,
       layers,
