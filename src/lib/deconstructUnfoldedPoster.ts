@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 ./themes、./holidayFrames、./exportPackaging 的 formatCoordinates、./sectionGeometry 的 chooseSectionGrid 与 ./types
+ * [INPUT]: 依赖 ./themes、./holidayFrames、./exportPackaging 的 formatCoordinates、./sectionGeometry 的 chooseSectionGrid、./posterTypography 的 drawPosterTitle 与 ./types
  * [OUTPUT]: 对外提供 UnfoldedPosterOptions、renderUnfoldedDeconstructPosterCanvas 与 renderUnfoldedDeconstructPosterBlob（展开图集海报渲染器）
  * [POS]: lib 的城市剖面展开网格海报合成层，无 Three.js 依赖，由 deconstructPoster 再导出供 3D 剖面展开视图导出消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -9,6 +9,7 @@
 import { chooseSectionGrid } from './sectionGeometry';
 import { getTheme } from './themes';
 import { formatCoordinates } from './exportPackaging';
+import { drawPosterTitle } from './posterTypography';
 import {
   drawHolidayPosterBackdrop,
   drawHolidayPosterOrnamentsAndFooter,
@@ -164,11 +165,7 @@ export async function renderUnfoldedDeconstructPosterCanvas(
         ctx.fillStyle = ink;
         ctx.font = `700 ${Math.round(30 * baseScale)}px Merriweather, Georgia, serif`;
         const prefix = markSym ? `${markSym} ` : '';
-        ctx.fillText(
-          `${prefix}${hasTitle ? title.trim().toUpperCase() : ''}`.trim(),
-          headerX,
-          headerY
-        );
+        if (hasTitle) drawPosterTitle(ctx, `${prefix}${title}`.trim(), headerX, headerY);
       }
       const subParts: string[] = [];
       subParts.push(subtitle.trim() || 'DECONSTRUCTED CITY ATLAS');

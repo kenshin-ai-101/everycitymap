@@ -31,7 +31,8 @@ export function useDeconstructHistorical({
   initialFilmSource,
   customStoryPins = [],
 }: UseDeconstructHistoricalParams) {
-  const [filmOn, setFilmOn] = useState(true);
+  // 默认关闭 GHSL 生长绿膜，保持纯沙盘雕塑质感；从历史沙盘直达或主动交互时间轴时自动开启
+  const [filmOn, setFilmOn] = useState(initialFilmSource === 'historical');
   const [filmPlaying, setFilmPlaying] = useState(false);
   const [filmSource, setFilmSource] = useState<'ghsl' | 'historical'>(initialFilmSource);
   const [historicalFilmState, setHistoricalFilmState] = useState<{
@@ -103,6 +104,7 @@ export function useDeconstructHistorical({
   }, [initialFilmSource, hasHistoricalPilot, historicalPlace, historicalFilmKey, plates]);
 
   const handleChangeFilmSource = (next: 'ghsl' | 'historical') => {
+    setFilmOn(true);
     setFilmSource(next);
     setFilmPlaying(false);
     setSelectedPinId(null);

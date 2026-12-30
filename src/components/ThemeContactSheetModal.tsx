@@ -11,7 +11,7 @@ import { Archive, Check, Columns3, Download, Grid2X2, Loader2, X } from 'lucide-
 import { formatCoordinates, triggerBlobDownload } from '@/lib/exportPackaging';
 import { ensureMapProtocols } from '@/lib/mapProtocols';
 import { buildMapStyle } from '@/lib/mapStyle';
-import { getPosterFontFamily, posterTitleText } from '@/lib/posterTypography';
+import { drawPosterTitle, getPosterFontFamily } from '@/lib/posterTypography';
 import { packageThemesZipBlob } from '@/lib/themeRibbonRenderer';
 import { THEMES, getEffectiveThemeColors } from '@/lib/themes';
 import type {
@@ -195,7 +195,7 @@ export function ThemeContactSheetModal({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.font = `700 54px ${getPosterFontFamily('serif')}`;
-      ctx.fillText(posterTitleText(cityName).text, width / 2, 98);
+      drawPosterTitle(ctx, cityName, width / 2, 98);
 
       ctx.fillStyle = '#5c6470';
       ctx.font = `500 22px ${getPosterFontFamily('sans')}`;

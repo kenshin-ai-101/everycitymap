@@ -184,11 +184,18 @@ export function DeconstructAuxModals({
       {exportStep === 0 &&
         !menusOpen &&
         (layout === 'slab' || layout === 'diorama') &&
-        ((hist.activeFilm && hist.activeFilm.years.length > 1 && hist.filmOn) ||
+        ((hist.activeFilm && hist.activeFilm.years.length > 1) ||
           hist.hasHistoricalPilot ||
           hist.mergedStoryPins.length > 0) && (
           <GrowthTimelineBar
-            growthFilm={hist.filmOn ? hist.activeFilm : null}
+            growthFilm={hist.activeFilm}
+            filmOn={hist.filmOn}
+            onToggleFilm={() => {
+              hist.setFilmOn((v) => {
+                if (v) hist.setFilmPlaying(false);
+                return !v;
+              });
+            }}
             filmProgress={hist.filmProgress}
             filmPlaying={hist.filmPlaying}
             isDarkUi={isDarkUi}
@@ -202,6 +209,7 @@ export function DeconstructAuxModals({
             onToggleStoryPins={() => hist.setStoryPinsOn((v) => !v)}
             onTogglePlay={() => {
               if (!hist.activeFilm) return;
+              if (!hist.filmOn) hist.setFilmOn(true);
               if (!hist.filmPlaying && hist.filmProgress >= 0.995) {
                 sceneControls.setFilmProgress(0);
                 hist.setFilmTimelineState({ film: hist.activeFilm, progress: 0 });
@@ -210,6 +218,7 @@ export function DeconstructAuxModals({
             }}
             onScrub={(next) => {
               if (!hist.activeFilm) return;
+              if (!hist.filmOn) hist.setFilmOn(true);
               hist.setFilmPlaying(false);
               sceneControls.setFilmProgress(next);
               hist.setFilmTimelineState({ film: hist.activeFilm, progress: next });

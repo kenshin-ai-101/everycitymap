@@ -1,10 +1,11 @@
 /**
- * [INPUT]: 依赖 ./qrcode 的 drawQrCodeOnCanvas、./themes 的 DECONSTRUCT_LAYER_COUNT 与 ./holidayFrames 的节日配色和装饰图元
+ * [INPUT]: 依赖 ./qrcode 的 drawQrCodeOnCanvas、./themes 的 DECONSTRUCT_LAYER_COUNT、./holidayFrames 的节日配色和装饰图元与 ./posterTypography 的 drawFittedPosterTitle
  * [OUTPUT]: 对外提供 EditorialShareCardOptions 与 renderEditorialShareCardCanvas 分享卡片 Canvas 渲染器
  * [POS]: lib 的编辑风格与节日分享卡片合成器，被 ShareModal 消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { drawQrCodeOnCanvas } from './qrcode';
+import { drawFittedPosterTitle } from './posterTypography';
 import { DECONSTRUCT_LAYER_COUNT } from './themes';
 import {
   drawFourPointStar,
@@ -84,6 +85,12 @@ export function renderEditorialShareCardCanvas(
   const artH = h - artTop - footerH;
   const artW = w - innerX * 2;
 
+  // 头部右侧品牌区与二维码几何：标题排版据此避让，避免长城市名压到分隔线
+  const qrSize = 152;
+  const qrX = w - innerX - qrSize;
+  const qrY = headerTop + 18;
+  const dividerX = qrX - 246;
+
   if (holidayMeta) {
     ctx.save();
     ctx.strokeStyle = holidayMeta.borderOuter;
@@ -134,8 +141,13 @@ export function renderEditorialShareCardCanvas(
   ctx.save();
   ctx.textAlign = 'left';
   ctx.fillStyle = titleColor;
-  ctx.font = '700 66px Merriweather, Georgia, serif';
-  ctx.fillText(cityName, innerX + 6, headerTop + 76);
+  drawFittedPosterTitle(ctx, cityName, innerX + 6, headerTop + 76, {
+    weight: 700,
+    family: 'Merriweather, Georgia, serif',
+    baseSize: 66,
+    maxWidth: dividerX - (innerX + 6) - 28,
+    minSize: 30,
+  });
 
   if (holidayMeta && holidayGreeting.trim()) {
     ctx.fillStyle = holidayMeta.greetingColor;
@@ -194,11 +206,6 @@ export function renderEditorialShareCardCanvas(
   ctx.restore();
 
   // 4. Top Header Bar — Right: Vertical Hairline Divider + EveryCityMap Brand Mark + Crisp Scannable QR Code
-  const qrSize = 152;
-  const qrX = w - innerX - qrSize;
-  const qrY = headerTop + 18;
-  const dividerX = qrX - 246;
-
   ctx.save();
   ctx.strokeStyle = dividerColor;
   ctx.lineWidth = 1.6;

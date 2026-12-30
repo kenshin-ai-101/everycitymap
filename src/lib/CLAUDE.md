@@ -3,7 +3,9 @@
 
 成员清单
 types.ts: 全局领域类型（ThemeId、LayerGroupId/DeconstructLayerId、PosterOverlayStyle、PosterFontStyle、City、StudioState、SavedMap 等），所有层的共同语言
-themes.ts: 视觉数据层（不构建样式）——汇总 22 套主题调色板（含 posterText / reliefTone / 剖面色阶）、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
+themes.ts: 视觉数据层总门面（不构建样式）——汇总 22 套主题调色板并统一再导出 themeSwatches 与 deconstructLayers；英文 name 仅供引擎与海报，UI 名称走 i18n strata
+themeSwatches.ts: 核心 8 套主题的 3D 排序表、简称、三色槽位预设与纯十六进制混色工具 mixHex，由 themes.ts 汇总导出
+deconstructLayers.ts: 城市剖面 8 层垂直物理分层元数据（DECONSTRUCT_LAYERS / index / prefix / 图例色 / 是否不透明），由 themes.ts 再导出
 posterThemes.ts: 前 8 套源自 maptoposter（MIT）色板的策展海报主题（terracotta / noir / sunset / pastel / copper / emerald / midnight / cyberpunk）并汇总 posterThemesExtra，被 themes.ts 统一导出
 posterThemesExtra.ts: 后 6 套源自 maptoposter 色板的策展海报主题分片（contrast / beige / autumn / cobalt / ocean / forest）与对应三色预设及简称表，由 posterThemes.ts 合并导出
 customThemeJson.ts: 自定义主题 JSON 序列化、导入校验与分享参数编解码，兼容 EveryCityMap v1 与 maptoposter JSON 格式

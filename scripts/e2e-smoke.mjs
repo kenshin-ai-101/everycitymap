@@ -209,6 +209,16 @@ async function main() {
     await freshCtx.close();
     console.log('[e2e-smoke] PASS Studio StoryPins & #artworkz= URL share hydration');
 
+    // 3b. Direct DMS Coordinate Jump inside CitySearchModal
+    await page.locator('button[aria-label="Search cities"]').first().click();
+    const coordInput = page.locator('input[placeholder*="Kyoto"]').first();
+    await coordInput.waitFor({ state: 'visible', timeout: 8000 });
+    await coordInput.fill('40°46\'36"N 73°58\'16"W');
+    await page.waitForSelector('button:has-text("40.7767° N, 73.9711° W")', { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    console.log('[e2e-smoke] PASS Direct DMS coordinate jump parser in CitySearchModal');
+
     // 4. Split-Screen Curtain Compare Mode (dual theme / day-night / 1975 vs 2020)
     await page.locator('[data-testid="compare-dock-button"]').click();
     await page.waitForSelector('[data-testid="studio-compare-overlay"]', { timeout: 15000 });
@@ -265,10 +275,40 @@ async function main() {
     await page.waitForTimeout(200);
     console.log('[e2e-smoke] PASS ShareModal framed mockup postcard switch (living + oak)');
 
-    // 5. Lazy Export Step 1 (Radius Presets + Native Script) -> Step 2 Mockup Preview & PNG Download
+    // 4c. All-Themes Contact Sheet -> Theme Ribbon Collage & Batch ZIP Pack
+    await page.locator('button[aria-label="Theme"]').first().click();
+    await page.waitForSelector('[data-testid="open-contact-sheet-btn"]', { timeout: 8000 });
+    await page.locator('[data-testid="open-contact-sheet-btn"]').click();
+    await page.waitForSelector('[data-testid="theme-contact-sheet-modal"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="contact-sheet-zip-btn"]', { timeout: 5000 });
+    await page.locator('[data-testid="contact-sheet-tab-ribbon"]').click();
+    await page.waitForSelector('[data-testid="theme-ribbon-preview-img"]', { timeout: 10000 });
+    await page.locator('[data-testid="ribbon-preset-coastalInk"]').click();
+    await page.locator('[data-testid="ribbon-angle-vertical"]').click();
+    await page.locator('[data-testid="ribbon-angle-diagonal"]').click();
+    await page.waitForSelector('[data-testid="ribbon-download-png-btn"]', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="ribbon-download-pdf-btn"]', { timeout: 5000 });
+    await page.locator('[data-testid="theme-contact-sheet-modal"] button[aria-label="Close"]').first().click();
+    await page.waitForTimeout(200);
+    console.log('[e2e-smoke] PASS Theme Ribbon Collage & Batch ZIP modal checks');
+
+    // 5. Lazy Export Step 1 (Radius Presets + Custom Print Size + On-Demand Google Fonts) -> Step 2
     await page.locator('button[aria-label="Download"]').first().click();
     await page.waitForSelector('button:has-text("Continue")', { timeout: 15000 });
     await page.waitForSelector('[data-testid="radius-preset-8"]', { timeout: 5000 });
+    await page.locator('button:has-text("18 × 18"), button:has-text("Print")').first().click();
+    await page.waitForSelector('[data-testid="custom-print-size-toggle"]', { timeout: 5000 });
+    await page.locator('[data-testid="custom-print-size-toggle"]').click();
+    await page.waitForSelector('[data-testid="custom-print-width"]', { timeout: 5000 });
+    await page.locator('[data-testid="custom-print-unit-in"]').click();
+    await page.locator('[data-testid="custom-print-unit-cm"]').click();
+    await page.locator('button[aria-label="Title & layout"]').first().click();
+    await page.waitForSelector('[data-testid="poster-font-didone"]', { timeout: 5000 });
+    await page.locator('[data-testid="poster-font-didone"]').click();
+    await page.waitForFunction(() => Boolean(document.getElementById('ecm-gfont-didone')), {
+      timeout: 5000,
+    });
+    await page.locator('[data-testid="custom-print-size-toggle"]').click();
     await page.locator('button:has-text("Continue")').first().click();
     await page.waitForSelector('[data-testid="download-print-pdf-btn"]', { timeout: 10000 });
     await page.waitForSelector('[data-testid="download-vector-svg-btn"]', { timeout: 5000 });

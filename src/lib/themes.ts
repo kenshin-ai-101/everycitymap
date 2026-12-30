@@ -1,22 +1,31 @@
 /**
- * [INPUT]: 依赖 ./types 的 ThemeId/ThemeCategory/ThemeColorTriplet/DeconstructLayerId，依赖 ./posterThemes 的 8 套策展海报主题扩展
- * [OUTPUT]: 对外提供 THEMES（16 套主题）/getTheme 与调色板类型、颜色工具（mixHex/getEffectiveThemeColors）、
- *           THEME_COLOR_SLOTS/SWATCH_PRESETS、城市剖面分层元数据 DECONSTRUCT_LAYERS（含样式前缀）
- * [POS]: lib 的视觉数据层（纯数据 + 纯函数，不构建样式）；mapStyle / deconstructStyle / exportEngine 依赖它
+ * [INPUT]: 依赖 ./types 的 ThemeId/ThemeCategory/ThemeColorTriplet，依赖 ./posterThemes 的 14 套策展海报主题扩展、./themeSwatches 与 ./deconstructLayers
+ * [OUTPUT]: 对外提供 THEMES（22 套主题）/getTheme 与调色板类型、颜色工具（mixHex/getEffectiveThemeColors）、
+ *           THEME_COLOR_SLOTS/SWATCH_PRESETS 与城市剖面分层元数据 DECONSTRUCT_LAYERS（再导出自 deconstructLayers）
+ * [POS]: lib 的视觉数据层总门面（纯数据 + 纯函数，不构建样式）；mapStyle / deconstructStyle / exportEngine 依赖它
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import type {
-  DeconstructLayerId,
-  VerticalLayerId,
-  ThemeCategory,
-  ThemeColorTriplet,
-  ThemeId,
-} from './types';
+import type { ThemeCategory, ThemeColorTriplet, ThemeId } from './types';
 import {
   POSTER_CURATED_THEMES,
   POSTER_THEME_SHORT_NAMES,
   POSTER_THEME_SWATCH_PRESETS,
 } from './posterThemes';
+import {
+  CORE_THEME_SHORT_NAMES,
+  CORE_THEME_SWATCH_PRESETS,
+  DECONSTRUCT_THEME_ORDER,
+  THEME_COLOR_SLOTS,
+  mixHex,
+} from './themeSwatches';
+
+export {
+  DECONSTRUCT_LAYER_COUNT,
+  DECONSTRUCT_LAYERS,
+  getDeconstructLayerMeta,
+  type DeconstructLayerMeta,
+} from './deconstructLayers';
+export { DECONSTRUCT_THEME_ORDER, THEME_COLOR_SLOTS, mixHex };
 
 export interface ThemePalette {
   background: string;
@@ -494,125 +503,19 @@ export function getTheme(id: ThemeId): ThemeDefinition {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];
 }
 
-/** Top-left dropdown theme order in 3D City Section studio */
-export const DECONSTRUCT_THEME_ORDER: ThemeId[] = [
-  'atlas',
-  'contrast',
-  'beige',
-  'terracotta',
-  'autumn',
-  'cobalt',
-  'noir',
-  'watercolor',
-  'wash',
-  'sunset',
-  'pastel',
-  'ocean',
-  'forest',
-  'copper',
-  'emerald',
-  'paper',
-  'ink',
-  'metro',
-  'blueprint',
-  'night',
-  'midnight',
-  'cyberpunk',
-];
-
 export const THEME_SHORT_NAMES: Record<ThemeId, string> = {
-  atlas: 'Atlas',
-  watercolor: 'Watercolor',
-  wash: 'Ink Wash',
-  paper: 'Paper',
-  ink: 'Ink',
-  metro: 'Metro',
-  blueprint: 'Blueprint',
-  night: 'Night',
+  ...CORE_THEME_SHORT_NAMES,
   ...POSTER_THEME_SHORT_NAMES,
 };
-
-export const THEME_COLOR_SLOTS: ReadonlyArray<{
-  index: 0 | 1 | 2;
-  key: 'base' | 'water' | 'accent';
-  label: string;
-}> = [
-  { index: 0, key: 'base', label: 'Base' },
-  { index: 1, key: 'water', label: 'Water' },
-  { index: 2, key: 'accent', label: 'Accent' },
-];
 
 /** Curated harmonious swatch choices per theme & slot for instant 1-click color customization */
 export const THEME_COLOR_SWATCH_PRESETS: Record<
   ThemeId,
   [string[], string[], string[]]
 > = {
-  atlas: [
-    ['#ffffff', '#f8f7f2', '#eef2f6', '#f4efe6'],
-    ['#7fa2d4', '#5b92c9', '#6ab7c9', '#8ea6b8'],
-    ['#f0b45b', '#e08448', '#c95c48', '#7d78c9'],
-  ],
-  watercolor: [
-    ['#f5f3ed', '#faf6ec', '#eef6f3', '#f7efe6'],
-    ['#86d3e3', '#52b8cc', '#6ea9d6', '#72c2b2'],
-    ['#e6c188', '#df9b62', '#cf7a6e', '#94b572'],
-  ],
-  wash: [
-    ['#fcf7ec', '#f5f2ea', '#eef2f3', '#f9f0e4'],
-    ['#82cfe6', '#6da7bd', '#558fa8', '#98bac7'],
-    ['#f0a868', '#d97a54', '#c99352', '#708491'],
-  ],
-  paper: [
-    ['#f7f1e5', '#f2e8d4', '#ebe2ce', '#f8f4eb'],
-    ['#b2c4c4', '#8ea8a8', '#9eb5c7', '#c7baa2'],
-    ['#c79252', '#b06b42', '#8c7a5b', '#6d8259'],
-  ],
-  ink: [
-    ['#faf9f6', '#f2f1ed', '#e8e8e3', '#ffffff'],
-    ['#c7ccd4', '#aeb5c0', '#d5d8dd', '#9098a3'],
-    ['#363940', '#181a1f', '#5c6069', '#8a4a3a'],
-  ],
-  metro: [
-    ['#f7f4ed', '#ffffff', '#efece4', '#f2f4f7'],
-    ['#bdd0dc', '#8fb5cc', '#a4c4bd', '#c7cfd6'],
-    ['#e08448', '#d43528', '#d9a036', '#2e6db4'],
-  ],
-  blueprint: [
-    ['#13294b', '#0d1f3c', '#18365e', '#102438'],
-    ['#1b5894', '#134273', '#246da8', '#155269'],
-    ['#3b7bc2', '#60b5f5', '#f0b85b', '#52d1c4'],
-  ],
-  night: [
-    ['#1c1e22', '#0d1015', '#171923', '#1a181c'],
-    ['#1b4659', '#162d47', '#133d3c', '#263445'],
-    ['#e59a28', '#f2784b', '#60a5fa', '#a78bfa'],
-  ],
+  ...CORE_THEME_SWATCH_PRESETS,
   ...POSTER_THEME_SWATCH_PRESETS,
 };
-
-function parseHexRgb(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '').trim();
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean.padEnd(6, '0').slice(0, 6);
-  const num = parseInt(full, 16);
-  if (Number.isNaN(num)) return [128, 128, 128];
-  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
-}
-
-export function mixHex(hexA: string, hexB: string, ratioB: number): string {
-  const [r1, g1, b1] = parseHexRgb(hexA);
-  const [r2, g2, b2] = parseHexRgb(hexB);
-  const t = Math.max(0, Math.min(1, ratioB));
-  const r = Math.round(r1 + (r2 - r1) * t);
-  const g = Math.round(g1 + (g2 - g1) * t);
-  const b = Math.round(b1 + (b2 - b1) * t);
-  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
-}
 
 export function getEffectiveThemeColors(
   themeId: ThemeId,
@@ -625,110 +528,4 @@ export function getEffectiveThemeColors(
     customColors[1] || def[1],
     customColors[2] || def[2],
   ];
-}
-
-/* ========================================================================
- * 城市剖面：自下（地下）而上（地面路网）的物理分层；轨道按位置互斥（隧道 → 地下，其余 → 道路与轨交）
- * prefix 是“样式图层 → 分层”归属的唯一来源：deconstructStyle 以它命名图层，
- * exportEngine 逐层截图、mapStyle 单层视图都按它筛选
- * ======================================================================== */
-export interface DeconstructLayerMeta<Id extends DeconstructLayerId = DeconstructLayerId> {
-  id: Id;
-  index: string;
-  /** 样式图层 id 前缀（互不为前缀，避免误归属） */
-  prefix: string;
-  name: string;
-  shortName: string;
-  description: string;
-  dotColor: string;
-  opaque: boolean;
-}
-
-export const DECONSTRUCT_LAYERS: DeconstructLayerMeta<VerticalLayerId>[] = [
-  {
-    id: 'underground',
-    index: '01',
-    prefix: 'dec-under-',
-    name: 'Underground',
-    shortName: 'Underground',
-    description: 'Metro lines, rail & road tunnels beneath the surface.',
-    dotColor: '#6b5b95',
-    opaque: false,
-  },
-  {
-    id: 'terrain',
-    index: '02',
-    prefix: 'dec-topo-',
-    name: 'Topography',
-    shortName: 'Terrain',
-    description: 'Landmass base, coastlines & regional boundaries.',
-    dotColor: '#8b6b4a',
-    opaque: true,
-  },
-  {
-    id: 'water',
-    index: '03',
-    prefix: 'dec-water',
-    name: 'Hydrology',
-    shortName: 'Water',
-    description: 'Coastlines, bays, rivers, canals & wetlands.',
-    dotColor: '#4a78a8',
-    opaque: false,
-  },
-  {
-    id: 'green',
-    index: '04',
-    prefix: 'dec-green-',
-    name: 'Green Canopy',
-    shortName: 'Green',
-    description: 'Parks, woods, meadows & ecological reserves.',
-    dotColor: '#3f9b6f',
-    opaque: false,
-  },
-  {
-    id: 'publicSpace',
-    index: '05',
-    prefix: 'dec-public-',
-    name: 'Public Realm',
-    shortName: 'Public',
-    description: 'Campuses, hospitals, sports & leisure grounds, squares, pedestrian zones & piers.',
-    dotColor: '#c97b9a',
-    opaque: false,
-  },
-  {
-    id: 'zones',
-    index: '06',
-    prefix: 'dec-zones-',
-    name: 'Urban Zones',
-    shortName: 'Zones',
-    description: 'Commercial cores, industry, logistics & airports.',
-    dotColor: '#d99a3c',
-    opaque: false,
-  },
-  {
-    id: 'buildings',
-    index: '07',
-    prefix: 'dec-built-',
-    name: 'Built-up Areas',
-    shortName: 'Built-up',
-    description: 'Urban built-up fabric & height-graded building mass.',
-    dotColor: '#4b5563',
-    opaque: false,
-  },
-  {
-    id: 'streets',
-    index: '08',
-    prefix: 'dec-streets-',
-    name: 'Streets & Rail',
-    shortName: 'Streets',
-    description: 'Street web incl. bridges & viaducts, surface & elevated rail, runways & hubs.',
-    dotColor: '#c84632',
-    opaque: false,
-  },
-];
-
-export const DECONSTRUCT_LAYER_COUNT = DECONSTRUCT_LAYERS.length;
-
-export function getDeconstructLayerMeta(id: VerticalLayerId): DeconstructLayerMeta<VerticalLayerId> {
-  return DECONSTRUCT_LAYERS.find((l) => l.id === id) ?? DECONSTRUCT_LAYERS[1];
 }

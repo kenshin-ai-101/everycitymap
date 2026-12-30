@@ -23,6 +23,7 @@ import {
   type GiftMarkId,
   type HolidayFrameId,
 } from '@/lib/holidayFrames';
+import { isLatinScript, posterTitleText } from '@/lib/posterTypography';
 import type { DeconstructLayout, ExportCategory, ExportPreset } from '@/lib/types';
 import {
   ExportFormatPopover,
@@ -281,11 +282,11 @@ export function DeconstructExportOverlay(props: DeconstructExportOverlayProps) {
               )}
               {showCityName && posterTitle.trim() && (
                 <div
-                  className={`font-serif text-base font-bold tracking-[0.12em] uppercase ${
-                    isDarkUi ? 'text-white/90' : 'text-neutral-900/90'
-                  }`}
+                  className={`font-serif text-base font-bold ${
+                    isLatinScript(posterTitle) ? 'tracking-[0.12em] uppercase' : ''
+                  } ${isDarkUi ? 'text-white/90' : 'text-neutral-900/90'}`}
                 >
-                  {posterTitle}
+                  {posterTitleText(posterTitle).text}
                 </div>
               )}
               {(posterSubtitle.trim() || showPosterCoords) && (

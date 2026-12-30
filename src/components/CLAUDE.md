@@ -12,7 +12,8 @@ ThemeContactSheetModal.tsx: 全 22 套主题实景联展与多主题色带拼图
 ThemeRibbonStudio.tsx: 多主题色带拼图海报编排子面板（4 套光谱预设、2–6 主题自由排序、垂直/斜切与白/黑卡纸实时预览及 PNG/PDF 下载），挂载于 ThemeContactSheetModal
 ThemeJsonModal.tsx: 自定义 JSON 主题导入/导出/链接分享弹窗，兼容 EveryCityMap v1 与 maptoposter 主题 JSON 格式并提供实时校验与三色预览
 DeconstructView.tsx: 3D 城市剖面视图顶层编排器，将 Three.js 引擎、历史与自定义地标空间故事、导出管线与辅助覆层委派给 deconstruct/ 子模块
-ExportStep1Popovers.tsx: 平面导出与 3D 剖面导出 Step 1 共享的画幅/尺寸/标题礼物浮层、节日画框浮层、底部操作栏与平面取景标题覆层
+ExportStep1Popovers.tsx: 平面导出与 3D 剖面导出 Step 1 共享的画幅/预设及自定义物理打印尺寸/标题礼物浮层门面，并再导出 ExportStep1Chrome
+ExportStep1Chrome.tsx: 平面与 3D 导出 Step 1 共享的节日画框浮层、底部操作栏与平面取景标题/渐隐覆层，由 ExportStep1Popovers 再导出
 ExportTierPanel.tsx: 平面导出与 3D 剖面导出 Step 2 共享的三档规格栏（ExportTierPanel）与挂载 PosterMockupPreview 的下载弹窗外壳（ExportStep2ModalShell）
 PosterMockupPreview.tsx: 导出 Step 2 实景装裱预览器，提供原图与客厅墙面/博物馆画廊/书桌摆台 3 套实景场景、3 款画框切换及一键 2000×1500 高清效果图 PNG 下载
 deconstruct/: 3D 城市剖面视图的场景引擎、输入绑定、历史胶片、导出与录屏编排、空间故事标注、两步导出覆层、时间轴与辅助弹窗子组件（16 个文件，详见 deconstruct/CLAUDE.md）
