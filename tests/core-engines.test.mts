@@ -58,6 +58,17 @@ import {
   parseBigDataCloud,
   parseNominatim,
 } from '@/lib/reverseGeocodeParser';
+import {
+  BoundedTtlCache,
+  buildEdgeCacheHeaders,
+  buildRateLimitHeaders,
+  EDGE_CACHE_POLICIES,
+  parseClampedIntParam,
+  parseCoordinatesParam,
+  parseMercatorBbox,
+  resolveClientIp,
+  SlidingWindowRateLimiter,
+} from '@/lib/apiGuard';
 import type { DemHeightmapData } from '@/lib/demHeightmap';
 import type { DeconstructLayout } from '@/lib/types';
 
@@ -475,4 +486,55 @@ test('reverseGeocodeParser: cleans suffixes and resolves BigDataCloud / Nominati
   assert.equal(nomDirect?.cityName, 'Beijing');
   assert.equal(nomDirect?.district, 'Chaoyang District');
   assert.equal(nomDirect?.region, '');
+});
+
+test('apiGuard: bounded LRU+TTL cache, sliding-window rate limiter, edge headers, and strict validators', () => {
+  // 1. BoundedTtlCache LRU promotion + TTL expiry
+  const cache = new BoundedTtlCache<string>(2, 1000);
+  cache.set('a', '1', 100);
+  cache.set('b', '2', 100);
+  assert.equal(cache.get('a', 200), '1'); // promotes 'a' so 'b' is oldest
+  cache.set('c', '3', 200);
+  assert.equal(cache.get('b', 250), undefined);
+  assert.equal(cache.get('a', 250), '1');
+  assert.equal(cache.get('c', 250), '3');
+  assert.equal(cache.get('a', 1200), undefined); // expired
+
+  // 2. SlidingWindowRateLimiter blocks bursts, recovers after window, caps maxKeys
+  const rl = new SlidingWindowRateLimiter(2, 10_000, 2);
+  assert.equal(rl.check('ip1', 1000).allowed, true);
+  const second = rl.check('ip1', 2000);
+  assert.equal(second.allowed, true);
+  assert.equal(second.remaining, 0);
+  const blocked = rl.check('ip1', 3000);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.resetAfterSec >= 8);
+  assert.equal(buildRateLimitHeaders(blocked)['Retry-After'], String(blocked.resetAfterSec));
+  assert.equal(rl.check('ip1', 11_500).allowed, true);
+
+  // 3. Strict coordinate, Mercator bbox, dimension & client IP validation
+  assert.equal(parseCoordinatesParam(null, null), null);
+  assert.equal(parseCoordinatesParam('', ''), null);
+  assert.equal(parseCoordinatesParam('91', '0'), null);
+  assert.deepEqual(parseCoordinatesParam('31.23', '121.47'), { lat: 31.23, lng: 121.47 });
+
+  assert.equal(parseMercatorBbox('0,0,5,5', { minSpanMeters: 20 }), null);
+  assert.equal(parseMercatorBbox('100,0,50,100'), null);
+  assert.equal(parseMercatorBbox('0,0,2000000,2000000', { maxSpanMeters: 1_200_000 }), null);
+  assert.deepEqual(parseMercatorBbox('-1000,-500,1000,500', { minSpanMeters: 50 }), [-1000, -500, 1000, 500]);
+
+  assert.equal(parseClampedIntParam(null, 256, 64, 1024), 256);
+  assert.equal(parseClampedIntParam('abc', 256, 64, 1024), null);
+  assert.equal(parseClampedIntParam('-10', 256, 64, 1024), null);
+  assert.equal(parseClampedIntParam('9999', 256, 64, 1024), 1024);
+
+  const req = new Request('https://everycitymap.com/api/reverse-geocode', {
+    headers: { 'x-forwarded-for': '203.0.113.5, 10.0.0.1' },
+  });
+  assert.equal(resolveClientIp(req), '203.0.113.5');
+
+  const headers = buildEdgeCacheHeaders(EDGE_CACHE_POLICIES.reverseGeocode);
+  assert.ok(headers['Cache-Control'].includes('s-maxage=86400'));
+  assert.ok(headers['CDN-Cache-Control'].includes('stale-while-revalidate=604800'));
+  assert.equal(headers['X-Content-Type-Options'], 'nosniff');
 });

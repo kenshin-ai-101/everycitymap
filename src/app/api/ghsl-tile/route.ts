@@ -1,46 +1,39 @@
 /**
- * [INPUT]: 依赖请求中的 GHSL 五年快照年份与 Web Mercator 瓦片边界；依赖 @/lib/ghslCog 的 COG 渲染与数据源探测
+ * [INPUT]: 依赖请求中的 GHSL 五年快照年份与 Web Mercator 瓦片边界；依赖 @/lib/ghslCog 与 @/lib/apiGuard（限流/边缘缓存/参数校验）
  * [OUTPUT]: 提供 PNG 瓦片与数据源状态探测（?probe=1）；无数据时返回空响应，避免浏览器尝试解码错误文档
- * [POS]: 城市扩张专题与生长胶片的同源栅格代理，限制年份与边界参数，并缓存静态 GHSL 瓦片
+ * [POS]: 城市扩张专题与生长胶片的同源栅格代理，施加 IP 限流、边界跨度护栏与静态边缘缓存
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { NextRequest } from 'next/server';
+import {
+  buildEdgeCacheHeaders,
+  buildRateLimitHeaders,
+  createRateLimitedResponse,
+  EDGE_CACHE_POLICIES,
+  parseClampedIntParam,
+  parseMercatorBbox,
+  resolveClientIp,
+  SlidingWindowRateLimiter,
+} from '@/lib/apiGuard';
 import { GHSL_COG_YEARS, probeGhslCog, renderGhslCogTile } from '@/lib/ghslCog';
 
 export const runtime = 'nodejs';
 
-const WEB_MERCATOR_LIMIT = 20_037_508.342789244;
 const GHSL_YEARS = new Set<number>(GHSL_COG_YEARS);
-const TILE_CACHE = 'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800';
+const rateLimiter = new SlidingWindowRateLimiter(120, 60_000);
 
-function parseBbox(value: string | null): [number, number, number, number] | null {
-  if (!value) return null;
-  const coordinates = value.split(',').map(Number);
-  if (coordinates.length !== 4 || !coordinates.every(Number.isFinite)) return null;
-  const [west, south, east, north] = coordinates;
-  if (
-    west < -WEB_MERCATOR_LIMIT || south < -WEB_MERCATOR_LIMIT ||
-    east > WEB_MERCATOR_LIMIT || north > WEB_MERCATOR_LIMIT ||
-    west >= east || south >= north
-  ) return null;
-  return [west, south, east, north];
-}
-
-function emptyTileResponse(): Response {
+function emptyTileResponse(rlHeaders: Record<string, string>): Response {
   return new Response(null, {
     status: 204,
-    headers: { 'Cache-Control': 'no-store' },
+    headers: { 'Cache-Control': 'no-store', ...rlHeaders },
   });
 }
 
-function parseDim(value: string | null): number {
-  if (!value) return 256;
-  const n = Number(value);
-  if (!Number.isFinite(n)) return 256;
-  return Math.max(64, Math.min(1104, Math.round(n)));
-}
-
 export async function GET(request: NextRequest): Promise<Response> {
+  const rl = rateLimiter.check(resolveClientIp(request));
+  if (!rl.allowed) return createRateLimitedResponse(rl);
+  const rlHeaders = buildRateLimitHeaders(rl);
+
   const params = request.nextUrl.searchParams;
 
   if (params.get('probe') === '1') {
@@ -48,29 +41,35 @@ export async function GET(request: NextRequest): Promise<Response> {
     const status = await probeGhslCog(
       GHSL_YEARS.has(probeYear) ? probeYear : undefined
     );
-    return Response.json({ status }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json(
+      { status },
+      { headers: buildEdgeCacheHeaders(EDGE_CACHE_POLICIES.probeShort, rlHeaders) }
+    );
   }
 
-  const year = Number(params.get('year'));
-  const bbox = parseBbox(params.get('bbox'));
-  if (!GHSL_YEARS.has(year) || !bbox) {
-    return new Response('Invalid GHSL tile parameters.', { status: 400 });
-  }
+  const yearRaw = params.get('year');
+  const year = yearRaw && yearRaw.trim() ? Number(yearRaw) : Number.NaN;
+  const bbox = parseMercatorBbox(params.get('bbox'), { minSpanMeters: 20 });
+  const width = parseClampedIntParam(params.get('w'), 256, 64, 1104);
+  const height = parseClampedIntParam(params.get('h'), 256, 64, 1104);
 
-  const width = parseDim(params.get('w'));
-  const height = parseDim(params.get('h'));
+  if (!GHSL_YEARS.has(year) || !bbox || width === null || height === null) {
+    return new Response('Invalid GHSL tile parameters.', {
+      status: 400,
+      headers: { 'Cache-Control': 'no-store', ...rlHeaders },
+    });
+  }
 
   try {
     const png = await renderGhslCogTile(year, bbox, width, height);
-    if (!png) return emptyTileResponse();
+    if (!png) return emptyTileResponse(rlHeaders);
     return new Response(png, {
-      headers: {
+      headers: buildEdgeCacheHeaders(EDGE_CACHE_POLICIES.tileImmutable, {
         'Content-Type': 'image/png',
-        'Cache-Control': TILE_CACHE,
-        'X-Content-Type-Options': 'nosniff',
-      },
+        ...rlHeaders,
+      }),
     });
   } catch {
-    return emptyTileResponse();
+    return emptyTileResponse(rlHeaders);
   }
 }

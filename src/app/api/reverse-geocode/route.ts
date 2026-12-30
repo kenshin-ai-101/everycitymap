@@ -1,10 +1,20 @@
 /**
- * [INPUT]: 依赖 next/server、@/lib/i18n 的多语言映射、@/lib/reverseGeocode 的策展城市匹配工具与 @/lib/reverseGeocodeParser 的多源解析器
+ * [INPUT]: 依赖 next/server、@/lib/apiGuard（边缘缓存/滑动窗口限流/LRU+TTL 缓存/严格坐标校验）、@/lib/i18n/runtime、@/lib/reverseGeocode 与 @/lib/reverseGeocodeParser
  * [OUTPUT]: 提供 GET 接口，聚合 BigDataCloud、Nominatim 与多语言 Wikipedia 摘要返回城市级地理信息
- * [POS]: app/api/reverse-geocode 路由入口，被客户端 reverseGeocodeCoords 调用并按 lang+坐标缓存
+ * [POS]: app/api/reverse-geocode 路由入口，被客户端 reverseGeocodeCoords 调用并施加边缘缓存与 IP 限流
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  BoundedTtlCache,
+  buildEdgeCacheHeaders,
+  buildRateLimitHeaders,
+  createRateLimitedResponse,
+  EDGE_CACHE_POLICIES,
+  parseCoordinatesParam,
+  resolveClientIp,
+  SlidingWindowRateLimiter,
+} from '@/lib/apiGuard';
 import {
   DEFAULT_LOCALE,
   getLocaleOption,
@@ -28,8 +38,9 @@ import {
   type ParsedGeo,
 } from '@/lib/reverseGeocodeParser';
 
-const serverCache = new Map<string, ResolvedLocationInfo>();
-const wikiCache = new Map<string, string>();
+const serverCache = new BoundedTtlCache<ResolvedLocationInfo>(1000, 12 * 60 * 60 * 1000);
+const wikiCache = new BoundedTtlCache<string>(600, 24 * 60 * 60 * 1000);
+const rateLimiter = new SlidingWindowRateLimiter(60, 60_000);
 
 async function fetchWithTimeout(
   url: string,
@@ -53,7 +64,8 @@ async function fetchShortWikiSummary(
   if (!trimmed) return null;
   const opt = getLocaleOption(locale);
   const key = `${locale}:${trimmed.toLowerCase()}`;
-  if (wikiCache.has(key)) return wikiCache.get(key) || null;
+  const cachedWiki = wikiCache.get(key);
+  if (cachedWiki) return cachedWiki;
 
   const isCjk =
     locale === 'zh-CN' ||
@@ -114,31 +126,38 @@ async function fetchShortWikiSummary(
     brief = await queryWiki(opt.wikiLang, trimmed.slice(0, -1), opt.htmlLang);
   }
   if (brief) {
-    if (wikiCache.size > 400) wikiCache.clear();
     wikiCache.set(key, brief);
   }
   return brief;
 }
 
 export async function GET(req: NextRequest) {
-  const latStr = req.nextUrl.searchParams.get('lat');
-  const lngStr = req.nextUrl.searchParams.get('lng');
+  const rl = rateLimiter.check(resolveClientIp(req));
+  if (!rl.allowed) return createRateLimitedResponse(rl);
+  const rlHeaders = buildRateLimitHeaders(rl);
+
+  const coords = parseCoordinatesParam(
+    req.nextUrl.searchParams.get('lat'),
+    req.nextUrl.searchParams.get('lng')
+  );
+  if (!coords) {
+    return NextResponse.json(
+      { error: 'Invalid coordinates' },
+      { status: 400, headers: { 'Cache-Control': 'no-store', ...rlHeaders } }
+    );
+  }
+
+  const { lat, lng } = coords;
   const langParam = req.nextUrl.searchParams.get('lang');
   const locale: Locale = isLocale(langParam) ? langParam : DEFAULT_LOCALE;
   const opt = getLocaleOption(locale);
   const copy = LOCALE_FALLBACK_COPY[locale];
-
-  const lat = Number(latStr);
-  const lng = Number(lngStr);
-
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-    return NextResponse.json({ error: 'Invalid coordinates' }, { status: 400 });
-  }
+  const responseHeaders = buildEdgeCacheHeaders(EDGE_CACHE_POLICIES.reverseGeocode, rlHeaders);
 
   const key = `${locale}:${lat.toFixed(2)},${lng.toFixed(2)}`;
   const cached = serverCache.get(key);
   if (cached) {
-    return NextResponse.json({ ...cached, lat, lng });
+    return NextResponse.json({ ...cached, lat, lng }, { headers: responseHeaders });
   }
 
   const curatedByCoords = findCuratedCityByCoords(lat, lng);
@@ -284,11 +303,7 @@ export async function GET(req: NextRequest) {
     };
   }
 
-  if (serverCache.size > 600) {
-    const oldest = serverCache.keys().next().value;
-    if (oldest) serverCache.delete(oldest);
-  }
   serverCache.set(key, resolved);
 
-  return NextResponse.json(resolved);
+  return NextResponse.json(resolved, { headers: responseHeaders });
 }
