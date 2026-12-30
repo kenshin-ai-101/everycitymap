@@ -11,7 +11,7 @@ StudioStoryPinsPanel.tsx: 左侧自定义地标钉与旅程故事线面板，支
 StudioCompareOverlay.tsx: 分屏卷帘对比覆层（双主题 / 昼夜 / 1975 vs 2020 / 全球双城 1:1 同尺 + 右侧独立平移），经 subscribeMove 与主地图 60fps 同步并按需呼出对比导出弹窗
 StudioCompareBar.tsx: 分屏对比顶栏悬浮模式与主题/城市控制条（含全球搜城、右侧拖拽开关、归位、三联画工坊跳转、高清对比导出与退出），由 StudioCompareOverlay 挂载
 StudioCompareExportModal.tsx: 分屏对比高清海报导出弹窗，支持卷帘/斜切/双联画三版式、1080p/4K/8K PNG 与 300 DPI PDF 下载及实景装裱预览
-StudioTriptychModal.tsx: 多城三联挂画工坊弹窗（4 套策展三联预设、3 城 1:1 同比例尺联排、独立/统一主题、内嵌实景挂墙预览与 1080p/4K/8K PNG 及 300 DPI 印前 PDF 下载），由 StudioOverlays 按需懒加载
+StudioTriptychModal.tsx: 多城三联挂画工坊弹窗（4 套策展三联预设、3 城全球任意搜城/坐标直达与 1:1 同比例尺联排、自定义系列主标题、独立/统一主题、内嵌实景挂墙预览与 1080p/4K/8K PNG 及 300 DPI 印前 PDF 下载），由 StudioOverlays 按需懒加载
 StudioHudControls.tsx: 画布四周悬浮 HUD 控件集（顶部坐标城市胶囊 StudioCityPill、选点简介卡 StudioPinnedCard、右侧相机坞 StudioCameraDock、底部图层/专题条 StudioBottomStrip）
 StudioOverlays.tsx: Studio 全屏弹窗、分屏卷帘对比与 3D 剖面视图按需懒加载挂载容器（next/dynamic 按打开态加载）
 useStudioDeconstruct.ts: 3D 剖面逐层截图（按需动态加载 deconstructCapture）、区域框选、GHSL 生长胶片异步捕获与 P3 历史 3D 沙盘一键直达编排 Hook

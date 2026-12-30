@@ -248,6 +248,9 @@ export interface MessagesCore {
     triptychPresetsLabel: string;
     triptychPresetNames: Record<'globalIcons' | 'waterCities' | 'pacificRim' | 'eastAsia', string>;
     triptychCitiesLabel: string;
+    triptychSearchAnyCity: string;
+    triptychSeriesTitleLabel: string;
+    triptychSeriesTitlePlaceholder: string;
     triptychSyncTheme: string;
     triptychLayoutGallery: string;
     triptychLayoutPanoramic: string;

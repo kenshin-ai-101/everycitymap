@@ -31,12 +31,13 @@ posterCanvasRenderer.ts: 纯 Canvas 2D 平面海报排版与装饰合成层（�
 posterMockupRenderer.ts: 纯 Canvas 2D 实景装裱 Mockup 渲染内核（2000×1500 客厅/美术馆/书桌场景与哑光黑/橡木/胡桃木画框），被 PosterMockupPreview 与 ShareModal 共享消费
 comparePosterRenderer.ts: 分屏卷帘高清对比海报合成引擎（卷帘/斜切/双联画三版式、双城同比例尺、1080p/4K/8K 印刷级 PNG 合成），被 StudioCompareExportModal 消费
 themeRibbonRenderer.ts: 多主题色带拼图海报合成引擎（垂直/斜切 2–6 主题无缝拼图）、Quick/2K/4K 批量分辨率规格表与按需动态加载 jszip 的批量主题 .ZIP 打包器，被 ThemeRibbonStudio、themeRibbonExport 与 ThemeContactSheetModal 消费
-offscreenThemeBatch.ts: 共享单 WebGL2 上下文多主题顺序离屏抓图引擎（支持 AbortSignal 中止与安全清理），统一服务全主题联展、批量 2K/4K ZIP 合集与 4K 色带拼图
+offscreenMapBatch.ts: 通用单 WebGL2 上下文离屏顺序批抓图基座（runOffscreenMapBatch），按需跳过重复 setStyle 并支持 AbortSignal 中止与安全清理
+offscreenThemeBatch.ts: 多主题离屏批渲染适配层，委托 offscreenMapBatch 统一服务全主题联展、批量 2K/4K ZIP 合集与 4K 色带拼图
 themeRibbonExport.ts: 多主题色带 4K 离屏渲染管线，委派 offscreenThemeBatch 抓取 2–6 套主题真图并合成 3840×2880 海报，由 ThemeRibbonStudio 按需懒加载
 mapScale.ts: Web Mercator 真实物理尺度换算、自由经纬度坐标解析（小数/度分秒）与自定义物理打印尺寸（in/cm 300 DPI）内核，被双城对比、全球搜城与海报导出消费
 pdfExport.ts: 零第三方依赖的单页 300 DPI 印刷级 PDF 1.4 离线封装器（支持复用 computeSvgBleedGeometry 的 3mm 镜像出血、/BleedBox、/TrimBox 与矢量裁切/套准标记），被平面海报、3D 剖面、分屏对比与多城三联画导出共享消费
-triptychPosterRenderer.ts: 多城三联挂画纯数学布局与 Canvas 2D 合成内核（零 MapLibre 依赖，支持画廊/全景三联、4 套策展三联系列、1:1 同比例尺换算与 1080p/4K/8K 输出），被 StudioTriptychModal 消费
-triptychCapture.ts: 多城三联挂画单 WebGL2 上下文按序跳城离屏抓图器（支持 AbortSignal 与进度回调），由 StudioTriptychModal 按需懒加载
+triptychPosterRenderer.ts: 多城三联挂画纯数学布局与 Canvas 2D 合成内核（零 MapLibre 依赖，支持画廊/全景三联、自定义顶部系列主标题、4 套策展三联系列、1:1 同比例尺换算与 1080p/4K/8K 输出），被 StudioTriptychModal 消费
+triptychCapture.ts: 多城三联挂画离屏渲染适配层，委托 offscreenMapBatch 按序跳城与同比例尺等效 Zoom 捕获高清底图，由 StudioTriptychModal 按需懒加载
 svgPosterBuilder.ts: 纯真矢量分层 SVG 海报文档构建器（零 MapLibre/DOM 依赖），支持 5 套海报版式、Google Fonts CSS 嵌入、原生渐变渐隐、暗黑霓虹发光与印厂 3mm 出血及裁切/套准标记
 svgPosterExport.ts: MapLibre 离屏矢量瓦片抽取与 5 版式分层 SVG 海报导出管线（支持 3mm 实景出血扩展），由 useFlatExportController 按需调用
 projectFile.ts: 离线作品工程文件（.everycitymap.json）序列化与严格校验协议层，完整备份与还原相机、主题、三色定制、路网粗细/霓虹开关、专题与地标旅程线

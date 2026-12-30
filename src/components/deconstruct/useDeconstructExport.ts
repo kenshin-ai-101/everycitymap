@@ -110,6 +110,7 @@ export function useDeconstructExport({
   const [posterSubtitle, setPosterSubtitle] = useState('');
   const [showPosterCoords, setShowPosterCoords] = useState(true);
   const [showPosterCallouts, setShowPosterCallouts] = useState(true);
+  const [printMarks, setPrintMarks] = useState(false);
   const showPosterBorder = true;
   const [giftMark, setGiftMark] = useState<GiftMarkId>('none');
   const [holidayFrame, setHolidayFrame] = useState<HolidayFrameId>('none');
@@ -507,7 +508,9 @@ export function useDeconstructExport({
     try {
       const pngBlob = await renderMaster3dBlob();
       if (!pngBlob) return;
-      const pdfBlob = await pngBlobToPrintPdfBlob(pngBlob, activePreset.dpi ?? 300);
+      const pdfBlob = await pngBlobToPrintPdfBlob(pngBlob, activePreset.dpi ?? 300, 0.96, {
+        includePrintMarks: printMarks,
+      });
       const layoutTag =
         layout === 'unfold'
           ? 'unfold'
@@ -515,9 +518,10 @@ export function useDeconstructExport({
             ? `${plates.length}-layers`
             : layout;
       const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
+      const printSuffix = printMarks ? '-print-bleed' : '';
       triggerBlobDownload(
         pdfBlob,
-        `everycitymap-${citySlug}-${themeId}-${layoutTag}${holidaySuffix}-${exportTargetDims.width}x${exportTargetDims.height}.pdf`
+        `everycitymap-${citySlug}-${themeId}-${layoutTag}${holidaySuffix}-${exportTargetDims.width}x${exportTargetDims.height}${printSuffix}.pdf`
       );
       showDownloadToast(
         fmt(m.export.downloadedToast, {
@@ -679,6 +683,8 @@ export function useDeconstructExport({
     setShowPosterCoords,
     showPosterCallouts,
     setShowPosterCallouts,
+    printMarks,
+    setPrintMarks,
     giftMark,
     setGiftMark,
     holidayFrame,

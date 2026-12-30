@@ -99,14 +99,24 @@ export interface TriptychGeometry {
   footerH: number;
 }
 
-/** 计算三联挂画 3 幅子窗格的严格对称布局与页脚区域 */
+/** 计算三联挂画 3 幅子窗格的严格对称布局与页脚区域（有系列主标题时自动舒展顶部标题区） */
 export function computeTriptychGeometry(
   width: number,
   height: number,
-  layout: TriptychLayout
+  layout: TriptychLayout,
+  hasSeriesTitle = false
 ): TriptychGeometry {
   const padX = Math.round(width * (layout === 'gallery' ? 0.044 : 0.026));
-  const padTop = Math.round(height * (layout === 'gallery' ? 0.062 : 0.036));
+  const padTop = Math.round(
+    height *
+      (hasSeriesTitle
+        ? layout === 'gallery'
+          ? 0.132
+          : 0.108
+        : layout === 'gallery'
+          ? 0.062
+          : 0.036)
+  );
   const padBottom = Math.round(height * (layout === 'gallery' ? 0.195 : 0.155));
   const gap = Math.max(8, Math.round(width * (layout === 'gallery' ? 0.028 : 0.0085)));
   const availW = Math.max(180, width - padX * 2 - gap * 2);
@@ -184,6 +194,8 @@ export interface RenderTriptychPosterOptions {
   darkFrame?: boolean;
   equalScale?: boolean;
   scaleSpanLabel?: string;
+  /** 可选顶部系列纪念主标题（如 "HOME · UNIVERSITY · LIFE" 或 "我们的三座城"） */
+  seriesTitle?: string;
   includeSignature?: boolean;
 }
 
@@ -209,15 +221,18 @@ export async function renderTriptychPosterCanvas(
     darkFrame = false,
     equalScale = true,
     scaleSpanLabel = '',
+    seriesTitle = '',
     includeSignature = false,
   } = opts;
 
+  const trimmedSeriesTitle = seriesTitle.trim();
+  const hasSeriesTitle = trimmedSeriesTitle.length > 0;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
   const scale = height / 1080;
-  const geom = computeTriptychGeometry(width, height, layout);
+  const geom = computeTriptychGeometry(width, height, layout, hasSeriesTitle);
 
   // Museum mat background
   ctx.fillStyle = darkFrame ? '#0d1117' : '#faf8f4';
@@ -230,6 +245,28 @@ export async function renderTriptychPosterCanvas(
   const ink = darkFrame ? '#f4f6fb' : '#15181e';
   const muted = darkFrame ? 'rgba(244,246,251,0.58)' : 'rgba(21,24,30,0.56)';
   const rule = darkFrame ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.15)';
+
+  if (hasSeriesTitle) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = ink;
+    const headerBaseline = Math.round(geom.padTop * 0.62);
+    drawFittedPosterTitle(ctx, trimmedSeriesTitle, width * 0.5, headerBaseline, {
+      weight: 700,
+      family: getPosterFontFamily('serif'),
+      baseSize: Math.round(38 * scale),
+      maxWidth: width * 0.78,
+      latinSpacingEm: POSTER_DISPLAY_SPACING_EM,
+    });
+    const ruleW = Math.round(width * 0.14);
+    const ruleY = Math.round(geom.padTop * 0.8);
+    ctx.strokeStyle = rule;
+    ctx.lineWidth = Math.max(1, 1.4 * scale);
+    ctx.beginPath();
+    ctx.moveTo(width * 0.5 - ruleW * 0.5, ruleY);
+    ctx.lineTo(width * 0.5 + ruleW * 0.5, ruleY);
+    ctx.stroke();
+  }
 
   for (let i = 0; i < 3; i++) {
     const rect = geom.panels[i];

@@ -98,6 +98,8 @@ export interface DeconstructExportOverlayProps {
   downloadingZip: boolean;
   onDownloadHighRes: () => void;
   onDownloadPdf: () => void;
+  printMarks?: boolean;
+  onTogglePrintMarks?: () => void;
   onDownloadZip: () => void;
   onOpenCompare: () => void;
   onSwitchToFlatExport?: (opts?: {
@@ -167,6 +169,8 @@ export function DeconstructExportOverlay(props: DeconstructExportOverlayProps) {
     downloadingZip,
     onDownloadHighRes,
     onDownloadPdf,
+    printMarks,
+    onTogglePrintMarks,
     onDownloadZip,
     onOpenCompare,
     onSwitchToFlatExport,
@@ -453,6 +457,8 @@ export function DeconstructExportOverlay(props: DeconstructExportOverlayProps) {
           busyLabel={exportStatus}
           onDownload={onDownloadHighRes}
           onDownloadPdf={onDownloadPdf}
+          svgPrintMarks={printMarks}
+          onToggleSvgPrintMarks={onTogglePrintMarks}
           onOpenCompare={onOpenCompare}
           extraFooter={
             <button

@@ -175,6 +175,8 @@ export function DeconstructAuxModals({
           downloadingZip={exp.downloadingZip}
           onDownloadHighRes={() => void exp.handleDownloadHighResPoster()}
           onDownloadPdf={() => void exp.handleDownload3dPdf()}
+          printMarks={exp.printMarks}
+          onTogglePrintMarks={() => exp.setPrintMarks((v) => !v)}
           onDownloadZip={() => void exp.handleDownloadZip()}
           onOpenCompare={() => exp.setCompareModalOpen(true)}
           onSwitchToFlatExport={onSwitchToFlatExport}

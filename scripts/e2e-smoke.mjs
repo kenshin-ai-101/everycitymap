@@ -323,6 +323,12 @@ async function main() {
     await page.waitForSelector('[data-testid="triptych-preview-stage"]', { timeout: 10000 });
     await page.waitForSelector('[data-testid="triptych-scale-badge"]', { timeout: 5000 });
     await page.locator('[data-testid="triptych-preset-waterCities"]').click();
+    await page.locator('[data-testid="triptych-series-title-input"]').fill('HOME · STUDY · LIFE');
+    await page.locator('[data-testid="triptych-search-city-1"]').click();
+    const triptychSearchInput = page.locator('input[placeholder*="Kyoto"]').first();
+    await triptychSearchInput.waitFor({ state: 'visible', timeout: 8000 });
+    await triptychSearchInput.fill('37.7749, -122.4194');
+    await page.locator('button:has-text("37.7749° N, 122.4194° W")').first().click();
     await page.locator('[data-testid="triptych-layout-panoramic"]').click();
     await page.locator('[data-testid="triptych-tier-8k"]').click();
     await page.locator('[data-testid="triptych-preview-stage"] [data-testid="mockup-scene-living"]').click();

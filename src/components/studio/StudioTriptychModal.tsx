@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、@/lib/cities、@/lib/themes、@/lib/triptychPosterRenderer、@/lib/triptychCapture（按需）、@/lib/pdfExport、@/lib/exportPackaging、../PosterMockupPreview 与 ../I18nProvider
- * [OUTPUT]: 对外提供 StudioTriptychModal（多城三联挂画工坊：4 套策展预设、3 城 1:1 同比例尺联排、独立/统一主题、实景挂墙预览与 1080p/4K/8K PNG 及 300 DPI 印前 PDF 下载）
+ * [INPUT]: 依赖 react、next/dynamic、lucide-react、@/lib/cities、@/lib/themes、@/lib/triptychPosterRenderer、@/lib/triptychCapture（按需）、@/lib/pdfExport、@/lib/exportPackaging、../CitySearchModal（按需）、../PosterMockupPreview 与 ../I18nProvider
+ * [OUTPUT]: 对外提供 StudioTriptychModal（多城三联挂画工坊：4 套策展预设、3 城全球任意搜城/坐标直达与 1:1 同比例尺联排、自定义系列主标题、独立/统一主题、实景挂墙预览与 1080p/4K/8K PNG 及 300 DPI 印前 PDF 下载）
  * [POS]: components/studio 的多城三联挂画工坊弹窗，由 StudioOverlays 按需懒加载，从视觉风格面板与分屏对比顶栏均可一键直达
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Columns3,
   Crop,
@@ -14,7 +15,9 @@ import {
   FileText,
   Globe2,
   Loader2,
+  Search,
   Sparkles,
+  Type,
   X,
 } from 'lucide-react';
 import { CURATED_CITIES, getCityBySlug } from '@/lib/cities';
@@ -32,12 +35,18 @@ import {
 } from '@/lib/triptychPosterRenderer';
 import type {
   CameraState,
+  GeocoderResult,
   MapLayerVisibility,
   ThemeColorOverrides,
   ThemeId,
 } from '@/lib/types';
 import { useI18n } from '../I18nProvider';
 import { PosterMockupPreview } from '../PosterMockupPreview';
+
+const CitySearchModal = dynamic(
+  () => import('../CitySearchModal').then((mod) => mod.CitySearchModal),
+  { ssr: false }
+);
 
 export interface StudioTriptychModalProps {
   open: boolean;
@@ -103,6 +112,11 @@ export function StudioTriptychModal({
 }: StudioTriptychModalProps) {
   const { m, fmt } = useI18n();
   const [slugs, setSlugs] = useState<[string, string, string]>(() => pickInitialSlugs(citySlug));
+  const [customPlaces, setCustomPlaces] = useState<
+    [Omit<TriptychCitySlot, 'themeId'> | null, Omit<TriptychCitySlot, 'themeId'> | null, Omit<TriptychCitySlot, 'themeId'> | null]
+  >([null, null, null]);
+  const [searchingSlot, setSearchingSlot] = useState<0 | 1 | 2 | null>(null);
+  const [seriesTitle, setSeriesTitle] = useState('');
   const [panelThemes, setPanelThemes] = useState<[ThemeId, ThemeId, ThemeId]>([
     activeThemeId,
     activeThemeId,
@@ -135,11 +149,17 @@ export function StudioTriptychModal({
       zoom: camera.zoom,
     };
     return [
-      buildSlotFromSlug(slugs[0], panelThemes[0], firstFallback),
-      buildSlotFromSlug(slugs[1], panelThemes[1]),
-      buildSlotFromSlug(slugs[2], panelThemes[2]),
+      customPlaces[0]
+        ? { ...customPlaces[0], themeId: panelThemes[0] }
+        : buildSlotFromSlug(slugs[0], panelThemes[0], firstFallback),
+      customPlaces[1]
+        ? { ...customPlaces[1], themeId: panelThemes[1] }
+        : buildSlotFromSlug(slugs[1], panelThemes[1]),
+      customPlaces[2]
+        ? { ...customPlaces[2], themeId: panelThemes[2] }
+        : buildSlotFromSlug(slugs[2], panelThemes[2]),
     ];
-  }, [slugs, panelThemes, citySlug, cityName, country, camera.lat, camera.lng, camera.zoom]);
+  }, [slugs, customPlaces, panelThemes, citySlug, cityName, country, camera.lat, camera.lng, camera.zoom]);
 
   const { cameras: panelCameras, scaleSpanLabel } = useMemo(
     () => computeTriptychPanelCameras(slots, camera.zoom, equalScale, 680),
@@ -210,6 +230,7 @@ export function StudioTriptychModal({
       darkFrame,
       equalScale,
       scaleSpanLabel,
+      seriesTitle,
       includeSignature: tier === '1080p',
     }).then((canvas) => {
       if (!cancelled) setPreviewUrl(canvas.toDataURL('image/jpeg', 0.92));
@@ -217,18 +238,61 @@ export function StudioTriptychModal({
     return () => {
       cancelled = true;
     };
-  }, [open, layout, slots, panelImages, darkFrame, equalScale, scaleSpanLabel, tier]);
+  }, [open, layout, slots, panelImages, darkFrame, equalScale, scaleSpanLabel, seriesTitle, tier]);
 
   if (!open) return null;
 
   const applyPreset = (presetSlugs: readonly [string, string, string]) => {
+    setCustomPlaces([null, null, null]);
     setSlugs([presetSlugs[0], presetSlugs[1], presetSlugs[2]]);
   };
 
   const handleSlotCityChange = (index: 0 | 1 | 2, nextSlug: string) => {
+    if (nextSlug === '__custom__') return;
+    setCustomPlaces((prev) => {
+      const next: [
+        Omit<TriptychCitySlot, 'themeId'> | null,
+        Omit<TriptychCitySlot, 'themeId'> | null,
+        Omit<TriptychCitySlot, 'themeId'> | null,
+      ] = [...prev];
+      next[index] = null;
+      return next;
+    });
     setSlugs((prev) => {
       const next: [string, string, string] = [...prev];
       next[index] = nextSlug;
+      return next;
+    });
+  };
+
+  const handleSelectWorldwidePlace = (place: GeocoderResult) => {
+    if (searchingSlot === null) return;
+    const idx = searchingSlot;
+    setSearchingSlot(null);
+    const curated = place.slug ? getCityBySlug(place.slug) : null;
+    if (curated) {
+      handleSlotCityChange(idx, curated.slug);
+      return;
+    }
+    const cleanSlug =
+      place.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || `spot-${idx + 1}`;
+    setCustomPlaces((prev) => {
+      const next: [
+        Omit<TriptychCitySlot, 'themeId'> | null,
+        Omit<TriptychCitySlot, 'themeId'> | null,
+        Omit<TriptychCitySlot, 'themeId'> | null,
+      ] = [...prev];
+      next[idx] = {
+        slug: cleanSlug,
+        name: place.name,
+        country: place.country || '',
+        lat: place.lat,
+        lng: place.lng,
+        defaultZoom: 12.0,
+      };
       return next;
     });
   };
@@ -276,6 +340,7 @@ export function StudioTriptychModal({
         darkFrame,
         equalScale,
         scaleSpanLabel,
+        seriesTitle,
         includeSignature: selectedTier.includeSignature,
       });
 
@@ -320,6 +385,7 @@ export function StudioTriptychModal({
     }`;
 
   return (
+    <>
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
       onClick={() => !exporting && onClose()}
@@ -444,16 +510,20 @@ export function StudioTriptychModal({
                     <select
                       aria-label={`Triptych city ${idx + 1}`}
                       data-testid={`triptych-city-${idx}`}
-                      value={slugs[idx]}
+                      value={customPlaces[idx] ? '__custom__' : slugs[idx]}
                       onChange={(e) => handleSlotCityChange(idx, e.target.value)}
-                      className={`col-span-6 rounded-xl border px-2.5 py-1.5 text-xs font-medium focus:outline-none ${
+                      className={`col-span-5 rounded-xl border px-2 py-1.5 text-xs font-medium focus:outline-none ${
                         isDarkUi
                           ? 'border-white/15 bg-[#1b202b] text-white'
                           : 'border-black/12 bg-neutral-50 text-neutral-900'
                       }`}
                     >
-                      {!getCityBySlug(slugs[idx]) && (
-                        <option value={slugs[idx]}>{slots[idx].name}</option>
+                      {customPlaces[idx] ? (
+                        <option value="__custom__">{customPlaces[idx]!.name}</option>
+                      ) : (
+                        !getCityBySlug(slugs[idx]) && (
+                          <option value={slugs[idx]}>{slots[idx].name}</option>
+                        )
                       )}
                       {CURATED_CITIES.map((c) => (
                         <option key={c.slug} value={c.slug}>
@@ -461,6 +531,20 @@ export function StudioTriptychModal({
                         </option>
                       ))}
                     </select>
+                    <button
+                      type="button"
+                      data-testid={`triptych-search-city-${idx}`}
+                      title={m.studio.triptychSearchAnyCity}
+                      aria-label={`${m.studio.triptychSearchAnyCity} ${idx + 1}`}
+                      onClick={() => setSearchingSlot(idx)}
+                      className={`col-span-1 flex h-8 items-center justify-center rounded-xl border transition ${
+                        isDarkUi
+                          ? 'border-white/15 bg-white/8 hover:bg-white/16'
+                          : 'border-black/12 bg-neutral-50 hover:bg-black/8'
+                      }`}
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                    </button>
                     <select
                       aria-label={`Triptych theme ${idx + 1}`}
                       data-testid={`triptych-theme-${idx}`}
@@ -481,6 +565,26 @@ export function StudioTriptychModal({
                   </div>
                 ))}
               </div>
+
+              <label className="block space-y-1">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold opacity-75">
+                  <Type className="h-3.5 w-3.5" />
+                  <span>{m.studio.triptychSeriesTitleLabel}</span>
+                </span>
+                <input
+                  type="text"
+                  maxLength={48}
+                  data-testid="triptych-series-title-input"
+                  value={seriesTitle}
+                  onChange={(e) => setSeriesTitle(e.target.value)}
+                  placeholder={m.studio.triptychSeriesTitlePlaceholder}
+                  className={`w-full rounded-xl border px-3 py-1.5 text-xs focus:outline-none ${
+                    isDarkUi
+                      ? 'border-white/15 bg-[#1b202b] text-white placeholder:text-white/35'
+                      : 'border-black/12 bg-neutral-50 text-neutral-900 placeholder:text-neutral-400'
+                  }`}
+                />
+              </label>
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -607,5 +711,14 @@ export function StudioTriptychModal({
         </div>
       </div>
     </div>
+    {searchingSlot !== null && (
+      <CitySearchModal
+        open={searchingSlot !== null}
+        onClose={() => setSearchingSlot(null)}
+        onSelect={handleSelectWorldwidePlace}
+        isDark={isDarkUi}
+      />
+    )}
+    </>
   );
 }

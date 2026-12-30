@@ -794,9 +794,14 @@ test('mapScale & pdfExport: equal-scale latitude zoom compensation and valid 300
     }
   }
   const galGeom = computeTriptychGeometry(4320, 2160, 'gallery');
+  const galTitledGeom = computeTriptychGeometry(4320, 2160, 'gallery', true);
   const panoGeom = computeTriptychGeometry(4320, 2160, 'panoramic');
   assert.equal(galGeom.panels.length, 3);
   assert.ok(galGeom.gap > panoGeom.gap);
+  assert.ok(
+    galTitledGeom.padTop > galGeom.padTop && galTitledGeom.panels[0].h < galGeom.panels[0].h,
+    'Series title must expand header clearance without overlapping map panels'
+  );
   assert.equal(galGeom.panels[0].w, galGeom.panels[1].w);
   assert.equal(galGeom.panels[1].w, galGeom.panels[2].w);
   assert.ok(galGeom.panels[2].x + galGeom.panels[2].w < 4320);
