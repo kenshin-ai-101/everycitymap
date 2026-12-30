@@ -1,9 +1,9 @@
 /**
- * Zero-dependency ISO/IEC 18004 QR Code generator (Byte mode, Error Correction Level L)
- * supporting Versions 1 through 10 (up to 271 UTF-8 bytes) for crisp, scannable
- * Share Card QR codes rendered locally onto HTML Canvas with zero network calls.
+ * [INPUT]: 无外部依赖（纯 TypeScript Galois 域与 Reed-Solomon 编码）
+ * [OUTPUT]: 提供 generateQrMatrix 与 drawQrCodeOnCanvas（ISO/IEC 18004 V1–V10 本地二维码绘制）
+ * [POS]: lib 的零依赖二维码生成器，专供 holidayFrames 与导出分享卡绘制离线可扫二维码
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-
 // GF(256) exp/log tables with primitive polynomial 0x11d
 const GF_EXP = new Uint8Array(512);
 const GF_LOG = new Uint8Array(256);

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 @/lib/cities 的 CURATED_CITIES、@/lib/artworkz 的 searchPlacesWorldwide、./I18nProvider 与 @/lib/types
+ * [OUTPUT]: 导出 CitySearchModal，提供策展城市浏览与全球在线地理编码搜索弹窗
+ * [POS]: components 的全局选城弹窗，被 StudioWorkspace、HomeExperience 与城市目录页调用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { useEffect, useState } from 'react';

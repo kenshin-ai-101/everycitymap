@@ -65,6 +65,7 @@ import type {
   ExportCategory,
   GpxRoute,
   MapLayerVisibility,
+  PosterFontStyle,
   PosterOverlayStyle,
   ThemeColorTriplet,
   ThemeId,
@@ -172,6 +173,7 @@ export function ExportStudioOverlay({
 
   // Poster Typography & Holiday Card Frame state
   const [posterStyle, setPosterStyle] = useState<PosterOverlayStyle>('editorial');
+  const [posterFont, setPosterFont] = useState<PosterFontStyle>('serif');
   const [showCityName, setShowCityName] = useState(true);
   const [title, setTitle] = useState(cityName);
   const userEditedTitleRef = useRef(false);
@@ -184,6 +186,7 @@ export function ExportStudioOverlay({
     }
   }, [cityName]);
   const [showCoords, setShowCoords] = useState(true);
+  const [edgeFade, setEdgeFade] = useState(false);
   const [giftMark, setGiftMark] = useState<GiftMarkId>('none');
   const [holidayFrame, setHolidayFrame] = useState<HolidayFrameId>(initialHolidayFrame);
   const [holidayGreeting, setHolidayGreeting] = useState(initialHolidayGreeting);
@@ -278,7 +281,11 @@ export function ExportStudioOverlay({
   };
 
   const generatePreview = useCallback(
-    async (nextStyle = posterStyle, withSignature?: boolean) => {
+    async (
+      nextStyle = posterStyle,
+      withSignature?: boolean,
+      nextFont = posterFont
+    ) => {
       const includeSig =
         withSignature !== undefined ? withSignature : TIER_HAS_SIGNATURE[quality];
       setRendering(true);
@@ -295,12 +302,15 @@ export function ExportStudioOverlay({
           customColors,
           thematic,
           citySlug,
+          cityBounds,
+          cityBoundary,
           mode,
           layers,
           atmosphere,
           timezone,
           route,
           posterStyle: nextStyle,
+          posterFont: nextFont,
           title,
           showCityName,
           subtitle,
@@ -309,6 +319,7 @@ export function ExportStudioOverlay({
           holidayFrame,
           holidayGreeting,
           includeSignature: includeSig,
+          edgeFade,
           foodLegend,
           publicLifeLegend,
           frameCssWidth,
@@ -325,6 +336,7 @@ export function ExportStudioOverlay({
     [
       quality,
       posterStyle,
+      posterFont,
       baseW,
       baseH,
       camera,
@@ -332,6 +344,8 @@ export function ExportStudioOverlay({
       customColors,
       thematic,
       citySlug,
+      cityBounds,
+      cityBoundary,
       mode,
       layers,
       atmosphere,
@@ -341,6 +355,7 @@ export function ExportStudioOverlay({
       showCityName,
       subtitle,
       showCoords,
+      edgeFade,
       giftMark,
       holidayFrame,
       holidayGreeting,
@@ -355,11 +370,11 @@ export function ExportStudioOverlay({
   useEffect(() => {
     if (step !== 2) return;
     const t = setTimeout(() => {
-      void generatePreview(posterStyle, isFlat1080p);
+      void generatePreview(posterStyle, isFlat1080p, posterFont);
     }, 50);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFlat1080p, step]);
+  }, [isFlat1080p, step, edgeFade, posterFont]);
 
   const handleContinue = () => {
     setFormatMenuOpen(false);
@@ -383,6 +398,7 @@ export function ExportStudioOverlay({
         themeId,
         customColors,
         thematic,
+        citySlug,
         cityBounds,
         cityBoundary,
         mode,
@@ -391,6 +407,7 @@ export function ExportStudioOverlay({
         timezone,
         route,
         posterStyle,
+        posterFont,
         title,
         showCityName,
         subtitle,
@@ -399,6 +416,7 @@ export function ExportStudioOverlay({
         holidayFrame,
         holidayGreeting,
         includeSignature: TIER_HAS_SIGNATURE[quality],
+        edgeFade,
         foodLegend,
         publicLifeLegend,
         frameCssWidth,
@@ -748,6 +766,53 @@ export function ExportStudioOverlay({
                         </button>
                       </div>
 
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-neutral-800">{m.export.edgeFade}</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          data-testid="edge-fade-toggle"
+                          aria-checked={edgeFade}
+                          onClick={() => setEdgeFade((v) => !v)}
+                          className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors ${
+                            edgeFade ? 'bg-neutral-950' : 'bg-neutral-300'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                              edgeFade ? 'translate-x-[15px]' : 'translate-x-[2px]'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-neutral-800">{m.export.posterFont}</span>
+                        <div className="inline-flex rounded-lg border border-black/12 bg-white p-0.5 text-[10px]">
+                          {(
+                            [
+                              ['serif', m.export.fontSerif],
+                              ['sans', m.export.fontSans],
+                              ['mono', m.export.fontMono],
+                            ] as const
+                          ).map(([fId, fLbl]) => (
+                            <button
+                              key={fId}
+                              type="button"
+                              data-testid={`poster-font-${fId}`}
+                              onClick={() => setPosterFont(fId)}
+                              className={`rounded-md px-2 py-0.5 font-medium transition ${
+                                posterFont === fId
+                                  ? 'bg-neutral-950 text-white'
+                                  : 'text-neutral-600 hover:text-neutral-950'
+                              }`}
+                            >
+                              {fLbl}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       {/* Gift note / subtitle */}
                       <div className="space-y-1.5 border-t border-black/8 pt-2.5">
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-900">
@@ -1082,9 +1147,10 @@ export function ExportStudioOverlay({
                 {/* Classic Poster Style Pills (when not in Holiday mode) + Switch to layered city section */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   {holidayFrame === 'none' ? (
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       {(
                         [
+                          ['poster', m.export.posterStylePoster],
                           ['editorial', m.export.posterStyleEditorial],
                           ['gallery', m.export.posterStyleGallery],
                           ['swiss', m.export.posterStyleSwiss],
@@ -1094,9 +1160,10 @@ export function ExportStudioOverlay({
                         <button
                           key={id}
                           type="button"
+                          data-testid={`poster-style-${id}`}
                           onClick={() => {
                             setPosterStyle(id);
-                            void generatePreview(id);
+                            void generatePreview(id, undefined, posterFont);
                           }}
                           className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
                             posterStyle === id

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 ./cities 的 CURATED_CITIES、./i18n/types 的 Locale 与 ./types 的 City
+ * [OUTPUT]: 提供 ResolvedLocationInfo、haversineKm、slugifyCityName、策展城市匹配与客户端 reverseGeocodeCoords
+ * [POS]: lib 的反向地理编码与坐标工具层，串联 /api/reverse-geocode 与离线策展城市回退逻辑
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import { CURATED_CITIES } from './cities';
 import type { Locale } from './i18n/types';
 import type { City } from './types';

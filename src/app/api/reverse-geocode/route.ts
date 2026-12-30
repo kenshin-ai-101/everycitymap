@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 next/server、@/lib/i18n 的多语言映射与 @/lib/reverseGeocode 的策展城市匹配工具
+ * [OUTPUT]: 提供 GET 接口，聚合 BigDataCloud、Nominatim 与多语言 Wikipedia 摘要返回城市级地理信息
+ * [POS]: app/api/reverse-geocode 路由入口，被客户端 reverseGeocodeCoords 调用并按 lang+坐标缓存
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import { NextRequest, NextResponse } from 'next/server';
 import {
   DEFAULT_LOCALE,

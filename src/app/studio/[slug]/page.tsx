@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 @/components/StudioWorkspace
+ * [OUTPUT]: 默认导出 StudioCityPage，解析动态 slug 与 URL 查询参数透传给 StudioWorkspace
+ * [POS]: app/studio/[slug] 路由入口，驱动指定城市与分享链接的地图工作台加载
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import { StudioWorkspace } from '@/components/StudioWorkspace';
 
 interface StudioPageProps {

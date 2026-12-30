@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 ./types 的 City / CuratedView / FeaturedHeroCity
+ * [OUTPUT]: 提供 HERO_FEATURED_CITIES、CURATED_CITIES（65 座策展城市）、CURATED_VIEWS 与 getCityBySlug
+ * [POS]: lib 的静态城市策展数据目录，支撑首页精选、SSG 城市指南、随机城市与 Studio 初始化
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import type { City, CuratedView, FeaturedHeroCity } from './types';
 
 export const HERO_FEATURED_CITIES: FeaturedHeroCity[] = [

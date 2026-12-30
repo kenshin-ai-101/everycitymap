@@ -11,6 +11,7 @@ food.ts: 饮食版图领域层。菜系→11 大类归并表、定性色板、Ma
 publicLife.ts: 公共生活版图领域层。OSM leisure/amenity/tourism 标签归并为公园与公共空间、运动、文化与社区三类；定性色板、专题圆点图层与视口统计
 storyLayers.ts: 城市故事方向的底图叠加层；城市移动按时段用热区和分级圆点呈现客流，城市功能切换用地与聚居地热度面，GHSL 使用行政边界遮罩
 publicLifeTiles.ts: vtpubliclife:// 瓦片生产者。VersaTiles pois 只在 z14 存在：z14 直接抽取设施点，z13 聚合 2×2 子瓦片；写入 group 属性供颜色与统计复用
+publicLifeLegend.ts: 公共生活版图海报图例。与饮食版图同构，导出时就地采集已加载设施点并在地图区右上角绘制图例插页
 foodTiles.ts: vtfood:// 瓦片生产者。VersaTiles pois 只在 z14 存在：z14 直接抽取餐饮点，z13 聚合 2×2 子瓦片；预先写入 group 属性，样式只做 match
 foodLegend.ts: 饮食版图的海报图例。导出时从海报自身的离屏地图逐视野（含 2×2 分块）累积餐饮点再统计，保证图例数字与画面严格一致；在地图区右上角绘制“图例插页”，文案由 UI 注入
 city-tide-sources.md: 城市潮汐数据语义与数据源契约，记录纽约、伦敦、巴黎接入边界及迪拜、北京的字段与接入前提

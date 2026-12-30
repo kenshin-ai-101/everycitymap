@@ -110,11 +110,7 @@ export function buildMapStyle(
   const use3DBuildings = options.mode === '3d' && options.layers.showBuildings;
   const show2DBuildings = options.mode === '2d' || !options.layers.showBuildings;
 
-  const liveReliefVariant = theme.isDarkUi
-    ? 'dark'
-    : themeId === 'paper'
-      ? 'warm'
-      : 'light';
+  const liveReliefVariant = theme.reliefTone;
 
   const sources: StyleSpecification['sources'] = {
     openmaptiles: makeVectorSource(),

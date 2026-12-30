@@ -32,6 +32,7 @@ import {
   Route,
   Search,
   Share2,
+  Shuffle,
   Snowflake,
   Sparkles,
   Sun,
@@ -115,6 +116,7 @@ import {
   formatCoordinates,
   triggerBlobDownload,
 } from '@/lib/exportEngine';
+import { captureGrowthFilm, type GrowthFilm } from '@/lib/growthFilm';
 import {
   haversineKm,
   reverseGeocodeCoords,
@@ -353,6 +355,9 @@ export function StudioWorkspace({
   const [deconstructPlates, setDeconstructPlates] = useState<DeconstructPlate[] | null>(
     null
   );
+  const [growthFilm, setGrowthFilm] = useState<GrowthFilm | null>(null);
+  const growthFilmReqIdRef = useRef(0);
+  const growthFilmKeyRef = useRef<string | null>(null);
   const savedPitchBeforeAreaRef = useRef<number | null>(null);
   const colorRebuildTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -445,6 +450,39 @@ export function StudioWorkspace({
         });
         setDeconstructPlates(plates);
         setAreaPickerOpen(false);
+        // 生长胶片与图板地理取景严格对齐：仅取景变化时重抓，纯换主题/调色直接复用；竞态锁防旧请求回写
+        const filmKey = JSON.stringify({
+          lat: Number(cam.lat.toFixed(5)),
+          lng: Number(cam.lng.toFixed(5)),
+          zoom: Number(cam.zoom.toFixed(3)),
+          bearing: Number(cam.bearing.toFixed(2)),
+          pitch: Number(cam.pitch.toFixed(2)),
+          vw: vp.width,
+          vh: vp.height,
+          bbox: targetBbox ?? null,
+          cityBbox: cityBbox ?? null,
+          axis: targetAxis,
+        });
+        if (growthFilmKeyRef.current !== filmKey) {
+          const reqId = ++growthFilmReqIdRef.current;
+          growthFilmKeyRef.current = filmKey;
+          setGrowthFilm(null);
+          void captureGrowthFilm({
+            camera: cam,
+            themeId: targetTheme,
+            customColors: targetColors,
+            customAreaBbox: targetBbox ?? undefined,
+            viewportWidth: vp.width,
+            viewportHeight: vp.height,
+            cityBbox,
+            axis: targetAxis,
+          }).then((result) => {
+            if (growthFilmReqIdRef.current !== reqId) return;
+            if (result.status !== 'ok') growthFilmKeyRef.current = null;
+            setGrowthFilm(result.film);
+            if (result.status === 'unavailable') showToast(m.studio.growthFilmUnavailable);
+          });
+        }
         if (SECTION_AXIS_MIN_ZOOM[targetAxis] !== undefined) showToast(m.deconstruct.axisHeightsHint);
       } catch {
         showToast(m.studio.toastSplitFailed);
@@ -1471,13 +1509,29 @@ export function StudioWorkspace({
             <div>
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">{m.studio.themeTitle}</h2>
-                <button
-                  type="button"
-                  onClick={() => setActivePanel(null)}
-                  className="rounded-lg p-1 opacity-60 hover:bg-current/10 hover:opacity-100"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid="shuffle-theme-btn"
+                    title={m.studio.shuffleTheme}
+                    onClick={() => {
+                      const others = THEMES.filter((t) => t.id !== themeId);
+                      const picked = others[Math.floor(Math.random() * others.length)];
+                      if (picked) setThemeId(picked.id);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium opacity-70 transition hover:bg-current/10 hover:opacity-100"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    <span>{m.studio.shuffleTheme}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActivePanel(null)}
+                    className="rounded-lg p-1 opacity-60 hover:bg-current/10 hover:opacity-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
               <div className="space-y-4">
                 {categories.map((cat) => (
@@ -2466,6 +2520,7 @@ export function StudioWorkspace({
           lng={pinnedLocation ? pinnedLocation.lng : camera.lng}
           shareUrl={shareUrl}
           plates={deconstructPlates}
+          growthFilm={growthFilm}
           reloading={splitting}
           sectionAxis={sectionAxis}
           onChangeSectionAxis={(axis) =>
@@ -2486,7 +2541,10 @@ export function StudioWorkspace({
           onChangeThemeColors={handleChangeThemeColors}
           onOpenAreaPicker={handleOpenAreaPicker}
           onSwitchToFlatExport={(opts) => {
+            growthFilmReqIdRef.current++;
+            growthFilmKeyRef.current = null;
             setDeconstructPlates(null);
+            setGrowthFilm(null);
             setExportInitHoliday({
               frame:
                 opts?.holidayFrame && opts.holidayFrame !== 'none'
@@ -2498,7 +2556,10 @@ export function StudioWorkspace({
             setExportOpen(true);
           }}
           onClose={() => {
+            growthFilmReqIdRef.current++;
+            growthFilmKeyRef.current = null;
             setDeconstructPlates(null);
+            setGrowthFilm(null);
             setCustomDeconstructBbox(undefined);
           }}
         />

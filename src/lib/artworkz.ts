@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 pako 的 deflateRaw/inflate/inflateRaw、./cities 的 CURATED_CITIES 与 ./types 领域类型
+ * [OUTPUT]: 提供 encodeArtworkz / decodeArtworkz（URL hash 压缩编解码）、本地收藏存取与全球地点搜索
+ * [POS]: lib 的状态持久化与分享协议层，被 StudioWorkspace、CitySearchModal 与城市目录页消费
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import { deflateRaw, inflate, inflateRaw } from 'pako';
 import type {
   AtmosphereState,

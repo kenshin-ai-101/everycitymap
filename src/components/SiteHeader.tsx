@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 next/link、lucide-react、./BrandMark、./I18nProvider 与 ./LanguageSwitcher
+ * [OUTPUT]: 导出 SiteHeader，提供首页/目录/指南/工具页共享顶部导航与语言切换入口
+ * [POS]: components 的站级顶栏，覆盖除全屏 Studio 与 DeconstructView 外的全部页面
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import Link from 'next/link';

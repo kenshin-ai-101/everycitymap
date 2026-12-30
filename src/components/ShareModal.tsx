@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 @/lib/exportEngine 的 formatCoordinates / triggerBlobDownload、@/lib/holidayFrames、./I18nProvider 与 @/lib/types
+ * [OUTPUT]: 导出 ShareModal，生成带本地二维码、可选头像与节日画框的分享卡片并支持链接复制/下载
+ * [POS]: components 的作品分享弹窗，同时服务 StudioWorkspace 平面地图与 DeconstructView 3D 剖面
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';

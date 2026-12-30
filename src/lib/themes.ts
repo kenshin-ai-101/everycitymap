@@ -1,8 +1,8 @@
 /**
- * [INPUT]: 依赖 ./types 的 ThemeId/ThemeCategory/ThemeColorTriplet/DeconstructLayerId
- * [OUTPUT]: 对外提供 THEMES/getTheme 与调色板类型、颜色工具（mixHex/getEffectiveThemeColors）、
+ * [INPUT]: 依赖 ./types 的 ThemeId/ThemeCategory/ThemeColorTriplet/DeconstructLayerId，依赖 ./posterThemes 的 8 套策展海报主题扩展
+ * [OUTPUT]: 对外提供 THEMES（16 套主题）/getTheme 与调色板类型、颜色工具（mixHex/getEffectiveThemeColors）、
  *           THEME_COLOR_SLOTS/SWATCH_PRESETS、城市剖面分层元数据 DECONSTRUCT_LAYERS（含样式前缀）
- * [POS]: lib 的视觉数据层（纯数据 + 纯函数，不构建样式）；mapStyle / deconstructStyle 依赖它
+ * [POS]: lib 的视觉数据层（纯数据 + 纯函数，不构建样式）；mapStyle / deconstructStyle / exportEngine 依赖它
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type {
@@ -12,6 +12,11 @@ import type {
   ThemeColorTriplet,
   ThemeId,
 } from './types';
+import {
+  POSTER_CURATED_THEMES,
+  POSTER_THEME_SHORT_NAMES,
+  POSTER_THEME_SWATCH_PRESETS,
+} from './posterThemes';
 
 export interface ThemePalette {
   background: string;
@@ -59,10 +64,20 @@ export interface ThemeDefinition {
   isDarkUi: boolean;
   swatchColors: [string, string, string];
   textureMode?: 'none' | 'paper' | 'watercolor' | 'blueprint';
+  /** 主题专属海报题签主色（用于渐隐画报与装饰线，如午夜蓝配鎏金、陶土配焦棕） */
+  posterText: string;
+  /** 实时晕渲与地形剖面色调基调 */
+  reliefTone: 'light' | 'warm' | 'dark';
+  /** 城市剖面 04 绿地三阶色（林地 / 公园 / 草坪） */
+  deconstructGreen: [string, string, string];
+  /** 城市剖面 07 建筑三阶色（建成肌理 / 建筑足迹 / 高层） */
+  deconstructBuilt: [string, string, string];
+  /** 城市剖面轨交主强调色（省略时复用 palette.rail） */
+  deconstructRail?: string;
   palette: ThemePalette;
 }
 
-export const THEMES: ThemeDefinition[] = [
+const CORE_THEMES: ThemeDefinition[] = [
   {
     id: 'atlas',
     name: 'Atlas',
@@ -71,6 +86,11 @@ export const THEMES: ThemeDefinition[] = [
     isDarkUi: false,
     swatchColors: ['#ffffff', '#7fa2d4', '#f0b45b'],
     textureMode: 'none',
+    posterText: '#171b21',
+    reliefTone: 'light',
+    deconstructGreen: ['#3c9c74', '#5db982', '#acdcbc'],
+    deconstructBuilt: ['#c8ccd0', '#78828f', '#38414f'],
+    deconstructRail: '#c93b2b',
     palette: {
       background: '#f8f8f5',
       hillshadeShadow: '#8c96a4',
@@ -117,6 +137,11 @@ export const THEMES: ThemeDefinition[] = [
     isDarkUi: false,
     swatchColors: ['#f7f1e5', '#b2c4c4', '#c79252'],
     textureMode: 'paper',
+    posterText: '#302419',
+    reliefTone: 'warm',
+    deconstructGreen: ['#5c7454', '#849474', '#bcc4a4'],
+    deconstructBuilt: ['#c7bcb0', '#8e8275', '#594d42'],
+    deconstructRail: '#8f3e2b',
     palette: {
       background: '#f7f1e5',
       hillshadeShadow: '#9a8970',
@@ -163,6 +188,11 @@ export const THEMES: ThemeDefinition[] = [
     isDarkUi: false,
     swatchColors: ['#faf9f6', '#c7ccd4', '#363940'],
     textureMode: 'paper',
+    posterText: '#0d0f12',
+    reliefTone: 'light',
+    deconstructGreen: ['#2c3438', '#525a60', '#a8aeb4'],
+    deconstructBuilt: ['#c4c6ca', '#7a7e85', '#2e3138'],
+    deconstructRail: '#111317',
     palette: {
       background: '#faf9f6',
       hillshadeShadow: '#858580',
@@ -209,6 +239,11 @@ export const THEMES: ThemeDefinition[] = [
     isDarkUi: false,
     swatchColors: ['#f5f3ed', '#86d3e3', '#e6c188'],
     textureMode: 'watercolor',
+    posterText: '#24414f',
+    reliefTone: 'light',
+    deconstructGreen: ['#5cac8c', '#8bc776', '#d4e49c'],
+    deconstructBuilt: ['#e5e1d5', '#b3ad9e', '#7d776a'],
+    deconstructRail: '#d99345',
     palette: {
       background: '#f5f3ed',
       hillshadeShadow: '#8ea39d',
@@ -255,6 +290,11 @@ export const THEMES: ThemeDefinition[] = [
     isDarkUi: false,
     swatchColors: ['#fcf7ec', '#82cfe6', '#f0a868'],
     textureMode: 'watercolor',
+    posterText: '#231f1e',
+    reliefTone: 'warm',
+    deconstructGreen: ['#449c74', '#74bd96', '#ace4c4'],
+    deconstructBuilt: ['#ccc8bc', '#8a867a', '#4a4740'],
+    deconstructRail: '#a63428',
     palette: {
       background: '#fcf7ec',
       hillshadeShadow: '#828a8c',
@@ -301,6 +341,11 @@ export const THEMES: ThemeDefinition[] = [
     isDarkUi: false,
     swatchColors: ['#f7f4ed', '#bdd0dc', '#e08448'],
     textureMode: 'none',
+    posterText: '#1b1e23',
+    reliefTone: 'light',
+    deconstructGreen: ['#5c7c5c', '#849c7c', '#c2d0bc'],
+    deconstructBuilt: ['#ccc8c0', '#86837c', '#474540'],
+    deconstructRail: '#d9382c',
     palette: {
       background: '#f7f4ed',
       hillshadeShadow: '#9a968c',
@@ -347,6 +392,11 @@ export const THEMES: ThemeDefinition[] = [
     isDarkUi: true,
     swatchColors: ['#13294b', '#1b5894', '#3b7bc2'],
     textureMode: 'blueprint',
+    posterText: '#e8f4ff',
+    reliefTone: 'dark',
+    deconstructGreen: ['#347cc4', '#4a94db', '#214f85'],
+    deconstructBuilt: ['#224373', '#4a82bd', '#8ec4f5'],
+    deconstructRail: '#ffffff',
     palette: {
       background: '#13294b',
       hillshadeShadow: '#08162b',
@@ -393,6 +443,11 @@ export const THEMES: ThemeDefinition[] = [
     isDarkUi: true,
     swatchColors: ['#1c1e22', '#1b4659', '#e59a28'],
     textureMode: 'none',
+    posterText: '#f3f4f6',
+    reliefTone: 'dark',
+    deconstructGreen: ['#2c7c5c', '#3aa374', '#1d523e'],
+    deconstructBuilt: ['#2e3238', '#4d535c', '#7c8490'],
+    deconstructRail: '#eb7f36',
     palette: {
       background: '#1c1e22',
       hillshadeShadow: '#0a0b0d',
@@ -433,20 +488,30 @@ export const THEMES: ThemeDefinition[] = [
   },
 ];
 
+export const THEMES: ThemeDefinition[] = [...CORE_THEMES, ...POSTER_CURATED_THEMES];
+
 export function getTheme(id: ThemeId): ThemeDefinition {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];
 }
 
-/** Reference top-left dropdown theme order matching everycitymap.com */
+/** Top-left dropdown theme order in 3D City Section studio */
 export const DECONSTRUCT_THEME_ORDER: ThemeId[] = [
   'atlas',
+  'terracotta',
+  'noir',
   'watercolor',
   'wash',
+  'sunset',
+  'pastel',
+  'copper',
+  'emerald',
   'paper',
   'ink',
   'metro',
   'blueprint',
   'night',
+  'midnight',
+  'cyberpunk',
 ];
 
 export const THEME_SHORT_NAMES: Record<ThemeId, string> = {
@@ -458,6 +523,7 @@ export const THEME_SHORT_NAMES: Record<ThemeId, string> = {
   metro: 'Metro',
   blueprint: 'Blueprint',
   night: 'Night',
+  ...POSTER_THEME_SHORT_NAMES,
 };
 
 export const THEME_COLOR_SLOTS: ReadonlyArray<{
@@ -515,6 +581,7 @@ export const THEME_COLOR_SWATCH_PRESETS: Record<
     ['#1b4659', '#162d47', '#133d3c', '#263445'],
     ['#e59a28', '#f2784b', '#60a5fa', '#a78bfa'],
   ],
+  ...POSTER_THEME_SWATCH_PRESETS,
 };
 
 function parseHexRgb(hex: string): [number, number, number] {

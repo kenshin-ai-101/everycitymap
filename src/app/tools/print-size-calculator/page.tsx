@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 @/components 的 SiteHeader / useI18n 与 @/lib/exportPresets 的 PRINT_PAPER_FORMATS
+ * [OUTPUT]: 默认导出 PrintSizeCalculatorPage，提供图像像素与印刷尺寸/PPI 双向换算工具
+ * [POS]: app/tools/print-size-calculator 独立工具路由，辅助用户规划挂墙印刷分辨率
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { useMemo, useState } from 'react';

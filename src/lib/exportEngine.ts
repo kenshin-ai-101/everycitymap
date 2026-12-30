@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 maplibre-gl 离屏渲染，依赖 ./mapStyle、./deconstructStyle、./roadHierarchyStyle 与 ./heightBandStyle 的样式，依赖城市 slug 与 ./thematic 的专题状态和图例
+ * [INPUT]: 依赖 maplibre-gl 离屏渲染，依赖 ./mapStyle、./deconstructStyle、./roadHierarchyStyle 与 ./heightBandStyle 的样式，依赖城市 slug 与 ./thematic 的专题状态和图例，依赖 ./posterTypography 的脚本感知标题排版
  * [OUTPUT]: 对外提供 captureDeconstructPlates、renderHighResPoster(Blob)、renderShareCardFromCanvas、formatCoordinates、triggerBlobDownload/triggerDataUrlDownload
  * [POS]: lib 的离屏渲染引擎，被 StudioWorkspace（六层拆解）与 ExportStudioOverlay/ShareModal（海报、分享卡）调用；onProgress 只承诺百分比语义；饮食与公共生活专题时在海报右上角合成对应图例；
  *        城市潮汐 GeoJSON 与实时地图复用城市 slug 和时段；地理范围由取景框宽度决定，输出分辨率只改变 pixelRatio
@@ -28,6 +28,12 @@ import {
   type PublicLifeLegendLabels,
 } from './thematic/publicLifeLegend';
 import { chooseSectionGrid } from './sectionGeometry';
+import {
+  drawFittedPosterTitle,
+  drawPosterTitle,
+  getPosterFontFamily,
+  POSTER_DISPLAY_SPACING_EM,
+} from './posterTypography';
 import { ensureMapProtocols } from './mapProtocols';
 import type {
   AtmosphereState,
@@ -36,6 +42,7 @@ import type {
   DeconstructPlate,
   GpxRoute,
   MapLayerVisibility,
+  PosterFontStyle,
   PosterOverlayStyle,
   ThemeColorTriplet,
   SectionAxisId,
@@ -59,7 +66,7 @@ const DESIGN_LONG_EDGE_CSS = 1400;
 const MAX_DETAIL_SCALE = 2;
 const MAX_CANVAS_EDGE = 4096;
 
-function waitForMapIdle(map: maplibregl.Map, timeoutMs = 14000): Promise<void> {
+export function waitForMapIdle(map: maplibregl.Map, timeoutMs = 14000): Promise<void> {
   return new Promise((resolve) => {
     let settled = false;
     const done = () => {
@@ -120,6 +127,113 @@ export interface CaptureDeconstructOptions {
   onProgress?: (stepIndex: number, label: string) => void;
 }
 
+export interface DeconstructCaptureView {
+  container: HTMLDivElement;
+  map: maplibregl.Map;
+  width: number;
+  height: number;
+}
+
+/**
+ * 按剖面取景规则创建离屏 MapLibre 视图：分层截图与生长胶片共用同一套机位换算，保证两者像素级对齐。
+ * 画布尺寸只改变清晰度，不改变地理范围（缩放随宽度等比换算）。
+ */
+export function createDeconstructCaptureView(
+  options: CaptureDeconstructOptions,
+  style: maplibregl.StyleSpecification,
+  width: number,
+  height: number
+): DeconstructCaptureView {
+  const {
+    camera,
+    areaSpan = 'current',
+    customAreaBbox,
+    viewportWidth = 1440,
+    cityBbox,
+    axis = 'vertical',
+  } = options;
+
+  const container = document.createElement('div');
+  container.style.position = 'fixed';
+  container.style.left = '-12000px';
+  container.style.top = '0';
+  container.style.width = `${width}px`;
+  container.style.height = `${height}px`;
+  container.style.pointerEvents = 'none';
+  container.style.opacity = '0';
+  document.body.appendChild(container);
+
+  const viewportScaleZoomOffset = Math.log2(width / Math.max(640, viewportWidth));
+  const pitchRad = (Math.max(0, Math.min(68, camera.pitch)) * Math.PI) / 180;
+  const pitchComp = -Math.log2(1 / Math.max(0.45, Math.cos(pitchRad))) * 0.25;
+  const spanOffset = areaSpan === 'detail' ? 1.5 : areaSpan === 'metro' ? -0.9 : 0;
+  const renderZoom = Math.max(
+    5.5,
+    Math.min(15.5, camera.zoom + viewportScaleZoomOffset + pitchComp + spanOffset)
+  );
+
+  if (typeof window !== 'undefined') {
+    maplibregl.setWorkerUrl(`${window.location.origin}/maplibre-gl-worker.mjs`);
+    ensureMapProtocols();
+  }
+
+  const map = new maplibregl.Map({
+    container,
+    style,
+    center: [camera.lng, camera.lat],
+    zoom: renderZoom,
+    bearing: camera.bearing,
+    pitch: 0,
+    interactive: false,
+    attributionControl: false,
+    pixelRatio: 1,
+    fadeDuration: 0,
+    canvasContextAttributes: {
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true,
+      premultipliedAlpha: true,
+    },
+  });
+
+  // Priority 1: Exact user box-selected geographic Area from interactive Area Crop mode!
+  if (customAreaBbox) {
+    map.fitBounds(
+      [
+        [customAreaBbox[0], customAreaBbox[1]],
+        [customAreaBbox[2], customAreaBbox[3]],
+      ],
+      {
+        padding: 0,
+        bearing: camera.bearing,
+        pitch: 0,
+        duration: 0,
+        maxZoom: 16.5,
+      }
+    );
+  } else if (areaSpan === 'metro' && cityBbox) {
+    map.fitBounds(
+      [
+        [cityBbox[0], cityBbox[1]],
+        [cityBbox[2], cityBbox[3]],
+      ],
+      {
+        padding: 48,
+        bearing: 0,
+        pitch: 0,
+        duration: 0,
+        maxZoom: 14.5,
+      }
+    );
+  }
+
+  // 部分切分轴依赖高缩放瓦片字段（如建筑高度仅在 z14）：取景放大到下限，中心不变
+  const minZoom = SECTION_AXIS_MIN_ZOOM[axis];
+  if (minZoom !== undefined && map.getZoom() < minZoom) map.jumpTo({ zoom: minZoom });
+
+  return { container, map, width, height };
+}
+
 /**
  * Captures one ultra-crisp 2× supersampled plate per city-section layer: 4:3 (2400×1800) architectural map plates from real OSM vector geometry.
  * Aligns 1:1 with the live 3D/2D Studio viewport center & geographic extent:
@@ -131,41 +245,13 @@ export interface CaptureDeconstructOptions {
 export async function captureDeconstructPlates(
   options: CaptureDeconstructOptions
 ): Promise<DeconstructPlate[]> {
-  const {
-    camera,
-    themeId,
-    customColors,
-    areaSpan = 'current',
-    customAreaBbox,
-    viewportWidth = 1440,
-    cityBbox,
-    axis = 'vertical',
-    onProgress,
-  } = options;
+  const { themeId, customColors, axis = 'vertical', onProgress } = options;
 
   // Match exact geographic extent of live viewport onto 2760×2070 (4:3) canvas:
   // Naturally crosses into native z10 vector & DEM detail even for huge metros like Beijing (z9.15 -> z10.02),
   // revealing airport footprints (aeroway), universities, hospitals, and 2,000+ dense urban zones directly!
   const plateWidth = 2760;
   const plateHeight = 2070; // crisp 4:3 supersampled plates
-  const container = document.createElement('div');
-  container.style.position = 'fixed';
-  container.style.left = '-12000px';
-  container.style.top = '0';
-  container.style.width = `${plateWidth}px`;
-  container.style.height = `${plateHeight}px`;
-  container.style.pointerEvents = 'none';
-  container.style.opacity = '0';
-  document.body.appendChild(container);
-
-  const viewportScaleZoomOffset = Math.log2(plateWidth / Math.max(640, viewportWidth));
-  const pitchRad = (Math.max(0, Math.min(68, camera.pitch)) * Math.PI) / 180;
-  const pitchComp = -Math.log2(1 / Math.max(0.45, Math.cos(pitchRad))) * 0.25;
-  const spanOffset = areaSpan === 'detail' ? 1.5 : areaSpan === 'metro' ? -0.9 : 0;
-  const renderZoom = Math.max(
-    5.5,
-    Math.min(15.5, camera.zoom + viewportScaleZoomOffset + pitchComp + spanOffset)
-  );
 
   const sectionLayers = SECTION_AXES[axis];
   const style =
@@ -175,66 +261,14 @@ export async function captureDeconstructPlates(
         ? buildHeightBandStyle(themeId, customColors)
         : buildDeconstructStyle(themeId, customColors);
 
-  let map: maplibregl.Map | null = null;
+  const { container, map } = createDeconstructCaptureView(
+    options,
+    style,
+    plateWidth,
+    plateHeight
+  );
+
   try {
-    if (typeof window !== 'undefined') {
-      maplibregl.setWorkerUrl(`${window.location.origin}/maplibre-gl-worker.mjs`);
-      ensureMapProtocols();
-    }
-    map = new maplibregl.Map({
-      container,
-      style,
-      center: [camera.lng, camera.lat],
-      zoom: renderZoom,
-      bearing: camera.bearing,
-      pitch: 0,
-      interactive: false,
-      attributionControl: false,
-      pixelRatio: 1,
-      fadeDuration: 0,
-      canvasContextAttributes: {
-        antialias: true,
-        alpha: true,
-        preserveDrawingBuffer: true,
-        premultipliedAlpha: true,
-      },
-    });
-
-    // Priority 1: Exact user box-selected geographic Area from interactive Area Crop mode!
-    if (customAreaBbox) {
-      map.fitBounds(
-        [
-          [customAreaBbox[0], customAreaBbox[1]],
-          [customAreaBbox[2], customAreaBbox[3]],
-        ],
-        {
-          padding: 0,
-          bearing: camera.bearing,
-          pitch: 0,
-          duration: 0,
-          maxZoom: 16.5,
-        }
-      );
-    } else if (areaSpan === 'metro' && cityBbox) {
-      map.fitBounds(
-        [
-          [cityBbox[0], cityBbox[1]],
-          [cityBbox[2], cityBbox[3]],
-        ],
-        {
-          padding: 48,
-          bearing: 0,
-          pitch: 0,
-          duration: 0,
-          maxZoom: 14.5,
-        }
-      );
-    }
-
-    // 部分切分轴依赖高缩放瓦片字段（如建筑高度仅在 z14）：取景放大到下限，中心不变
-    const minZoom = SECTION_AXIS_MIN_ZOOM[axis];
-    if (minZoom !== undefined && map.getZoom() < minZoom) map.jumpTo({ zoom: minZoom });
-
     onProgress?.(0, 'Streaming 4× HD city geometry…');
     await waitForMapIdle(map, 22000);
 
@@ -281,9 +315,7 @@ export async function captureDeconstructPlates(
 
     return plates;
   } finally {
-    if (map) {
-      map.remove();
-    }
+    map.remove();
     container.remove();
   }
 }
@@ -292,6 +324,23 @@ export function formatCoordinates(lat: number, lng: number): string {
   const latDir = lat >= 0 ? 'N' : 'S';
   const lngDir = lng >= 0 ? 'E' : 'W';
   return `${Math.abs(lat).toFixed(4)}° ${latDir} · ${Math.abs(lng).toFixed(4)}° ${lngDir}`;
+}
+
+/** 边缘渐隐高度占地图区的比例：上下各四分之一淡出到画布底色 */
+const EDGE_FADE_RATIO = 0.25;
+
+/** 把 3/6 位十六进制底色转成带透明度的 rgba，用于渐隐渐变 */
+function hexToRgba(hex: string, alpha: number): string {
+  const raw = hex.trim().replace(/^#/, '');
+  const normalized =
+    raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw;
+  if (!/^[0-9a-fA-F]{6}$/.test(normalized)) {
+    return `rgba(0,0,0,${alpha})`;
+  }
+  const r = Number.parseInt(normalized.slice(0, 2), 16);
+  const g = Number.parseInt(normalized.slice(2, 4), 16);
+  const b = Number.parseInt(normalized.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
 }
 
 export interface RenderPosterOptions {
@@ -321,6 +370,8 @@ export interface RenderPosterOptions {
   timezone: string;
   route?: GpxRoute | null;
   posterStyle: PosterOverlayStyle;
+  /** 海报标题字体风格（衬线 / 无衬线 / 等宽） */
+  posterFont?: PosterFontStyle;
   title: string;
   showCityName?: boolean;
   subtitle: string;
@@ -329,6 +380,8 @@ export interface RenderPosterOptions {
   holidayFrame?: HolidayFrameId;
   holidayGreeting?: string;
   includeSignature?: boolean;
+  /** 地图上下边缘渐隐到画布底色 */
+  edgeFade?: boolean;
   onProgress?: (pct: number, status: string) => void;
 }
 
@@ -358,6 +411,7 @@ async function renderHighResPosterCanvas(
     timezone,
     route,
     posterStyle,
+    posterFont = 'serif',
     title,
     showCityName = true,
     subtitle,
@@ -366,6 +420,7 @@ async function renderHighResPosterCanvas(
     holidayFrame = 'none',
     holidayGreeting = 'Merry Christmas 2026',
     includeSignature = false,
+    edgeFade = false,
     onProgress,
   } = opts;
 
@@ -546,11 +601,33 @@ async function renderHighResPosterCanvas(
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    // Fill outer mat background (or Holiday Card Frame backdrop!)
-    const matBg = theme.isDarkUi ? '#0d1016' : '#fbfaf7';
-    const textInk = theme.isDarkUi ? '#f4f6fa' : '#14171c';
-    const mutedInk = theme.isDarkUi ? 'rgba(244,246,250,0.62)' : 'rgba(20,23,28,0.56)';
-    const ruleInk = theme.isDarkUi ? 'rgba(255,255,255,0.16)' : 'rgba(20,23,28,0.16)';
+    // 主题真实底色（跟随自定义 Base 色槽），用于渐隐画报与边缘渐隐，确保过渡零色差
+    const themeBaseBg = customColors?.[0] || theme.palette.background;
+    const isMinimalPoster = !isHoliday && posterStyle === 'poster';
+    const matBg = isMinimalPoster
+      ? themeBaseBg
+      : theme.isDarkUi
+        ? '#0d1016'
+        : '#fbfaf7';
+    const posterAccentInk = theme.posterText || (theme.isDarkUi ? '#f4f6fa' : '#14171c');
+    const textInk = isMinimalPoster
+      ? posterAccentInk
+      : theme.isDarkUi
+        ? '#f4f6fa'
+        : '#14171c';
+    const mutedInk = isMinimalPoster
+      ? hexToRgba(posterAccentInk, 0.72)
+      : theme.isDarkUi
+        ? 'rgba(244,246,250,0.62)'
+        : 'rgba(20,23,28,0.56)';
+    const ruleInk = isMinimalPoster
+      ? hexToRgba(posterAccentInk, 0.65)
+      : theme.isDarkUi
+        ? 'rgba(255,255,255,0.16)'
+        : 'rgba(20,23,28,0.16)';
+    const titleFontFamily = getPosterFontFamily(
+      posterStyle === 'poster' && opts.posterFont === undefined ? 'sans' : posterFont
+    );
 
     if (isHoliday) {
       drawHolidayPosterBackdrop(ctx, width, height, holidayFrame);
@@ -625,6 +702,27 @@ async function renderHighResPosterCanvas(
       ctx.fillRect(padX, padTop, mapDestW, mapDestH);
     }
 
+    // 边缘渐隐：地图上下各四分之一淡出到主题真实底色（poster 渐隐画报模式始终启用，其余模式由 edgeFade 控制）
+    const applyEdgeFade = edgeFade || isMinimalPoster;
+    if (applyEdgeFade) {
+      const fadeColor = isGallery ? matBg : themeBaseBg;
+      const fadeHeight = mapDestH * EDGE_FADE_RATIO;
+      const topFade = ctx.createLinearGradient(0, padTop, 0, padTop + fadeHeight);
+      topFade.addColorStop(0, hexToRgba(fadeColor, 1));
+      topFade.addColorStop(1, hexToRgba(fadeColor, 0));
+      ctx.fillStyle = topFade;
+      ctx.fillRect(padX, padTop, mapDestW, fadeHeight);
+
+      const bottomFadeHeight = isMinimalPoster ? mapDestH * 0.28 : fadeHeight;
+      const bottomTop = padTop + mapDestH - bottomFadeHeight;
+      const bottomFade = ctx.createLinearGradient(0, bottomTop, 0, padTop + mapDestH);
+      bottomFade.addColorStop(0, hexToRgba(fadeColor, 0));
+      bottomFade.addColorStop(0.72, hexToRgba(fadeColor, 0.92));
+      bottomFade.addColorStop(1, hexToRgba(fadeColor, 1));
+      ctx.fillStyle = bottomFade;
+      ctx.fillRect(padX, bottomTop, mapDestW, bottomFadeHeight);
+    }
+
     const baseScale = Math.min(width, height) / 1080;
     const coordsStr = formatCoordinates(camera.lat, camera.lng);
     const markSym = getGiftMarkSymbol(giftMark);
@@ -643,16 +741,69 @@ async function renderHighResPosterCanvas(
         giftMark,
         includeSignature,
       });
+    } else if (posterStyle === 'poster') {
+      // 渐隐画报版式（致敬 maptoposter）：全幅主题色上下渐隐 + 底部对称宽字距题签、装饰细线、副标题与坐标
+      const cx = width * 0.5;
+      const titleY = Math.round(height * 0.858);
+      const ruleY = Math.round(height * 0.878);
+      const subY = Math.round(height * 0.908);
+      const coordY = Math.round(height * 0.936);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+
+      if (showCityName && title.trim()) {
+        ctx.fillStyle = textInk;
+        const prefix = markSym ? `${markSym} ` : '';
+        drawFittedPosterTitle(ctx, `${prefix}${title}`, cx, titleY, {
+          weight: 700,
+          family: titleFontFamily,
+          baseSize: Math.round(62 * baseScale),
+          maxWidth: width * 0.84,
+          minSize: Math.round(22 * baseScale),
+          latinSpacingEm: POSTER_DISPLAY_SPACING_EM,
+        });
+      }
+
+      // 居中装饰细线（画幅 20% 宽）
+      ctx.strokeStyle = ruleInk;
+      ctx.lineWidth = Math.max(1.25, 1.6 * baseScale);
+      ctx.beginPath();
+      ctx.moveTo(width * 0.4, ruleY);
+      ctx.lineTo(width * 0.6, ruleY);
+      ctx.stroke();
+
+      if (subtitle.trim()) {
+        ctx.fillStyle = textInk;
+        drawFittedPosterTitle(ctx, subtitle, cx, subY, {
+          weight: 400,
+          family: titleFontFamily,
+          baseSize: Math.round(22 * baseScale),
+          maxWidth: width * 0.72,
+          minSize: Math.round(13 * baseScale),
+          latinSpacingEm: 0.16,
+        });
+      }
+
+      if (showCoords) {
+        ctx.fillStyle = mutedInk;
+        ctx.font = `400 ${Math.round(15 * baseScale)}px "Fira Mono", ui-monospace, monospace`;
+        ctx.fillText(coordsStr, cx, subtitle.trim() ? coordY : subY + Math.round(4 * baseScale));
+      }
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = hexToRgba(posterAccentInk, 0.45);
+      ctx.font = `400 ${Math.round(11 * baseScale)}px "Open Sans", sans-serif`;
+      ctx.fillText(
+        '© OpenStreetMap contributors',
+        width - Math.round(24 * baseScale),
+        height - Math.round(20 * baseScale)
+      );
     } else if (posterStyle === 'editorial') {
       // Soft gradient fade at bottom-left for readability
       const vGrad = ctx.createLinearGradient(0, height * 0.68, 0, height);
-      if (theme.isDarkUi) {
-        vGrad.addColorStop(0, 'rgba(8,11,16,0)');
-        vGrad.addColorStop(1, 'rgba(8,11,16,0.72)');
-      } else {
-        vGrad.addColorStop(0, 'rgba(250,249,246,0)');
-        vGrad.addColorStop(1, 'rgba(250,249,246,0.82)');
-      }
+      vGrad.addColorStop(0, hexToRgba(themeBaseBg, 0));
+      vGrad.addColorStop(1, hexToRgba(themeBaseBg, theme.isDarkUi ? 0.78 : 0.85));
       ctx.fillStyle = vGrad;
       ctx.fillRect(0, height * 0.68, width, height * 0.32);
 
@@ -662,13 +813,14 @@ async function renderHighResPosterCanvas(
       ctx.textAlign = 'left';
       if (showCityName && title.trim()) {
         ctx.fillStyle = textInk;
-        ctx.font = `700 ${Math.round(54 * baseScale)}px Merriweather, Georgia, serif`;
         const prefix = markSym ? `${markSym} ` : '';
-        ctx.fillText(
-          `${prefix}${title.trim().toUpperCase()}`,
-          left,
-          bottom - Math.round(34 * baseScale)
-        );
+        drawFittedPosterTitle(ctx, `${prefix}${title}`, left, bottom - Math.round(34 * baseScale), {
+          weight: 700,
+          family: titleFontFamily,
+          baseSize: Math.round(54 * baseScale),
+          maxWidth: width - left * 2,
+          minSize: Math.round(24 * baseScale),
+        });
       }
 
       ctx.fillStyle = mutedInk;
@@ -698,13 +850,18 @@ async function renderHighResPosterCanvas(
       ctx.stroke();
 
       ctx.fillStyle = textInk;
-      ctx.font = `700 ${Math.round(46 * baseScale)}px Merriweather, Georgia, serif`;
-      ctx.fillText(title.toUpperCase(), width / 2, footerCenterY);
+      drawFittedPosterTitle(ctx, title, width / 2, footerCenterY, {
+        weight: 700,
+        family: titleFontFamily,
+        baseSize: Math.round(46 * baseScale),
+        maxWidth: width * 0.82,
+        minSize: Math.round(20 * baseScale),
+      });
 
       ctx.fillStyle = mutedInk;
       ctx.font = `600 ${Math.round(16 * baseScale)}px "Open Sans", sans-serif`;
       if (subtitle) {
-        ctx.fillText(subtitle.toUpperCase(), width / 2, footerCenterY + Math.round(28 * baseScale));
+        drawPosterTitle(ctx, subtitle, width / 2, footerCenterY + Math.round(28 * baseScale));
       }
 
       if (showCoords) {
@@ -728,8 +885,13 @@ async function renderHighResPosterCanvas(
 
       ctx.textAlign = 'left';
       ctx.fillStyle = textInk;
-      ctx.font = `700 ${Math.round(38 * baseScale)}px Merriweather, Georgia, serif`;
-      ctx.fillText(title.toUpperCase(), margin, midY);
+      drawFittedPosterTitle(ctx, title, margin, midY, {
+        weight: 700,
+        family: titleFontFamily,
+        baseSize: Math.round(38 * baseScale),
+        maxWidth: width * 0.52,
+        minSize: Math.round(18 * baseScale),
+      });
 
       if (subtitle) {
         ctx.fillStyle = mutedInk;
@@ -886,7 +1048,7 @@ export function renderShareCardFromCanvas(
   if (options.showLocation) {
     ctx.fillStyle = ink;
     ctx.font = '700 52px Merriweather, Georgia, serif';
-    ctx.fillText(options.cityName.toUpperCase(), 48, h - 78);
+    drawPosterTitle(ctx, options.cityName, 48, h - 78);
 
     ctx.fillStyle = muted;
     ctx.font = '500 18px "Open Sans", sans-serif';
@@ -962,7 +1124,7 @@ export async function renderUnfoldedSheetPng(
   // Header
   ctx.fillStyle = ink;
   ctx.font = '700 44px Merriweather, Georgia, serif';
-  ctx.fillText(`${cityName.toUpperCase()} · ${plates.length}-LAYER CITY SECTION`, 90, 108);
+  drawPosterTitle(ctx, `${cityName} · ${plates.length}-LAYER CITY SECTION`, 90, 108);
 
   ctx.fillStyle = muted;
   ctx.font = '500 18px "Fira Mono", monospace';

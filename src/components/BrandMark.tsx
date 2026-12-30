@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 无外部业务依赖（纯 SVG 图标与字标组件）
+ * [OUTPUT]: 导出 BrandIcon 与 BrandLockup，渲染 EveryCityMap 品牌菱形叠层图标与字标
+ * [POS]: components 的品牌视觉原语，被 SiteHeader、StudioWorkspace 与首页复用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 export function BrandIcon({

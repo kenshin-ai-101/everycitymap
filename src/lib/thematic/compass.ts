@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖 ./types 的 OrientationStats，依赖 GeoJSON 线要素（来自 MapLibre querySourceFeatures）
+ * [INPUT]: 依赖 ./types 的 OrientationStats，依赖 GeoJSON 线要素（来自 MapLibre querySourceFeatures），依赖 ../posterTypography 的脚本感知标题排版
  * [OUTPUT]: 对外提供 COMPASS_ROAD_CLASSES、computeOrientation、roseWedges、renderCompassPosterBlob
  * [POS]: thematic 的街道罗盘：长度加权方位直方图 + 秩序度 φ（Boeing 2019 的熵方法）；
  *        roseWedges 是 SVG 卡片与 PNG 海报共用的唯一几何来源
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { OrientationStats } from './types';
+import { drawPosterTitle } from '../posterTypography';
 
 const BIN_COUNT = 36;
 const BIN_DEG = 360 / BIN_COUNT;
@@ -190,7 +191,7 @@ export async function renderCompassPosterBlob(opts: {
   // 题签
   const baseY = H * 0.81;
   ctx.font = `700 ${Math.round(W / 15)}px Georgia, 'Times New Roman', serif`;
-  ctx.fillText(opts.cityName.toUpperCase(), cx, baseY);
+  drawPosterTitle(ctx, opts.cityName, cx, baseY);
   ctx.globalAlpha = 0.7;
   ctx.font = `500 ${Math.round(W / 52)}px ui-monospace, Menlo, monospace`;
   ctx.fillText(opts.coordinates, cx, baseY + W * 0.06);

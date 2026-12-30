@@ -1,12 +1,26 @@
+/**
+ * [INPUT]: 无外部依赖（全局领域类型原点）
+ * [OUTPUT]: 导出 ThemeId、LayerGroupId、DeconstructLayout、ReelChoreography、City、StudioState、SavedMap 等全仓共享类型
+ * [POS]: lib 与所有上层模块的唯一领域语言契约，消除跨层类型漂移
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 export type ThemeId =
   | 'atlas'
   | 'paper'
   | 'ink'
+  | 'terracotta'
+  | 'noir'
   | 'watercolor'
   | 'wash'
+  | 'sunset'
+  | 'pastel'
+  | 'copper'
+  | 'emerald'
   | 'metro'
   | 'blueprint'
-  | 'night';
+  | 'night'
+  | 'midnight'
+  | 'cyberpunk';
 
 /** Three customizable signature colors per theme: [Base/Land, Water, Accent/Zones] */
 export type ThemeColorTriplet = [string, string, string];
@@ -67,12 +81,13 @@ export type DeconstructLayout =
   | 'helix'
   | 'blueprint'
   | 'diorama'
+  | 'slab'
   | 'lightbox'
   | 'dome';
 
 export type CutawayStyle = 'diagonal' | 'radial' | 'step';
 
-export type ReelChoreography = 'growth' | 'turntable' | 'breathe';
+export type ReelChoreography = 'growth' | 'turntable' | 'breathe' | 'flight';
 
 export type PlateMaskShape = 'plate' | 'organic' | 'circle';
 
@@ -212,7 +227,9 @@ export interface GpxRoute {
 
 export type ExportCategory = 'social' | 'print' | 'wallpaper';
 
-export type PosterOverlayStyle = 'minimal' | 'editorial' | 'gallery' | 'swiss';
+export type PosterOverlayStyle = 'minimal' | 'editorial' | 'gallery' | 'swiss' | 'poster';
+
+export type PosterFontStyle = 'serif' | 'sans' | 'mono';
 
 export interface ExportPreset {
   id: string;

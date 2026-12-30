@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 ./types 的 ExportPreset
+ * [OUTPUT]: 提供 EXPORT_PRESETS（社交/印刷/壁纸画幅）与 PRINT_PAPER_FORMATS（纸张物理尺寸表）
+ * [POS]: lib 的导出尺寸规格表，被 ExportStudioOverlay、DeconstructView 与打印尺寸计算器共用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import type { ExportPreset } from './types';
 
 export const EXPORT_PRESETS: ExportPreset[] = [

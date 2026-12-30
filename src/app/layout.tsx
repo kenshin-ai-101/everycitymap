@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 next/font/google 字体、@/components/I18nProvider、@/lib/themes 的 DECONSTRUCT_LAYER_COUNT 与 ./globals.css
+ * [OUTPUT]: 导出站点 metadata 与默认 RootLayout，挂载全局字体变量与多语言上下文
+ * [POS]: app 根布局，包裹所有 App Router 页面并维持 SSR/CSR 一致水合壳层
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import type { Metadata } from 'next';
 import { Fira_Mono, Merriweather, Open_Sans } from 'next/font/google';
 import { I18nProvider } from '@/components/I18nProvider';

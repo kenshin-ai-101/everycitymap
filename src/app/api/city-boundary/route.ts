@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 next/server、@/lib/cities 的 getCityBySlug、@/lib/reverseGeocode 的 findCuratedCityByName 与 @/lib/cityBoundary 的几何契约
+ * [OUTPUT]: 提供 GET 接口，按城市身份经 Nominatim 节流队列返回行政边界 GeoJSON
+ * [POS]: app/api/city-boundary 路由入口，为城市扩张专题的行政区外遮罩提供服务端边界数据源
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import { NextRequest, NextResponse } from 'next/server';
 import { getCityBySlug } from '@/lib/cities';
 import { findCuratedCityByName } from '@/lib/reverseGeocode';

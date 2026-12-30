@@ -221,6 +221,7 @@ export interface Messages {
     clearPinAria: string;
     addToSaved: string;
     themeTitle: string;
+    shuffleTheme: string;
     threeColorSettings: string;
     pickCustomColor: string;
     layersTitle: string;
@@ -268,6 +269,7 @@ export interface Messages {
     splittingLayer: string;
     streamingGeometry: string;
     toastSplitFailed: string;
+    growthFilmUnavailable: string;
     toastAreaFailed: string;
     toastExploring: string;
     yourLocation: string;
@@ -319,6 +321,10 @@ export interface Messages {
     effectBlueprintDesc: string;
     effectDioramaName: string;
     effectDioramaDesc: string;
+    effectSlabName: string;
+    effectSlabDesc: string;
+    growthFilmToggle: string;
+    growthFilmHint: string;
     effectLightboxName: string;
     effectLightboxDesc: string;
     effectDomeName: string;
@@ -350,7 +356,9 @@ export interface Messages {
     choreoGrowth: string;
     choreoTurntable: string;
     choreoBreathe: string;
+    choreoFlight: string;
     exportVideoBtn: string;
+    exportHdVideoBtn: string;
     exportGifBtn: string;
     recordingProgress: string;
     recordedToast: string;
@@ -393,6 +401,12 @@ export interface Messages {
     posterStyleGallery: string;
     posterStyleSwiss: string;
     posterStyleClean: string;
+    posterStylePoster: string;
+    edgeFade: string;
+    posterFont: string;
+    fontSerif: string;
+    fontSans: string;
+    fontMono: string;
     switchToLayeredExport: string;
     holidayBannerText: string;
     free100Badge: string;

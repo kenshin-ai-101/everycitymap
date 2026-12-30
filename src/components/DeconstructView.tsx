@@ -31,6 +31,7 @@ import {
   Gift,
   Globe,
   Lamp,
+  Landmark,
   Layers,
   Loader2,
   Maximize2,
@@ -125,6 +126,13 @@ import {
   recordDeconstructGif,
   recordDeconstructVideo,
 } from '@/lib/deconstructRecorder';
+import {
+  exportDeconstructHdVideo,
+  isWebCodecsVideoSupported,
+} from '@/lib/videoExporter';
+import { buildFlightPath, sampleFlightPath, type FlightSample } from '@/lib/flightPath';
+import type { GrowthFilm } from '@/lib/growthFilm';
+import { getSlabReliefAmp } from '@/lib/deconstructSlab';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { renderProgressText } from '@/lib/i18n';
 import { HolidayCardOverlay } from './HolidayCardOverlay';
@@ -156,6 +164,8 @@ interface DeconstructViewProps {
   lng: number;
   shareUrl?: string;
   plates: DeconstructPlate[];
+  /** 与图板同取景的 GHSL 建成区十年帧序列；缺失时沙盘不显示生长膜 */
+  growthFilm?: GrowthFilm | null;
   reloading?: boolean;
   /** 当前剖面切分轴；切换时由 StudioWorkspace 重新截取图板 */
   sectionAxis?: SectionAxisId;
@@ -287,6 +297,62 @@ async function createMaskedPlateCanvases(
 }
 
 /**
+ * 按当前图板遮罩形状裁切 GHSL 生长胶片帧，保证圆形与有机岛屿沙盘不露出矩形四角。
+ */
+function createMaskedFilmCanvas(
+  source: HTMLCanvasElement,
+  mask: PlateMaskShape
+): HTMLCanvasElement {
+  const w = source.width;
+  const h = source.height;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  if (mask === 'organic') {
+    ctx.drawImage(source, 0, 0, w, h);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.scale(1.16, 0.94);
+    const r = h * 0.48;
+    const grad = ctx.createRadialGradient(0, 0, r * 0.44, 0, 0, r);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(0.62, 'rgba(0,0,0,0.96)');
+    grad.addColorStop(0.84, 'rgba(0,0,0,0.42)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-w, -h, w * 2, h * 2);
+    ctx.restore();
+    return canvas;
+  }
+
+  if (mask === 'circle') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.5, h * 0.475, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(source, 0, 0, w, h);
+    ctx.restore();
+    return canvas;
+  }
+
+  const scale = w / 2400;
+  const pad = 5 * scale;
+  const radius = 16 * scale;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, radius);
+  ctx.clip();
+  ctx.drawImage(source, 0, 0, w, h);
+  ctx.restore();
+  return canvas;
+}
+
+/**
  * Clean frosted architectural glass backing placed directly behind a hovered transparent
  * layer (02–06) as it floats to the top, giving HD contrast over the blurred stack below.
  */
@@ -371,6 +437,7 @@ export function DeconstructView({
   lng,
   shareUrl,
   plates,
+  growthFilm = null,
   reloading = false,
   sectionAxis = 'vertical',
   onChangeSectionAxis,
@@ -396,7 +463,15 @@ export function DeconstructView({
   const [reelMenuOpen, setReelMenuOpen] = useState(false);
   const [growthPlaying, setGrowthPlaying] = useState(false);
   const [reelChoreography, setReelChoreography] = useState<ReelChoreography>('growth');
-  const [recordingKind, setRecordingKind] = useState<null | 'video' | 'gif'>(null);
+  const [recordingKind, setRecordingKind] = useState<null | 'video' | 'gif' | 'hd'>(null);
+  const [filmOn, setFilmOn] = useState(true);
+  const [filmPlaying, setFilmPlaying] = useState(false);
+  const [filmTimelineState, setFilmTimelineState] = useState<{
+    film: GrowthFilm | null;
+    progress: number;
+  }>({ film: null, progress: 1 });
+  const filmProgress =
+    filmTimelineState.film === growthFilm ? filmTimelineState.progress : 1;
   const [recordingProgress, setRecordingProgress] = useState(0);
   const demRegionKey = `${plates[0]?.bbox?.join(',') ?? `${lng},${lat}`}`;
   const [demDataState, setDemDataState] = useState<{
@@ -404,7 +479,8 @@ export function DeconstructView({
     data: DemHeightmapData;
   } | null>(null);
   const demData = demDataState?.regionKey === demRegionKey ? demDataState.data : null;
-  const demLoading = layout === 'diorama' && !demData;
+  const usesDem = layout === 'diorama' || layout === 'slab';
+  const demLoading = usesDem && !demData;
   const [mask, setMask] = useState<PlateMaskShape>('plate');
   const [spinning, setSpinning] = useState(false);
   const [spread, setSpread] = useState<number>(78);
@@ -510,11 +586,22 @@ export function DeconstructView({
   const shadowMeshesRef = useRef<Map<DeconstructLayerId, THREE.Mesh>>(new Map());
   const focusBackingRef = useRef<THREE.Mesh | null>(null);
   const propsRigRef = useRef<StageEffectPropsRig | null>(null);
+  const slabLabelRef = useRef({ title: cityName, subtitle: coordinatesFormatted });
   const demDataRef = useRef<DemHeightmapData | null>(null);
   const growthStartMsRef = useRef<number>(0);
   const poseAndRenderFrameRef = useRef<
     ((t: number, choreography: ReelChoreography) => HTMLCanvasElement | null) | null
   >(null);
+  const setExportViewportRef = useRef<
+    ((size: { width: number; height: number } | null) => void) | null
+  >(null);
+  const filmMeshRef = useRef<THREE.Mesh | null>(null);
+  const filmTexturesRef = useRef<THREE.Texture[]>([]);
+  const filmProgressRef = useRef(1);
+  const frameBadgeRef = useRef<string | undefined>(undefined);
+  const filmOnRef = useRef(filmOn);
+  const filmPlayingRef = useRef(filmPlaying);
+  const growthFilmRef = useRef<GrowthFilm | null>(growthFilm);
   const hoverSourceRef = useRef<'none' | 'pill' | 'canvas'>('none');
   const cameraOrbitRef = useRef({
     yaw: Math.PI * 0.21,
@@ -550,6 +637,9 @@ export function DeconstructView({
   const frameToolRef = useRef(frameTool);
   useLayoutEffect(() => {
     activeAccentColorRef.current = activeColors[2];
+    filmOnRef.current = filmOn;
+    filmPlayingRef.current = filmPlaying;
+    growthFilmRef.current = growthFilm;
     layoutRef.current = layout;
     cutawayStyleRef.current = cutawayStyle;
     lightboxLitRef.current = lightboxLit;
@@ -569,8 +659,31 @@ export function DeconstructView({
   }, [
     activeColors, layout, cutawayStyle, lightboxLit, lightboxBrightness, bookPageIdx,
     bookAutoFlip, growthPlaying, demData, mask, spinning, spread, visibleLayers,
-    focusedLayer, hoveredLayer, exportStep, frameTool,
+    focusedLayer, hoveredLayer, exportStep, frameTool, filmOn, filmPlaying, growthFilm,
   ]);
+
+  // 新生长胶片到达时重置时间轴到最新年份（仅依赖 growthFilm，切换遮罩不丢进度）
+  useEffect(() => {
+    filmProgressRef.current = 1;
+  }, [growthFilm]);
+
+  // 生长胶片帧序列 → 按当前遮罩裁切后的 Three.js 纹理（卸载与切换时释放全部 GPU 纹理）
+  useEffect(() => {
+    const nextTextures = (growthFilm?.frames ?? []).map((frame) => {
+      const masked = createMaskedFilmCanvas(frame, mask);
+      const tex = new THREE.CanvasTexture(masked);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    });
+    filmTexturesRef.current = nextTextures;
+    return () => {
+      nextTextures.forEach((t) => t.dispose());
+      if (filmTexturesRef.current === nextTextures) {
+        filmTexturesRef.current = [];
+      }
+    };
+  }, [growthFilm, mask]);
 
   // Dispose the previous regional DEM when the captured area changes or the view unmounts.
   useEffect(() => {
@@ -582,7 +695,7 @@ export function DeconstructView({
 
   // Lazily sample real 30m Mapterhorn DEM elevation grid when user opens 3D Relief Diorama!
   useEffect(() => {
-    if (layout !== 'diorama' || demData) return;
+    if (!usesDem || demData) return;
     let cancelled = false;
     const bbox: BBox = plates[0]?.bbox ?? [
       lng - 0.08,
@@ -609,18 +722,26 @@ export function DeconstructView({
         });
         const amp = getDioramaAmplitude(sampled.suggestedReliefAmplitude);
         propsRigRef.current?.rebuildDioramaPlinth(sampled, amp, maskRef.current);
+        propsRigRef.current?.rebuildSlab(sampled, maskRef.current);
       });
     return () => {
       cancelled = true;
     };
-  }, [layout, demData, demRegionKey, plates, lat, lng]);
+  }, [usesDem, demData, demRegionKey, plates, lat, lng]);
 
-  // Keep solid Diorama museum plinth skirt synced whenever Mask shape changes
+  // Keep solid Diorama plinth & Paper Slab skirt synced whenever Mask shape changes
   useEffect(() => {
-    if (layout !== 'diorama' || !demData) return;
+    if (!usesDem || !demData) return;
     const amp = getDioramaAmplitude(demData.suggestedReliefAmplitude);
     propsRigRef.current?.rebuildDioramaPlinth(demData, amp, mask);
-  }, [layout, demData, mask]);
+    propsRigRef.current?.rebuildSlab(demData, mask);
+  }, [usesDem, demData, mask]);
+
+  // Museum placard on the Paper Slab carries the artwork title & coordinates (never UI language)
+  useEffect(() => {
+    slabLabelRef.current = { title: cityName, subtitle: coordinatesFormatted };
+    propsRigRef.current?.setSlabLabel(cityName, coordinatesFormatted);
+  }, [cityName, coordinatesFormatted]);
 
   const categoryPresets = useMemo(
     () => EXPORT_PRESETS.filter((p) => p.category === exportCategory),
@@ -833,10 +954,80 @@ export function DeconstructView({
     shadowMeshesRef.current = shadowMap;
 
     // If DEM already cached from prior toggle, rebuild plinth immediately
-    if (demDataRef.current && layoutRef.current === 'diorama') {
+    if (demDataRef.current && (layoutRef.current === 'diorama' || layoutRef.current === 'slab')) {
       const amp = getDioramaAmplitude(demDataRef.current.suggestedReliefAmplitude);
       propsRig.rebuildDioramaPlinth(demDataRef.current, amp, maskRef.current);
+      propsRig.rebuildSlab(demDataRef.current, maskRef.current);
     }
+    propsRig.setSlabLabel(slabLabelRef.current.title, slabLabelRef.current.subtitle);
+
+    // 生长膜：与顶层图板同几何同起伏，用年代交叉淡入表现 GHSL 建成区扩张
+    const filmMat = createEnhancedPlateShaderMaterial(
+      blankTex,
+      initHeightTex,
+      false,
+      theme.isDarkUi
+    );
+    const filmMesh = new THREE.Mesh(planeGeom, filmMat);
+    filmMesh.rotation.x = -Math.PI / 2;
+    filmMesh.visible = false;
+    filmMesh.renderOrder = 200;
+    group.add(filmMesh);
+    filmMeshRef.current = filmMesh;
+
+    const updateGrowthFilm = (
+      curLayout: Exclude<DeconstructLayout, 'unfold'>,
+      spreadRatio: number,
+      reliefBaseAmp: number
+    ) => {
+      const textures = filmTexturesRef.current;
+      const film = growthFilmRef.current;
+      const show =
+        Boolean(film) &&
+        textures.length > 1 &&
+        filmOnRef.current &&
+        (curLayout === 'slab' || curLayout === 'diorama');
+      filmMesh.visible = show;
+      if (!show || !film) {
+        frameBadgeRef.current = undefined;
+        return;
+      }
+      const topRest = computePlateRestTransform({
+        layout: curLayout,
+        idx: plates.length - 1,
+        total: plates.length,
+        spreadRatio,
+        reliefBaseAmp,
+      });
+      filmMesh.position.set(topRest.x, topRest.y + 0.006, topRest.z);
+      filmMesh.rotation.set(topRest.rx, topRest.ry, topRest.rz);
+      filmMesh.scale.set(topRest.scale, topRest.scale, 1);
+
+      const topPlate = meshMap.get(plates[plates.length - 1].id);
+      const topMat = topPlate?.material as THREE.ShaderMaterial | undefined;
+      filmMat.uniforms.uReliefAmp.value = topRest.reliefAmp;
+      if (topMat) {
+        filmMat.uniforms.uHeightMap.value = topMat.uniforms.uHeightMap.value;
+      }
+
+      const p = Math.max(0, Math.min(1, filmProgressRef.current)) * (textures.length - 1);
+      const i = Math.min(textures.length - 2, Math.floor(p));
+      const mix = p - i;
+      filmMat.uniforms.uSharpMap.value = textures[i];
+      filmMat.uniforms.uBlurMap.value = textures[i + 1];
+      filmMat.uniforms.uBlurAmount.value = mix;
+      filmMat.uniforms.uOpacity.value = 1;
+      filmMat.uniforms.uDesaturate.value = 0;
+      filmMat.uniforms.uCutMode.value = 0;
+      filmMat.uniforms.uCutThreshold.value = 1.5;
+      filmMat.uniforms.uBookMode.value = 0;
+      filmMat.uniforms.uDomeCurvature.value = 0;
+      filmMat.uniforms.uLightboxGlow.value = 0;
+
+      const y0 = film.years[i];
+      const y1 = film.years[i + 1];
+      frameBadgeRef.current = String(Math.round(y0 + (y1 - y0) * mix));
+    };
 
     // Pointer orbit + zero-flicker 3D hover raycasting
     const raycaster = new THREE.Raycaster();
@@ -1123,6 +1314,7 @@ export function DeconstructView({
           isVis &&
           curMask !== 'organic' &&
           curLayout !== 'diorama' &&
+          curLayout !== 'slab' &&
           curLayout !== 'dome' &&
           curLayout !== 'fan' &&
           curLayout !== 'cutaway';
@@ -1316,6 +1508,7 @@ export function DeconstructView({
           focusedPlateRef !== null &&
           !(focusedPlateRef as DeconstructPlate).opaque &&
           curLayout !== 'diorama' &&
+          curLayout !== 'slab' &&
           curLayout !== 'dome' &&
           curLayout !== 'fan';
         if (focusedMeshRef && curLayout !== 'fan') {
@@ -1333,12 +1526,17 @@ export function DeconstructView({
         backing.visible = bMat.opacity > 0.01;
       }
 
+      if (growthCycleT !== null) {
+        filmProgressRef.current = growthCycleT;
+      }
+      updateGrowthFilm(curLayout, spreadRatio, reliefBaseAmp);
+
       propsRig.updateDynamic({
         layout: curLayout,
         spreadRatio,
         timeSec,
         platePositions,
-        dioramaAmp: getDioramaAmplitude(reliefBaseAmp),
+        reliefBaseAmp,
         lightPower: smoothLightPower,
       });
     };
@@ -1368,7 +1566,31 @@ export function DeconstructView({
       camera.lookAt(lookTarget);
     };
 
-    // Expose deterministic frame poser for 6s Video / 4s Animated GIF studio recorder!
+    // Deterministic HD export viewport: switch WebGL buffer to target resolution, restore afterwards
+    let exportViewportPrev: { w: number; h: number; pr: number } | null = null;
+    setExportViewportRef.current = (size) => {
+      if (size) {
+        if (!exportViewportPrev) {
+          const prev = new THREE.Vector2();
+          renderer.getSize(prev);
+          exportViewportPrev = { w: prev.x, h: prev.y, pr: renderer.getPixelRatio() };
+        }
+        renderer.setPixelRatio(1);
+        renderer.setSize(size.width, size.height, false);
+        camera.aspect = size.width / Math.max(1, size.height);
+        camera.updateProjectionMatrix();
+      } else if (exportViewportPrev) {
+        renderer.setPixelRatio(exportViewportPrev.pr);
+        renderer.setSize(exportViewportPrev.w, exportViewportPrev.h);
+        camera.aspect = exportViewportPrev.w / Math.max(1, exportViewportPrev.h);
+        camera.updateProjectionMatrix();
+        exportViewportPrev = null;
+      }
+    };
+
+    // Expose deterministic frame poser for 6s Video / 4s Animated GIF / WebCodecs HD studio recorder!
+    let cachedFlightKey = '';
+    let cachedFlightPath: FlightSample[] = [];
     poseAndRenderFrameRef.current = (t: number, choreography: ReelChoreography) => {
       const curLayout = layoutRef.current;
       if (curLayout === 'unfold') return null;
@@ -1380,10 +1602,55 @@ export function DeconstructView({
       const baseSpread = Math.max(0, Math.min(1, spreadRef.current / 100));
 
       let yaw = baseYaw;
+      let pitch = basePitch;
+      let distance = baseDist;
+      let lookY = baseLookY;
       let spreadRatio = baseSpread;
       let growthT: number | null = null;
 
-      if (choreography === 'turntable') {
+      if (choreography === 'flight') {
+        // 纪录片运镜：单调 Hermite 关键帧 + 高斯云台平滑 + 地形视线净空（整段录制只建一次路径）
+        const reliefBaseAmp = demDataRef.current?.suggestedReliefAmplitude ?? 0.24;
+        const flightKey = `${curLayout}:${baseYaw.toFixed(4)}:${basePitch.toFixed(4)}:${baseDist.toFixed(4)}:${baseLookY.toFixed(4)}:${baseSpread.toFixed(4)}:${reliefBaseAmp.toFixed(4)}:${demDataRef.current ? 'dem' : 'flat'}`;
+        if (flightKey !== cachedFlightKey || cachedFlightPath.length === 0) {
+          const topRest = computePlateRestTransform({
+            layout: curLayout,
+            idx: plates.length - 1,
+            total: plates.length,
+            spreadRatio: baseSpread,
+            reliefBaseAmp,
+          });
+          const reliefAmp =
+            curLayout === 'slab'
+              ? getSlabReliefAmp(reliefBaseAmp, baseSpread)
+              : curLayout === 'diorama'
+                ? reliefBaseAmp
+                : 0;
+          cachedFlightPath = buildFlightPath(
+            {
+              yaw: baseYaw,
+              pitch: basePitch,
+              distance: baseDist,
+              lookY: baseLookY,
+              spreadRatio: baseSpread,
+            },
+            {
+              dem: demDataRef.current,
+              amp: reliefAmp,
+              surfaceY: group.position.y + topRest.y,
+              plateW,
+              plateH,
+            }
+          );
+          cachedFlightKey = flightKey;
+        }
+        const s = sampleFlightPath(cachedFlightPath, t);
+        yaw = s.yaw;
+        pitch = s.pitch;
+        distance = s.distance;
+        lookY = s.lookY;
+        spreadRatio = s.spreadRatio;
+      } else if (choreography === 'turntable') {
         yaw = baseYaw + t * Math.PI * 2;
       } else if (choreography === 'breathe') {
         spreadRatio = 0.16 + 0.80 * (0.5 - 0.5 * Math.cos(t * Math.PI * 2));
@@ -1394,8 +1661,11 @@ export function DeconstructView({
         yaw = baseYaw + Math.sin(t * Math.PI * 2) * 0.42 + t * 0.65;
       }
 
+      // 生长膜年代随时间推进：开场压平、收尾前长满
+      filmProgressRef.current = Math.max(0, Math.min(1, (t - 0.06) / 0.8));
+
       const recExtra = getSpreadCameraExtra(curLayout, spreadRatio);
-      applyCameraFromOrbit(yaw, basePitch, baseDist + recExtra, baseLookY, orb.panX, orb.panY);
+      applyCameraFromOrbit(yaw, pitch, distance + recExtra, lookY, orb.panX, orb.panY);
       applyScenePose({
         curLayout,
         spreadRatio,
@@ -1466,6 +1736,23 @@ export function DeconstructView({
       if (growthPlayingRef.current && exportStepRef.current === 0) {
         const elapsed = ((performance.now() - growthStartMsRef.current) / 5500) % 1;
         growthCycleT = elapsed;
+      } else if (
+        filmPlayingRef.current &&
+        filmOnRef.current &&
+        growthFilmRef.current &&
+        (curLayout === 'slab' || curLayout === 'diorama') &&
+        exportStepRef.current === 0
+      ) {
+        filmProgressRef.current = (filmProgressRef.current + dtSec / 7.0) % 1;
+        if (frameCount % 3 === 0) {
+          const nextProg = filmProgressRef.current;
+          const activeFilm = growthFilmRef.current;
+          setFilmTimelineState((prev) =>
+            prev.film === activeFilm && Math.abs(prev.progress - nextProg) < 0.003
+              ? prev
+              : { film: activeFilm, progress: nextProg }
+          );
+        }
       }
 
       applyScenePose({
@@ -1542,6 +1829,7 @@ export function DeconstructView({
     return () => {
       cancelAnimationFrame(rafId);
       poseAndRenderFrameRef.current = null;
+      setExportViewportRef.current = null;
       domEl.removeEventListener('pointerdown', onPointerDown);
       domEl.removeEventListener('pointermove', onCanvasPointerMove);
       domEl.removeEventListener('pointerleave', onCanvasPointerLeave);
@@ -1563,6 +1851,8 @@ export function DeconstructView({
       const bMat = focusBackingMesh.material as THREE.MeshBasicMaterial;
       bMat.map?.dispose();
       bMat.dispose();
+      filmMat.dispose();
+      filmMeshRef.current = null;
       focusBackingRef.current = null;
       meshMap.forEach((mesh) => {
         const mat = mesh.material as THREE.ShaderMaterial;
@@ -1737,6 +2027,7 @@ export function DeconstructView({
         lat,
         lng,
         onProgress: (pct: number) => setRecordingProgress(pct),
+        getBadge: () => frameBadgeRef.current,
       };
       if (kind === 'video') {
         const res = await recordDeconstructVideo(opts);
@@ -1745,6 +2036,52 @@ export function DeconstructView({
         const res = await recordDeconstructGif(opts);
         showDownloadToast(fmt(m.deconstruct.recordedToast, { file: res.filename }));
       }
+      setReelMenuOpen(false);
+    } catch {
+      showDownloadToast(m.deconstruct.recordUnsupported);
+    } finally {
+      exportingLockRef.current = false;
+      setRecordingKind(null);
+      setRecordingProgress(0);
+    }
+  };
+
+  const handleExportHdVideo = async () => {
+    if (recordingKind) return;
+    if (layout === 'unfold') {
+      handleLayoutChange('stack');
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const poser = poseAndRenderFrameRef.current;
+    if (!poser) return;
+
+    setRecordingKind('hd');
+    setRecordingProgress(2);
+    setHoveredLayer(null);
+    setPinnedLayer(null);
+    exportingLockRef.current = true;
+    try {
+      const base = {
+        renderStep: poser,
+        choreography: reelChoreography,
+        citySlug,
+        cityName,
+        themeId,
+        layoutTag: layout,
+        lat,
+        lng,
+        onProgress: (pct: number) => setRecordingProgress(pct),
+        getBadge: () => frameBadgeRef.current,
+      };
+      // 浏览器不支持 WebCodecs 时回退到实时 MediaRecorder 录制
+      const res = isWebCodecsVideoSupported()
+        ? await exportDeconstructHdVideo({
+            ...base,
+            beginViewport: (size) => setExportViewportRef.current?.(size),
+            endViewport: () => setExportViewportRef.current?.(null),
+          })
+        : await recordDeconstructVideo(base);
+      showDownloadToast(fmt(m.deconstruct.recordedToast, { file: res.filename }));
       setReelMenuOpen(false);
     } catch {
       showDownloadToast(m.deconstruct.recordUnsupported);
@@ -2274,7 +2611,7 @@ export function DeconstructView({
 
           {themeMenuOpen && onChangeTheme && (
             <div
-              className={`absolute left-0 top-11 z-40 w-[238px] rounded-2xl p-1.5 shadow-2xl ${glassPill}`}
+              className={`absolute left-0 top-11 z-40 max-h-[70vh] w-[238px] overflow-y-auto rounded-2xl p-1.5 shadow-2xl ${glassPill}`}
             >
               <div className="space-y-0.5">
                 {DECONSTRUCT_THEME_ORDER.map((tId) => {
@@ -2543,10 +2880,14 @@ export function DeconstructView({
                 ? plates.find((p) => p.id === focusedLayer)
                 : null;
               if (!activePlate) {
-                if (layout === 'diorama') {
+                if (layout === 'diorama' || layout === 'slab') {
                   return (
                     <>
-                      <Mountain className="h-3.5 w-3.5 opacity-75" />
+                      {layout === 'slab' ? (
+                        <Landmark className="h-3.5 w-3.5 opacity-75" />
+                      ) : (
+                        <Mountain className="h-3.5 w-3.5 opacity-75" />
+                      )}
                       <span className="font-semibold" data-testid="diorama-terrain-pill">
                         {demLoading
                           ? m.deconstruct.dioramaLoadingDem
@@ -2556,7 +2897,9 @@ export function DeconstructView({
                                 min: demData.minMeters,
                                 max: demData.maxMeters,
                               })
-                            : m.deconstruct.effectDioramaName}
+                            : layout === 'slab'
+                              ? m.deconstruct.effectSlabName
+                              : m.deconstruct.effectDioramaName}
                       </span>
                     </>
                   );
@@ -3839,6 +4182,80 @@ export function DeconstructView({
         </div>
       )}
 
+      {/* GHSL 1975–2020 Interactive Growth Timeline Scrubber (Paper Slab & Relief Diorama) */}
+      {exportStep === 0 &&
+        growthFilm &&
+        growthFilm.years.length > 1 &&
+        filmOn &&
+        (layout === 'slab' || layout === 'diorama') && (() => {
+          const years = growthFilm.years;
+          const firstYear = years[0];
+          const lastYear = years[years.length - 1];
+          const activeYear = Math.round(firstYear + (lastYear - firstYear) * filmProgress);
+          return (
+            <div className="pointer-events-none fixed bottom-[4.6rem] left-1/2 z-30 w-[min(360px,calc(100vw-2rem))] -translate-x-1/2">
+              <div
+                data-testid="growth-film-timeline"
+                className={`pointer-events-auto flex items-center gap-2.5 rounded-full px-3 py-1.5 text-[11px] ${glassPill}`}
+              >
+                <button
+                  type="button"
+                  data-testid="growth-film-play"
+                  aria-label={m.deconstruct.growthFilmToggle}
+                  onClick={() => {
+                    if (!filmPlaying && filmProgress >= 0.995) {
+                      filmProgressRef.current = 0;
+                      setFilmTimelineState({ film: growthFilm, progress: 0 });
+                    }
+                    setFilmPlaying((p) => !p);
+                  }}
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition ${
+                    filmPlaying
+                      ? 'bg-emerald-500 text-white'
+                      : theme.isDarkUi
+                        ? 'bg-white/14 text-white hover:bg-white/24'
+                        : 'bg-neutral-950/10 text-neutral-950 hover:bg-neutral-950/18'
+                  }`}
+                >
+                  {filmPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                </button>
+                <span
+                  data-testid="growth-film-year"
+                  className="w-10 shrink-0 font-mono text-xs font-bold tabular-nums"
+                >
+                  {activeYear}
+                </span>
+                <span className="shrink-0 font-mono text-[10px] tabular-nums opacity-50">
+                  {firstYear}
+                </span>
+                <input
+                  type="range"
+                  data-testid="growth-film-scrubber"
+                  aria-label={m.deconstruct.growthFilmToggle}
+                  min={0}
+                  max={1000}
+                  step={1}
+                  value={Math.round(filmProgress * 1000)}
+                  onChange={(e) => {
+                    const next = Number(e.target.value) / 1000;
+                    setFilmPlaying(false);
+                    filmProgressRef.current = next;
+                    setFilmTimelineState({ film: growthFilm, progress: next });
+                  }}
+                  className={`h-1.5 flex-1 cursor-pointer appearance-none rounded-full ${
+                    theme.isDarkUi
+                      ? 'bg-white/20 accent-emerald-400'
+                      : 'bg-black/15 accent-emerald-600'
+                  }`}
+                />
+                <span className="shrink-0 font-mono text-[10px] tabular-nums opacity-50">
+                  {lastYear}
+                </span>
+              </div>
+            </div>
+          );
+        })()}
+
       {/* Bottom Floating Studio Control Bar (hidden while in Framing / Download modal) */}
       {exportStep === 0 && (
       <div className="pointer-events-none fixed bottom-5 left-1/2 z-30 max-w-[calc(100vw-1rem)] -translate-x-1/2">
@@ -3911,6 +4328,11 @@ export function DeconstructView({
                   desc: m.deconstruct.effectDioramaDesc,
                   Icon: Mountain,
                 },
+                slab: {
+                  name: m.deconstruct.effectSlabName,
+                  desc: m.deconstruct.effectSlabDesc,
+                  Icon: Landmark,
+                },
                 lightbox: {
                   name: m.deconstruct.effectLightboxName,
                   desc: m.deconstruct.effectLightboxDesc,
@@ -3963,7 +4385,7 @@ export function DeconstructView({
                           <Wand2 className="h-3.5 w-3.5 opacity-75" />
                           <span>{m.deconstruct.effectsTitle}</span>
                         </span>
-                        {layout === 'diorama' && (
+                        {(layout === 'diorama' || layout === 'slab') && (
                           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
                             {demLoading
                               ? m.deconstruct.dioramaLoadingDem
@@ -4069,6 +4491,42 @@ export function DeconstructView({
                           <span className="w-8 text-right font-mono text-[11px] font-semibold opacity-80">
                             {spread}%
                           </span>
+                        </div>
+                      )}
+
+                      {/* 生长膜开关：仅在捕获到 GHSL 胶片且当前为沙盘/立体模型时出现 */}
+                      {growthFilm && (layout === 'slab' || layout === 'diorama') && (
+                        <div className="mt-2.5 flex items-center gap-2 border-t border-current/10 pt-2.5">
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-medium leading-tight">
+                              {m.deconstruct.growthFilmToggle}
+                            </div>
+                            <div className="truncate text-[10px] leading-tight opacity-60">
+                              {m.deconstruct.growthFilmHint}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid="growth-film-toggle"
+                            aria-pressed={filmOn}
+                            aria-label={m.deconstruct.growthFilmToggle}
+                            onClick={() => setFilmOn((v) => !v)}
+                            className={`ml-auto h-4 w-7 shrink-0 rounded-full p-0.5 transition ${
+                              filmOn
+                                ? theme.isDarkUi
+                                  ? 'bg-white/30'
+                                  : 'bg-neutral-950/25'
+                                : 'bg-current/12'
+                            }`}
+                          >
+                            <span
+                              className={`block h-3 w-3 rounded-full transition-transform ${
+                                filmOn
+                                  ? 'translate-x-3 bg-emerald-500'
+                                  : 'translate-x-0 bg-current opacity-40'
+                              }`}
+                            />
+                          </button>
                         </div>
                       )}
                     </div>
@@ -4185,6 +4643,7 @@ export function DeconstructView({
                       ['growth', m.deconstruct.choreoGrowth],
                       ['turntable', m.deconstruct.choreoTurntable],
                       ['breathe', m.deconstruct.choreoBreathe],
+                      ['flight', m.deconstruct.choreoFlight],
                     ] as const
                   ).map(([cId, cLbl]) => (
                     <button
@@ -4206,8 +4665,33 @@ export function DeconstructView({
                   ))}
                 </div>
 
-                {/* Export Video (6s) + Export Loop GIF (4s) */}
+                {/* Export HD Video (frame-exact WebCodecs) + 6s Video + 4s Loop GIF */}
                 <div className="mt-3 grid grid-cols-1 gap-1.5 border-t border-current/10 pt-2.5">
+                  <button
+                    type="button"
+                    data-testid="export-hd-video-btn"
+                    disabled={Boolean(recordingKind)}
+                    onClick={() => void handleExportHdVideo()}
+                    className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-[11px] font-semibold transition disabled:opacity-50 ${
+                      theme.isDarkUi
+                        ? 'bg-white text-neutral-950 hover:bg-neutral-200'
+                        : 'bg-neutral-950 text-white hover:bg-neutral-800'
+                    }`}
+                  >
+                    {recordingKind === 'hd' ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>
+                          {fmt(m.deconstruct.recordingProgress, { pct: recordingProgress })}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Monitor className="h-3.5 w-3.5" />
+                        <span>{m.deconstruct.exportHdVideoBtn}</span>
+                      </>
+                    )}
+                  </button>
                   <button
                     type="button"
                     data-testid="record-video-btn"

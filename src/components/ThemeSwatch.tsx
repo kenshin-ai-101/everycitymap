@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 @/lib/themes 的 getTheme、./I18nProvider 的 useI18n 与 @/lib/types 的 ThemeId
+ * [OUTPUT]: 导出 ThemeSwatch，按 sm / md / card 三档形态渲染主题缩略色块与迷你制图预览
+ * [POS]: components 的主题色板预览原语，被 StudioWorkspace、DeconstructView、HomeExperience 与 CityGuideClient 复用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { getTheme } from '@/lib/themes';

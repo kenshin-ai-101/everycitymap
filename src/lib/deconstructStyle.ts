@@ -32,11 +32,12 @@ export function buildDeconstructStyle(
 
   // 02 Topography — authentic per-theme ground driven by Color 1 (Base) + alpha-masked Mapterhorn 3D relief
   const topoLand = cBase;
-  const topoReliefVariant = dark
-    ? 'topo-dark'
-    : themeId === 'paper' || themeId === 'wash'
-      ? 'topo-warm'
-      : 'topo';
+  const topoReliefVariant =
+    theme.reliefTone === 'dark'
+      ? 'topo-dark'
+      : theme.reliefTone === 'warm'
+        ? 'topo-warm'
+        : 'topo';
   const topoBasin = mixHex(cBase, cWater, dark ? 0.32 : 0.24);
   const topoCoast = mixHex(cBase, cWater, dark ? 0.58 : 0.46);
   const topoDrainage = mixHex(cBase, cWater, dark ? 0.40 : 0.34);
@@ -57,62 +58,36 @@ export function buildDeconstructStyle(
     ? mixHex(cWater, '#ffffff', 0.30)
     : mixHex(cWater, '#1f364d', 0.26);
 
-  // 04 Green Canopy — pixel-sampled reference signatures per each of the 8 visual styles
-  const greenMap: Record<ThemeId, [string, string, string]> = {
-    atlas: ['#3c9c74', '#5db982', '#acdcbc'],
-    watercolor: ['#5cac8c', '#8bc776', '#d4e49c'],
-    wash: ['#449c74', '#74bd96', '#ace4c4'],
-    paper: ['#5c7454', '#849474', '#bcc4a4'],
-    ink: ['#2c3438', '#525a60', '#a8aeb4'],
-    metro: ['#5c7c5c', '#849c7c', '#c2d0bc'],
-    blueprint: ['#347cc4', '#4a94db', '#214f85'],
-    night: ['#2c7c5c', '#3aa374', '#1d523e'],
-  };
-  const [greenWood, greenPark, greenGrass] = greenMap[themeId];
+  // 04 Green Canopy — driven declaratively by ThemeDefinition.deconstructGreen (open for new themes without editing style builder)
+  const [greenWood, greenPark, greenGrass] = theme.deconstructGreen;
 
-  // 06 Urban Zones — driven directly by Color 3 (Accent) + exact reference industrial & institutional harmony
+  // 06 Urban Zones — driven directly by Color 3 (Accent) + harmonious industrial & institutional derivation
   const zoneCommercial = cAccent;
   const zoneCommercialEdge = dark
     ? mixHex(cAccent, '#ffffff', 0.24)
     : mixHex(cAccent, '#2a1c0a', 0.20);
-  const zoneIndustrial =
-    themeId === 'ink'
+  const zoneIndustrial = dark
+    ? mixHex(cAccent, cBase, 0.30)
+    : themeId === 'ink'
       ? mixHex(cAccent, cBase, 0.28)
-      : themeId === 'blueprint'
-        ? mixHex(cAccent, cBase, 0.30)
-        : themeId === 'night'
-          ? mixHex(cAccent, '#6b4a14', 0.28)
-          : mixHex(cAccent, '#b89674', 0.26);
-  const zoneAero =
-    themeId === 'ink'
+      : mixHex(cAccent, '#b89674', 0.26);
+  const zoneAero = dark
+    ? mixHex(cAccent, '#ffffff', 0.24)
+    : themeId === 'ink'
       ? '#92979f'
-      : themeId === 'blueprint'
-        ? '#6ba8e5'
-        : themeId === 'night'
-          ? '#647082'
-          : mixHex(mixHex(cAccent, '#b8afd4', 0.7), cWater, 0.18);
+      : mixHex(mixHex(cAccent, '#b8afd4', 0.7), cWater, 0.18);
 
-  // 07 Built-up Areas — exact reference silhouette density per theme
-  const builtMap: Record<ThemeId, [string, string, string]> = {
-    atlas: ['#c8ccd0', '#78828f', '#38414f'],
-    watercolor: ['#e5e1d5', '#b3ad9e', '#7d776a'],
-    wash: ['#ccc8bc', '#8a867a', '#4a4740'],
-    paper: ['#c7bcb0', '#8e8275', '#594d42'],
-    ink: ['#c4c6ca', '#7a7e85', '#2e3138'],
-    metro: ['#ccc8c0', '#86837c', '#474540'],
-    blueprint: ['#224373', '#4a82bd', '#8ec4f5'],
-    night: ['#2e3238', '#4d535c', '#7c8490'],
-  };
-  const [builtFabric, builtFootprint, builtTall] = builtMap[themeId];
+  // 07 Built-up Areas — driven declaratively by ThemeDefinition.deconstructBuilt
+  const [builtFabric, builtFootprint, builtTall] = theme.deconstructBuilt;
 
-  // 08 Streets & Rail — exact reference road web & rail accent per theme (adapts smoothly to custom colors!)
+  // 08 Streets & Rail — exact theme road web & rail accent (adapts smoothly to custom colors!)
   const hasCustom = Boolean(customColors);
   const streetMotorway =
     themeId === 'watercolor' && hasCustom
       ? mixHex(cWater, '#18445c', 0.42)
       : themeId === 'metro' && hasCustom
         ? mixHex(cAccent, '#d9382c', 0.52)
-        : themeId === 'night' && hasCustom
+        : dark && hasCustom
           ? cAccent
           : p.roadMotorway;
   const streetPrimary =
@@ -132,38 +107,14 @@ export function buildDeconstructStyle(
       ? mixHex(cWater, cBase, 0.66)
       : p.roadService;
 
-  const railAccent =
-    themeId === 'blueprint'
-      ? hasCustom
-        ? mixHex(cAccent, '#ffffff', 0.62)
-        : '#ffffff'
-      : themeId === 'night'
-        ? hasCustom
-          ? cAccent
-          : '#eb7f36'
-        : themeId === 'watercolor'
-          ? hasCustom
-            ? mixHex(cAccent, '#c97c2e', 0.42)
-            : '#d99345'
-          : themeId === 'ink'
-            ? hasCustom
-              ? cAccent
-              : '#111317'
-            : themeId === 'paper'
-              ? hasCustom
-                ? mixHex(cAccent, '#8f3e2b', 0.55)
-                : '#8f3e2b'
-              : themeId === 'wash'
-                ? hasCustom
-                  ? mixHex(cAccent, '#a63428', 0.55)
-                  : '#a63428'
-                : themeId === 'metro'
-                  ? hasCustom
-                    ? mixHex(cAccent, '#d9382c', 0.55)
-                    : '#d9382c'
-                  : hasCustom
-                    ? mixHex(cAccent, '#c93b2b', 0.55)
-                    : '#c93b2b';
+  const baseRail = theme.deconstructRail ?? p.rail;
+  const railAccent = !hasCustom
+    ? baseRail
+    : dark
+      ? mixHex(cAccent, '#ffffff', themeId === 'blueprint' ? 0.62 : 0.14)
+      : themeId === 'ink'
+        ? cAccent
+        : mixHex(cAccent, baseRail, 0.52);
 
   // 01 Underground — 地铁为主角（发光轨迹），铁路隧道次之，道路隧道用虚线（制图惯例）
   const underMetro = dark ? mixHex(railAccent, '#ffffff', 0.18) : mixHex(railAccent, '#3b2a6b', 0.32);

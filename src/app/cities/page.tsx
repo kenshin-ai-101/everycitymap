@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 next/link、next/navigation、@/components 的 SiteHeader / CitySearchModal / useI18n，依赖 @/lib 的 cities / themes / artworkz / types
+ * [OUTPUT]: 默认导出 CitiesExplorePage，按大洲与主题策展视图浏览 65 座城市目录
+ * [POS]: app/cities 路由页，承接全站城市目录筛选与跳转 Studio 入口
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { useMemo, useState } from 'react';

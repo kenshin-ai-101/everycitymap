@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 three 与 ./types（DeconstructLayout/CutawayStyle/PlateMaskShape）、./sectionGeometry（按层数计算的相机距离与层叠缩放）、./demHeightmap
- * [OUTPUT]: 对外提供全部 10 种 3D 展示特效的几何/材质/布局计算、安全视口层间距相机自适应、灯箱开关灯特效与真实实体纸张 S 曲线翻页画册引擎
+ * [INPUT]: 依赖 three 与 ./types（DeconstructLayout/CutawayStyle/PlateMaskShape）、./sectionGeometry（按层数计算的相机距离与层叠缩放）、./demHeightmap、./deconstructSlab（纸质沙盘舞台道具）
+ * [OUTPUT]: 对外提供全部 11 种 3D 展示特效的几何/材质/布局计算、安全视口层间距相机自适应、灯箱开关灯特效与真实实体纸张 S 曲线翻页画册引擎
  * [POS]: lib 的 3D 城市剖面特效核心引擎，被 DeconstructView 与 8K 分块海报渲染共享消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,13 @@
 
 import * as THREE from 'three';
 import { cascadeCameraDistance, cascadePlateScale, stackCameraDistance } from './sectionGeometry';
+import {
+  createSlabStageProps,
+  getSlabReliefAmp,
+  SLAB_SHEET_LIFT,
+  SLAB_TOP_Y,
+  type SlabStageProps,
+} from './deconstructSlab';
 import type { DemHeightmapData } from './demHeightmap';
 import type { DeconstructLayout, PlateMaskShape } from './types';
 
@@ -68,6 +75,9 @@ export function getSpreadCameraExtra(
       return lateSmooth * 1.25;
     case 'dome':
       return -0.20 + lateSmooth * 2.10;
+    case 'slab':
+      // 纸叠沙盘不抬升层距，仅在起伏长高时把镜头轻轻推远
+      return lateSmooth * 0.85;
     default:
       return 0;
   }
@@ -103,6 +113,9 @@ export function getLayoutCameraPreset(layout: DeconstructLayout, total: number):
       return { yaw: Math.PI * 0.11, pitch: 0.14, distance: 9.8, lookY: 0.46 };
     case 'dome':
       return { yaw: Math.PI * 0.20, pitch: 0.46, distance: 9.6, lookY: 0.36 };
+    case 'slab':
+      // 博物馆正面展台视角：对称构图，标签卡与比例尺落在前景
+      return { yaw: 0.0, pitch: 0.72, distance: 9.4, lookY: 0.2 };
     case 'stack':
     default:
       return { yaw: Math.PI * 0.21, pitch: 0.52, distance: stackCameraDistance(total), lookY: 0.28 };
@@ -268,6 +281,14 @@ export function computePlateRestTransform(opts: {
     base.rz = 0;
     base.scale = 0.86;
     base.lightboxGlow = 1.0 - norm * 0.78; // 1.0 = deepest back layer, 0.22 = front layer
+    return base;
+  }
+
+  if (layout === 'slab') {
+    // 纸质沙盘：所有纸张压成一块实体纸叠，Spread 0%→100% 把顶面从压平雕刻成真实地形起伏
+    base.y = SLAB_TOP_Y + idx * SLAB_SHEET_LIFT;
+    base.reliefAmp = getSlabReliefAmp(reliefBaseAmp, s);
+    base.scale = 0.98;
     return base;
   }
 
@@ -672,15 +693,18 @@ export interface StageEffectPropsRig {
   blueprintNodes: THREE.InstancedMesh;
   dioramaGroup: THREE.Group;
   dioramaPlinthMesh: THREE.Mesh | null;
+  slabGroup: THREE.Group;
   lightboxGroup: THREE.Group;
   domeGroup: THREE.Group;
   rebuildDioramaPlinth: (dem: DemHeightmapData, amp: number, mask: PlateMaskShape) => void;
+  rebuildSlab: (dem: DemHeightmapData, mask: PlateMaskShape) => void;
+  setSlabLabel: (title: string, subtitle: string) => void;
   updateDynamic: (params: {
     layout: Exclude<DeconstructLayout, 'unfold'>;
     spreadRatio: number;
     timeSec: number;
     platePositions: Array<{ x: number; y: number; z: number; scale: number; visible: boolean }>;
-    dioramaAmp: number;
+    reliefBaseAmp: number;
     lightPower: number;
   }) => void;
   dispose: () => void;
@@ -1260,6 +1284,21 @@ export function createStageEffectProps(
   let dioramaPlinthMesh: THREE.Mesh | null = null;
   root.add(dioramaGroup);
 
+  /* ------------------------------------------------------------------------
+   * PAPER SLAB — 纸质沙盘：纸叠裙边 + 哑光摄影棚地面 + 博物馆标签卡 + 地面比例尺
+   * ------------------------------------------------------------------------ */
+  const slabProps: SlabStageProps = createSlabStageProps({ isDarkTheme, accentHex });
+  const slabGroup = slabProps.group;
+  root.add(slabGroup);
+
+  const rebuildSlab = (dem: DemHeightmapData, mask: PlateMaskShape) => {
+    slabProps.rebuild(dem, mask);
+  };
+
+  const setSlabLabel = (title: string, subtitle: string) => {
+    slabProps.setLabel(title, subtitle);
+  };
+
   const rebuildDioramaPlinth = (dem: DemHeightmapData, amp: number, mask: PlateMaskShape) => {
     if (dioramaPlinthMesh) {
       dioramaGroup.remove(dioramaPlinthMesh);
@@ -1446,6 +1485,7 @@ export function createStageEffectProps(
     spreadRatio,
     timeSec,
     platePositions,
+    reliefBaseAmp,
     lightPower,
   }) => {
     crystalGroup.visible = layout === 'crystal';
@@ -1453,8 +1493,13 @@ export function createStageEffectProps(
     helixGroup.visible = layout === 'helix';
     blueprintGroup.visible = layout === 'blueprint';
     dioramaGroup.visible = layout === 'diorama';
+    slabGroup.visible = layout === 'slab';
     lightboxGroup.visible = layout === 'lightbox';
     domeGroup.visible = layout === 'dome';
+
+    if (layout === 'slab') {
+      slabProps.setAmp(getSlabReliefAmp(reliefBaseAmp, spreadRatio));
+    }
 
     if (layout === 'crystal') {
       const gapScale = Math.sqrt(5 / Math.max(1, layerCount - 1));
@@ -1486,6 +1531,10 @@ export function createStageEffectProps(
     if (layout === 'diorama') {
       // Lock geological plinth & display slab directly to base strata vertical offset as Spread expands 0%->100%!
       dioramaGroup.position.y = getDioramaBaseOffsetY(spreadRatio);
+    }
+
+    if (layout === 'slab') {
+      slabGroup.position.y = SLAB_TOP_Y;
     }
 
     if (layout === 'blueprint') {
@@ -1563,6 +1612,7 @@ export function createStageEffectProps(
     if (dioramaPlinthMesh) {
       dioramaPlinthMesh.geometry.dispose();
     }
+    slabProps.dispose();
     disposables.forEach((d) => d.dispose());
   };
 
@@ -1579,9 +1629,12 @@ export function createStageEffectProps(
     blueprintNodes,
     dioramaGroup,
     dioramaPlinthMesh,
+    slabGroup,
     lightboxGroup,
     domeGroup,
     rebuildDioramaPlinth,
+    rebuildSlab,
+    setSlabLabel,
     updateDynamic,
     dispose,
   };
@@ -1594,6 +1647,7 @@ export const ADVANCED_EFFECT_IDS = [
   'helix',
   'blueprint',
   'diorama',
+  'slab',
   'lightbox',
   'dome',
 ] as const;

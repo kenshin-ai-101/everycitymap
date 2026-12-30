@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 lucide-react、./I18nProvider 与 @/lib/themes 的 DECONSTRUCT_LAYERS
+ * [OUTPUT]: 导出 FormatCompareModalProps 与 FormatCompareModal，展示三档导出分辨率与透明分层包对比
+ * [POS]: components 的导出规格说明弹窗，由 ExportStudioOverlay 与 DeconstructView 的 Step 2 下载区唤起
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { Check, FileArchive, Grid2x2, Sparkles, X } from 'lucide-react';

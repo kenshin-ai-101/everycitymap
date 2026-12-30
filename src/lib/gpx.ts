@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 ./types 的 GpxPoint / GpxRoute
+ * [OUTPUT]: 提供 computeRouteStats、parseGpxXml、routeToGeoJson 与示例路线构造
+ * [POS]: lib 的 GPX 轨迹解析与统计层，被 StudioWorkspace 与 MapCanvas 轨迹叠加层消费
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import type { GpxPoint, GpxRoute } from './types';
 
 function haversineKm(a: GpxPoint, b: GpxPoint): number {

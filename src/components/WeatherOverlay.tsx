@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 react 与 @/lib/types 的 WeatherType
+ * [OUTPUT]: 导出 WeatherOverlay，以 2D Canvas 粒子动画覆盖渲染雨/雪天气氛围层
+ * [POS]: components 的氛围粒子覆盖层，由 StudioWorkspace 叠放在 MapCanvas 之上且不拦截交互
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { useEffect, useRef } from 'react';

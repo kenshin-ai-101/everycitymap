@@ -2,8 +2,9 @@
 > L2 | 父级: /CLAUDE.md
 
 成员清单
-types.ts: 全局领域类型（ThemeId、LayerGroupId/DeconstructLayerId、City、StudioState、SavedMap 等），所有层的共同语言
-themes.ts: 视觉数据层（不构建样式）——8 套主题调色板、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
+types.ts: 全局领域类型（ThemeId、LayerGroupId/DeconstructLayerId、PosterOverlayStyle、PosterFontStyle、City、StudioState、SavedMap 等），所有层的共同语言
+themes.ts: 视觉数据层（不构建样式）——汇总 16 套主题调色板（含 posterText / reliefTone / 剖面色阶）、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
+posterThemes.ts: 8 套源自 maptoposter（MIT）色板的策展海报主题扩展（terracotta / noir / sunset / pastel / copper / emerald / midnight / cyberpunk）与对应三色预设表，被 themes.ts 汇总导出
 mapSources.ts: 数据源工厂——OpenFreeMap、vtdense、晕渲、VersaTiles 原始瓦片（地下网络与轨道依赖其 z10–13 的 tunnel 标记）
 mapStyle.ts: 实时地图样式门面 buildMapStyle；单层视图按 DECONSTRUCT_LAYERS[].prefix 从剖面样式中筛选；末尾注入专题层并传递城市身份给潮汐数据源
 cityBoundary.ts: GHSL 城市轮廓契约与遮罩几何生成器：将行政边界外部构造成带洞多边形，隐藏城市范围外的专题栅格
@@ -14,11 +15,17 @@ sectionAxes.ts: 剖面切分轴注册表 SECTION_AXES（vertical = DECONSTRUCT_L
 sectionGeometry.ts: 剖面几何——层数 n 的函数：堆叠中心、层距压缩（√(5/(n−1))）、相机距离、层叠缩放；展开网格 chooseSectionGrid（枚举列数按“宽高比贴合 + 空格/末行惩罚”打分）
 cities.ts: 65 座策展城市、首页精选与 CuratedViews 静态数据，getCityBySlug 查询
 atmosphere.ts: 城市时钟、太阳位置/日照计算、天气选项；formatCityDate 按界面语言格式化当地日期（解析恒用 en-GB，展示随 locale）
-exportEngine.ts: 离屏 MapLibre 渲染引擎——按切分轴取分层清单与样式、按分层前缀逐层截图、展开图集与 ZIP、高清分块海报导出；专题导出透传 thematic、citySlug 与城市边界；分辨率只走 pixelRatio
+exportEngine.ts: 离屏 MapLibre 渲染引擎——按切分轴取分层清单与样式、按分层前缀逐层截图、展开图集与 ZIP、高清分块海报导出（支持 5 种海报版式含渐隐画报 poster、主题真底色上下渐隐、3 种字体栈与自适应字号）；专题导出透传 thematic、citySlug 与城市边界；分辨率只走 pixelRatio
 deconstructPoster.ts: 3D 堆叠/层叠/展开与全部 8 种进阶 3D 特效海报的分块合成；堆叠类侧标注自动去重叠，展开网格走 chooseSectionGrid
-deconstructEffects.ts: 全部 10 种 3D 城市剖面特效核心引擎（0–100% 视口自适应层间距缩放、剖面剥离/亚克力晶块/真实不透明纸张 S 曲线翻页画册/螺旋雕塑塔/工程爆炸图/真实比例可分层展开 3D 地形沙盘/支持开灯关灯暖光切换的纸雕灯箱/近地穹顶的 GLSL 着色器与舞台道具）
+deconstructEffects.ts: 全部 11 种 3D 城市剖面特效核心引擎（0–100% 视口自适应层间距缩放、剖面剥离/亚克力晶块/真实不透明纸张 S 曲线翻页画册/螺旋雕塑塔/工程爆炸图/真实比例可分层展开 3D 地形沙盘/纸质沙盘/支持开灯关灯暖光切换的纸雕灯箱/近地穹顶的 GLSL 着色器与舞台道具）
+deconstructSlab.ts: 纸质沙盘（slab）舞台道具引擎——0.98 贴合纸叠裙边（顶缘贴合 DEM、圆形圆盘底盖、有机岛屿隐藏硬裙边、起伏走 uniform 零重建）、圆形/矩形双 SDF 哑光摄影棚地面与接触阴影、博物馆标签卡、自适应地面蚀刻比例尺；被 deconstructEffects 装配
 demHeightmap.ts: 真实 30m Mapterhorn Terrarium DEM 160×120 16-bit 高程采样器，按真实水平/垂直比例缩放并自动识别平原/丘陵/盆地/山脉，驱动 3D 地形沙盘与实心底座
-deconstructRecorder.ts: 城市生长动画与循环短视频录制器（MediaRecorder MP4/WebM + 零依赖 GIF89a LZW 循环动图编码）
+deconstructRecorder.ts: 城市生长动画与循环短视频录制器（MediaRecorder MP4/WebM + 零依赖 GIF89a LZW 循环动图编码）；导出 drawStudioReelFrame 供视频导出器复用
+flightPath.ts: 纪录片式镜头编排器——三段式关键帧经单调 C¹ Hermite（PCHIP）插值、地形视线净空抬升与 7 tap 高斯云台平滑生成可按 t 采样的镜头路径；无 DEM 时自动跳过净空
+ghslCog.ts: GHSL 建成区瓦片渲染器——按需 range 读取 AWS Open Data 的 GHS-BUILT-S R2023A COG（3 角秒），重投影到 EPSG:3857 瓦片并按色带编码 PNG；带年份级数据源探测与渲染缓存，仅在服务端运行
+posterTypography.ts: 海报文字排版层——按脚本决定大写与字距（拉丁文大写加字距，非拉丁文原样无字距），并提供字体栈映射与按实测宽度的自适应字号收敛；海报、分享卡、标签卡与视频帧统一经它绘制
+growthFilm.ts: GHSL 建成区生长胶片捕获器——与剖面图板同取景的 1975–2020 十年帧序列（经 /api/ghsl-tile）；先并行预热各年份数据源，再逐年捕获，并返回 ok / empty / unavailable 状态
+videoExporter.ts: 确定性高清视频导出器——WebCodecs H.264 逐帧离线渲染 + mp4-muxer 封装，导出期间把 WebGL 画布切到目标分辨率并在结束后还原；不支持 WebCodecs 时由调用方回退到 deconstructRecorder
 exportPresets.ts: 社交/打印/壁纸导出尺寸预设与纸张规格
 exportTiers.ts: 导出三档规则（对齐 everycitymap.com）——社交预览（平面长边 ≤1080 / 3D 1600，带 everycitymap.com 签名）、单城高清（印刷预设原生 300 DPI，否则长边 6400）、全城通享（长边 8000）；画面内容三档一致，差异只在分辨率与签名
 holidayFrames.ts: 节日卡片画框主题、礼物标记与 Canvas 合成器

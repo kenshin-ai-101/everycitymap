@@ -6,7 +6,8 @@ Next.js 16.5 (App Router) + React 19.3 + TypeScript + Tailwind 4 + MapLibre GL 6
 <directory>
 src/app/ - 路由层：首页、Studio、城市指南 SSG、打印尺寸计算器与反向地理编码、城市边界、GHSL 瓦片 API（6 子目录：studio、city、cities、tools、random、api）
 src/components/ - 客户端交互层：Studio 工作台、3D 城市剖面、导出/分享弹窗、i18n 上下文 (无子目录)
-src/lib/ - 领域与引擎层：主题数据、城市剖面样式、离屏导出引擎、海报合成、GPX、地理编码、MVT 编解码、i18n 字典、专题层 (2子目录: i18n, thematic)
+src/lib/ - 领域与引擎层：16 套主题数据、城市剖面样式、离屏导出引擎、海报合成、GPX、地理编码、MVT 编解码、i18n 字典、专题层 (2子目录: i18n, thematic)
+tests/ - 零依赖 Node 24 原生单元测试与 GEB/i18n 同构门禁（ts-loader.mjs、core-engines.test.mts、shackles-geb.test.mts）
 public/ - 静态资源，含 postinstall 拷入的 maplibre-gl-worker.mjs
 </directory>
 

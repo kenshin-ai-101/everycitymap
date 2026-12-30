@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 ./themes 的 getTheme 与 ./exportEngine 的 formatCoordinates / triggerBlobDownload
+ * [INPUT]: 依赖 ./themes 的 getTheme 与 ./exportEngine 的 formatCoordinates / triggerBlobDownload，依赖 ./posterTypography 的脚本感知标题排版
  * [OUTPUT]: 对外提供 recordDeconstructVideo（MP4/WebM 循环短视频录制）与 recordDeconstructGif（零依赖 GIF89a 循环动图编码）
  * [POS]: lib 的 3D 城市生长动画与短视频/动图导出器，被 DeconstructView 的「动效/录屏」浮层调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -8,6 +8,7 @@
 
 import { formatCoordinates, triggerBlobDownload } from './exportEngine';
 import { getTheme } from './themes';
+import { drawPosterTitle } from './posterTypography';
 import type { ReelChoreography, ThemeId } from './types';
 
 export interface ReelRecordOptions {
@@ -21,10 +22,12 @@ export interface ReelRecordOptions {
   lat: number;
   lng: number;
   onProgress?: (pct: number) => void;
+  /** 逐帧角标（如生长胶片当前年份），无角标时返回 undefined */
+  getBadge?: () => string | undefined;
 }
 
 /** Composites one gallery-grade studio reel frame (radial theme backdrop + 3D WebGL canvas + editorial title bar) */
-function drawStudioReelFrame(
+export function drawStudioReelFrame(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
@@ -32,7 +35,8 @@ function drawStudioReelFrame(
   cityName: string,
   themeId: ThemeId,
   lat: number,
-  lng: number
+  lng: number,
+  badge?: string
 ) {
   const theme = getTheme(themeId);
   const dark = theme.isDarkUi;
@@ -65,15 +69,36 @@ function drawStudioReelFrame(
   const pad = Math.round(w * 0.022);
   ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
 
-  // Editorial bottom typography
+  // Editorial typography tokens
   const ink = dark ? '#f3f6fb' : '#14171c';
   const muted = dark ? 'rgba(243,246,251,0.58)' : 'rgba(20,23,28,0.55)';
+  const ruleInk = dark ? 'rgba(243,246,251,0.42)' : 'rgba(20,23,28,0.36)';
   const scale = w / 1280;
 
+  // 逐帧角标（生长胶片年份）：左上角等宽数字 + 细规线
+  if (badge) {
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${Math.round(34 * scale)}px "Fira Mono", monospace`;
+    const bx = Math.round(w * 0.045);
+    const by = Math.round(h * 0.085);
+    ctx.fillText(badge, bx, by);
+    ctx.strokeStyle = ruleInk;
+    ctx.lineWidth = Math.max(1, w / 900);
+    ctx.beginPath();
+    ctx.moveTo(bx, Math.round(h * 0.098));
+    ctx.lineTo(bx + Math.round(84 * scale), Math.round(h * 0.098));
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Editorial bottom typography
   ctx.textAlign = 'center';
   ctx.fillStyle = ink;
   ctx.font = `700 ${Math.round(30 * scale)}px Merriweather, Georgia, serif`;
-  ctx.fillText(cityName.toUpperCase(), w * 0.5, h - Math.round(52 * scale));
+  drawPosterTitle(ctx, cityName, w * 0.5, h - Math.round(52 * scale));
 
   ctx.fillStyle = muted;
   ctx.font = `500 ${Math.round(13 * scale)}px "Fira Mono", monospace`;
@@ -122,6 +147,7 @@ export async function recordDeconstructVideo(
     lat,
     lng,
     onProgress,
+    getBadge,
   } = opts;
 
   const picked = pickSupportedVideoMime();
@@ -165,7 +191,7 @@ export async function recordDeconstructVideo(
     const t = i / totalFrames;
     const glCanvas = renderStep(t, choreography);
     if (glCanvas) {
-      drawStudioReelFrame(ctx, w, h, glCanvas, cityName, themeId, lat, lng);
+      drawStudioReelFrame(ctx, w, h, glCanvas, cityName, themeId, lat, lng, getBadge?.());
     }
     onProgress?.(Math.min(96, Math.round((i / totalFrames) * 95)));
     await new Promise((res) => setTimeout(res, frameIntervalMs));
@@ -389,6 +415,7 @@ export async function recordDeconstructGif(
     lat,
     lng,
     onProgress,
+    getBadge,
   } = opts;
 
   const w = 640;
@@ -407,7 +434,7 @@ export async function recordDeconstructGif(
     const t = i / totalFrames;
     const glCanvas = renderStep(t, choreography);
     if (glCanvas) {
-      drawStudioReelFrame(ctx, w, h, glCanvas, cityName, themeId, lat, lng);
+      drawStudioReelFrame(ctx, w, h, glCanvas, cityName, themeId, lat, lng, getBadge?.());
       const rgba = ctx.getImageData(0, 0, w, h).data;
       frames.push(quantizeFrameToPalette(rgba));
     }

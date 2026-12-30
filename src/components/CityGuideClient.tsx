@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 next/link、./SiteHeader、./ThemeSwatch、./I18nProvider、@/lib/themes 与 @/lib/types
+ * [OUTPUT]: 导出 CityGuideClient，渲染单个策展城市的推荐主题、坐标与 8 层城市剖面指南交互页
+ * [POS]: components 的城市指南客户端主体，由 app/city/[slug]/page.tsx 注入静态城市数据
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import Link from 'next/link';

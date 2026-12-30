@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 @/lib/holidayFrames 的 HOLIDAY_THEMES、getGiftMarkSymbol 及画框/礼物标记类型
+ * [OUTPUT]: 导出 HolidayCardOverlay，渲染节日画框的 DOM 实时预览（作品内容不随界面语言切换）
+ * [POS]: components 的节日画框预览覆盖层，被 ExportStudioOverlay 与 DeconstructView 构图步骤共用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import {

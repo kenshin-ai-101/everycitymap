@@ -1,10 +1,12 @@
 /**
- * Holiday Card Frame themes, Gift Marks, and High-Resolution Canvas 2D Compositors
- * aligned 1:1 with everycitymap.com (Pure Gold, Pine Snow, Berry Bell, Ice Gold + Classic).
+ * [INPUT]: 依赖 ./qrcode 的 drawQrCodeOnCanvas、./themes 的 DECONSTRUCT_LAYER_COUNT 与 ./posterTypography 的 drawPosterTitle
+ * [OUTPUT]: 提供 HolidayFrameId / ShareCardStyleId / GiftMarkId、HOLIDAY_THEMES 及节日画框与分享卡 Canvas 合成器
+ * [POS]: lib 的节日卡片视觉与合成层，被 ExportStudioOverlay、DeconstructView、ShareModal 与 deconstructPoster 复用
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-
 import { drawQrCodeOnCanvas } from './qrcode';
 import { DECONSTRUCT_LAYER_COUNT } from './themes';
+import { drawPosterTitle } from './posterTypography';
 
 export type HolidayFrameId = 'none' | 'pure-gold' | 'pine-snow' | 'berry-bell' | 'ice-gold';
 export type ShareCardStyleId = 'classic' | 'pure-gold' | 'pine-snow' | 'berry-bell' | 'ice-gold';
@@ -590,7 +592,7 @@ export function drawHolidayPosterOrnamentsAndFooter(
   if (showCityName && cityName.trim()) {
     ctx.fillStyle = theme.titleColor;
     ctx.font = `700 ${Math.round(34 * scale)}px Merriweather, Georgia, serif`;
-    ctx.fillText(cityName.trim().toUpperCase(), cx, curY);
+    drawPosterTitle(ctx, cityName, cx, curY);
     curY += Math.round(26 * scale);
   }
 

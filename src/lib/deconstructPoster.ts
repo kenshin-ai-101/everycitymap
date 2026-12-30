@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 three 的离屏渲染，依赖 ./themes、./holidayFrames、./exportEngine 的 formatCoordinates，依赖 ./sectionGeometry 的 chooseSectionGrid
+ * [INPUT]: 依赖 three 的离屏渲染，依赖 ./themes、./holidayFrames、./exportEngine 的 formatCoordinates，依赖 ./sectionGeometry 的 chooseSectionGrid，依赖 ./posterTypography 的脚本感知标题排版
  * [OUTPUT]: 对外提供 renderTiledDeconstructPosterBlob（3D 堆叠/层叠海报）、renderUnfoldedDeconstructPosterBlob（展开海报）
  * [POS]: lib 的城市剖面海报合成器，被 DeconstructView 导出流程调用；堆叠侧标注按层自动去重叠，展开网格随层数与画幅自适应
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -10,6 +10,7 @@ import { chooseSectionGrid } from './sectionGeometry';
 import * as THREE from 'three';
 import { getTheme } from './themes';
 import { formatCoordinates } from './exportEngine';
+import { drawPosterTitle } from './posterTypography';
 import {
   drawHolidayPosterBackdrop,
   drawHolidayPosterOrnamentsAndFooter,
@@ -385,7 +386,7 @@ export async function renderTiledDeconstructPosterCanvas(
       if (hasTitle) {
         ctx.fillStyle = ink;
         ctx.font = `700 ${Math.round(34 * baseScale)}px Merriweather, Georgia, serif`;
-        ctx.fillText(title.trim().toUpperCase(), width / 2, titleY);
+        drawPosterTitle(ctx, title, width / 2, titleY);
       }
 
       const subParts: string[] = [];

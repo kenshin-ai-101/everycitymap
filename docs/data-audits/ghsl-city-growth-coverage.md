@@ -1,6 +1,10 @@
 # GHSL city growth coverage sample
 
-## Scope and method
+## Current Runtime Source
+
+- Runtime tiles in `src/app/api/ghsl-tile/route.ts` are now rendered on demand by `src/lib/ghslCog.ts` directly from AWS Open Data JRC GHS-BUILT-S R2023A Cloud Optimized GeoTIFFs (3 arc-second, ~100 m, WGS84) via HTTP range reads, replacing the earlier 30 arc-second GeoServer WMS proxy evaluated below.
+
+## Historical WMS Audit Scope and method
 
 - Cities: New York, London, Paris, Beijing, Tokyo. This is the five-city comparison set used for this feature.
 - Source: JRC GeoServer WMS, GHSL built-up surface at 30 arc-second resolution (roughly 1 km).

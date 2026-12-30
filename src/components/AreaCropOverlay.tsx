@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖 react、lucide-react 与 ./I18nProvider 的 useI18n
+ * [OUTPUT]: 导出 ScreenSelectionRect 与 AreaCropOverlay，提供 3D 城市剖面拆解前的交互式区域框选覆盖层
+ * [POS]: components 的 Studio 框选器，由 StudioWorkspace 挂载，输出屏幕矩形并换算地理边界
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
