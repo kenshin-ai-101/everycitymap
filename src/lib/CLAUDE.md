@@ -14,7 +14,7 @@ sources.json: 全球与历史数据源授权合规注册表（协议、商业许
 historicalPlaces.ts: P3 历史地图策展试点与 3D 空间故事数据集（旧金山/纽约/波士顿/芝加哥 USGS HTMC 公有领域 + 上海/东京/巴黎 OHM/GHSL 全球试点，共 7 城 42 标注）及地理-图板坐标映射
 historicalFilm.ts: P3 历史地形图时间序列并行抓取器，调用 /api/historical-tile 生成与 GrowthFilm 同构的 3D 沙盘交叉淡入帧序列
 mapSources.ts: 数据源工厂——OpenFreeMap、vtdense、晕渲、VersaTiles 原始瓦片（地下网络与轨道依赖其 z10–13 的 tunnel 标记）
-mapStyle.ts: 实时地图样式门面 buildMapStyle；单层视图按 DECONSTRUCT_LAYERS[].prefix 从剖面样式中筛选；末尾注入专题层并传递城市身份给潮汐数据源
+mapStyle.ts: 实时地图样式门面 buildMapStyle（支持三档路网线宽与暗黑 GPU 霓虹发光路网及亮芯），并导出 getRoadWeightFactor 与 isNeonGlowActive；末尾注入专题层并传递城市身份给潮汐数据源
 cityBoundary.ts: GHSL 城市轮廓契约与遮罩几何生成器：将行政边界外部构造成带洞多边形，隐藏城市范围外的专题栅格
 deconstructStyle.ts: 垂直剖面 8 层切片样式装配层 buildDeconstructStyle；生成 01–04（地下网络/地形/水系/绿地）并串联 deconstructUrbanLayers，轨道与道路隧道严格按物理位置互斥
 deconstructUrbanLayers.ts: 垂直剖面表层四层（05 公共领域 / 06 分区 / 07 建筑 / 08 道路与轨交）的 MapLibre 图层构建器，由 deconstructStyle 装配

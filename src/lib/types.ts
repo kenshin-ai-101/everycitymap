@@ -182,12 +182,18 @@ export interface CameraState {
   pitch: number;
 }
 
+export type RoadWeightStyle = 'delicate' | 'balanced' | 'bold';
+
 export interface MapLayerVisibility {
   hideAllLabels: boolean;
   showPoi: boolean;
   showPlaceLabels: boolean;
   showRoadLabels: boolean;
   showBuildings: boolean;
+  /** 三档路网线宽风格（默认 balanced） */
+  roadWeight?: RoadWeightStyle;
+  /** 暗黑主题 GPU 霓虹发光路网与亮芯（缺省时对 cyberpunk/midnight 自动开启） */
+  neonGlow?: boolean;
 }
 
 export interface AtmosphereState {

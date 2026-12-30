@@ -166,6 +166,14 @@ async function main() {
     await page.waitForSelector('[data-testid="thematic-dock-button"]', { timeout: 20000 });
     for (const aria of ['Theme', 'Layers', 'Atmosphere', 'Saved maps', 'Routes & GPX']) {
       await page.locator(`button[aria-label="${aria}"]`).first().click();
+      if (aria === 'Layers') {
+        await page.waitForSelector('[data-testid="road-weight-bold"]', { timeout: 5000 });
+        await page.locator('[data-testid="road-weight-bold"]').click();
+        await page.locator('[data-testid="road-weight-balanced"]').click();
+        await page.waitForSelector('[data-testid="neon-glow-toggle"]', { timeout: 5000 });
+        await page.locator('[data-testid="neon-glow-toggle"]').click();
+        await page.locator('[data-testid="neon-glow-toggle"]').click();
+      }
     }
     await page.locator('[data-testid="thematic-dock-button"]').click();
     await page.waitForSelector('[data-testid="historical-pilot-card"]', { timeout: 10000 });

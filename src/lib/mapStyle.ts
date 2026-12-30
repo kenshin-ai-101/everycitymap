@@ -1,9 +1,8 @@
 /**
  * [INPUT]: 依赖 ./themes 的调色板与颜色工具、./mapSources 的数据源、./deconstructStyle（单层隔离视图）、城市标识与边界、
  *          ./thematic 的 applyThematicLayers、./types
- * [OUTPUT]: 对外提供 buildMapStyle、BuildStyleOptions
- * [POS]: lib 的实时地图样式门面，被 MapCanvas 与 exportEngine（海报）调用；
- *        isolatedLayer ≠ 'all' 时改用剖面样式并按分层前缀筛选，专题层在末尾统一注入
+ * [OUTPUT]: 对外提供 buildMapStyle、BuildStyleOptions、getRoadWeightFactor 与 isNeonGlowActive
+ * [POS]: lib 的实时地图样式门面，支持三档路网线宽与暗黑 GPU 霓虹发光路网，被 MapCanvas、exportEngine 与 svgPosterExport 调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
@@ -22,9 +21,34 @@ import type {
   BBox,
   LayerGroupId,
   MapLayerVisibility,
+  RoadWeightStyle,
   ThemeColorTriplet,
   ThemeId,
 } from './types';
+
+const NEON_DEFAULT_THEMES = new Set<ThemeId>(['cyberpunk', 'midnight']);
+
+/** 三档路网线宽缩放倍率：纤细（0.68×）/ 标准（1.0×）/ 粗犷（1.42×） */
+export function getRoadWeightFactor(weight?: RoadWeightStyle): number {
+  if (weight === 'delicate') return 0.68;
+  if (weight === 'bold') return 1.42;
+  return 1.0;
+}
+
+/** 判定暗黑主题是否启用 GPU 霓虹发光路网（cyberpunk 与 midnight 默认开启，其余暗黑主题可手动开启） */
+export function isNeonGlowActive(
+  themeId: ThemeId,
+  isDarkUi: boolean,
+  neonGlow?: boolean
+): boolean {
+  if (!isDarkUi) return false;
+  if (typeof neonGlow === 'boolean') return neonGlow;
+  return NEON_DEFAULT_THEMES.has(themeId);
+}
+
+function scaleZoomStops(stops: number[], factor: number): number[] {
+  return stops.map((v, i) => (i % 2 === 1 ? Number((v * factor).toFixed(2)) : v));
+}
 
 export interface BuildStyleOptions {
   mode: '2d' | '3d';
@@ -363,7 +387,13 @@ export function buildMapStyle(
     }
   );
 
-  // 06. STREETS & RAIL
+  // 06. STREETS & RAIL (with 3-tier road weight & optional dark-theme GPU neon glow + luminous core)
+  const rw = getRoadWeightFactor(options.layers.roadWeight);
+  const neonActive = isNeonGlowActive(themeId, theme.isDarkUi, options.layers.neonGlow);
+  const neonCoreColor = mixHex(p.roadMotorway, '#ffffff', 0.68);
+  const wStops = (stops: number[], mul = 1) =>
+    ['interpolate', ['linear'], ['zoom'], ...scaleZoomStops(stops, rw * mul)] as never;
+
   layers.push(
     {
       id: 'streets-runway',
@@ -374,7 +404,7 @@ export function buildMapStyle(
       layout: { visibility: 'visible', 'line-cap': 'butt' },
       paint: {
         'line-color': p.aerowayLine,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.0, 14, 5.5],
+        'line-width': wStops([8, 1.0, 14, 5.5]),
       },
     },
     {
@@ -391,7 +421,7 @@ export function buildMapStyle(
       },
       paint: {
         'line-color': p.roadService,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13.5, 0.35, 16, 1.2],
+        'line-width': wStops([13.5, 0.35, 16, 1.2]),
         'line-opacity': 0.72,
       },
     },
@@ -409,7 +439,7 @@ export function buildMapStyle(
       },
       paint: {
         'line-color': p.roadMinor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11.2, 0.35, 14, 1.05, 16, 2.3],
+        'line-width': wStops([11.2, 0.35, 14, 1.05, 16, 2.3]),
         'line-opacity': 0.85,
       },
     },
@@ -426,7 +456,7 @@ export function buildMapStyle(
       },
       paint: {
         'line-color': p.roadSecondary,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.35, 9, 0.55, 12, 1.0, 14, 1.85, 16, 3.6],
+        'line-width': wStops([7, 0.35, 9, 0.55, 12, 1.0, 14, 1.85, 16, 3.6]),
         'line-opacity': 0.9,
       },
     },
@@ -439,11 +469,33 @@ export function buildMapStyle(
       layout: { visibility: 'visible' },
       paint: {
         'line-color': p.rail,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 10, 0.8, 14, themeId === 'metro' ? 2.1 : 1.15],
+        'line-width': wStops([7, 0.5, 10, 0.8, 14, themeId === 'metro' ? 2.1 : 1.15]),
         'line-dasharray': themeId === 'metro' ? [1, 0] : [3, 2],
         'line-opacity': themeId === 'metro' ? 0.95 : 0.72,
       },
     },
+    ...(neonActive
+      ? ([
+          {
+            id: 'streets-primary-glow',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'transportation',
+            filter: ['in', ['get', 'class'], ['literal', ['primary', 'trunk']]],
+            layout: {
+              visibility: 'visible',
+              'line-cap': 'round',
+              'line-join': 'round',
+            },
+            paint: {
+              'line-color': p.roadPrimary,
+              'line-width': wStops([7, 0.55, 9, 0.85, 12, 1.55, 14, 2.6, 16, 5.0], 2.7),
+              'line-blur': ['interpolate', ['linear'], ['zoom'], 8, 3.5, 14, 7.5],
+              'line-opacity': 0.34,
+            },
+          },
+        ] as LayerSpecification[])
+      : []),
     {
       id: 'streets-primary',
       type: 'line',
@@ -457,7 +509,7 @@ export function buildMapStyle(
       },
       paint: {
         'line-color': p.roadPrimary,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.55, 9, 0.85, 12, 1.55, 14, 2.6, 16, 5.0],
+        'line-width': wStops([7, 0.55, 9, 0.85, 12, 1.55, 14, 2.6, 16, 5.0]),
         'line-opacity': 0.96,
       },
     },
@@ -474,10 +526,32 @@ export function buildMapStyle(
       },
       paint: {
         'line-color': p.roadMotorwayCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.25, 9, 1.9, 12, 3.1, 14, 5.2, 16, 8.6],
+        'line-width': wStops([7, 1.25, 9, 1.9, 12, 3.1, 14, 5.2, 16, 8.6]),
         'line-opacity': 0.85,
       },
     },
+    ...(neonActive
+      ? ([
+          {
+            id: 'streets-motorway-glow',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'transportation',
+            filter: ['==', ['get', 'class'], 'motorway'],
+            layout: {
+              visibility: 'visible',
+              'line-cap': 'round',
+              'line-join': 'round',
+            },
+            paint: {
+              'line-color': p.roadMotorway,
+              'line-width': wStops([7, 0.85, 9, 1.25, 12, 2.1, 14, 3.4, 16, 6.2], 3.1),
+              'line-blur': ['interpolate', ['linear'], ['zoom'], 8, 5, 14, 10.5],
+              'line-opacity': 0.46,
+            },
+          },
+        ] as LayerSpecification[])
+      : []),
     {
       id: 'streets-motorway',
       type: 'line',
@@ -491,9 +565,30 @@ export function buildMapStyle(
       },
       paint: {
         'line-color': p.roadMotorway,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.85, 9, 1.25, 12, 2.1, 14, 3.4, 16, 6.2],
+        'line-width': wStops([7, 0.85, 9, 1.25, 12, 2.1, 14, 3.4, 16, 6.2]),
       },
-    }
+    },
+    ...(neonActive
+      ? ([
+          {
+            id: 'streets-motorway-core',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'transportation',
+            filter: ['==', ['get', 'class'], 'motorway'],
+            layout: {
+              visibility: 'visible',
+              'line-cap': 'round',
+              'line-join': 'round',
+            },
+            paint: {
+              'line-color': neonCoreColor,
+              'line-width': wStops([7, 0.85, 9, 1.25, 12, 2.1, 14, 3.4, 16, 6.2], 0.36),
+              'line-opacity': 0.88,
+            },
+          },
+        ] as LayerSpecification[])
+      : [])
   );
 
   // Subtle boundary line (only in full view)

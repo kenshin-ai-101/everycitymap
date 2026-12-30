@@ -338,7 +338,7 @@ export function createStageEffectProps(
   const dioramaGroup = new THREE.Group();
   dioramaGroup.visible = false;
   const plinthMat = new THREE.MeshBasicMaterial({
-    color: isDarkTheme ? 0x2e3b4e : 0xd5cbb8,
+    color: isDarkTheme ? 0xeeeae2 : 0xf7f4ee,
     vertexColors: true,
     side: THREE.DoubleSide,
   });

@@ -55,6 +55,10 @@ export interface VectorPosterSvgOptions {
   posterFont: PosterFontStyle;
   projectedPins: ProjectedPosterPin[];
   showJourneyLine: boolean;
+  /** 路网线宽倍率（0.68 / 1.0 / 1.42） */
+  roadWeightFactor?: number;
+  /** 暗黑主题启用 SVG 霓虹高斯发光滤镜与亮芯 */
+  neonGlow?: boolean;
 }
 
 export function escapeXml(raw: string): string {
@@ -117,9 +121,12 @@ export function buildVectorPosterSvg(
     posterFont,
     projectedPins,
     showJourneyLine,
+    roadWeightFactor = 1.0,
+    neonGlow = false,
   } = opts;
 
   const scale = Math.min(width, height) / 1080;
+  const rwScale = scale * Math.max(0.4, Math.min(2.2, roadWeightFactor));
   const fontFamily = escapeXml(getPosterFontFamily(posterFont));
   const sansFamily = escapeXml('"Open Sans", system-ui, sans-serif');
   const monoFamily = escapeXml('"Fira Mono", monospace');
@@ -129,6 +136,11 @@ export function buildVectorPosterSvg(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${physicalWidthMm.toFixed(1)}mm" height="${physicalHeightMm.toFixed(1)}mm" viewBox="0 0 ${width} ${height}">`,
     '  <defs>',
     `    <clipPath id="map-frame"><rect x="${padX}" y="${padTop}" width="${mapW}" height="${mapH}" /></clipPath>`,
+    ...(neonGlow
+      ? [
+          '    <filter id="neon-glow" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="3.2" /></filter>',
+        ]
+      : []),
     '  </defs>',
     '  <g id="background">',
     `    <rect x="0" y="0" width="${width}" height="${height}" fill="${palette.matBackground}" />`,
@@ -167,7 +179,7 @@ export function buildVectorPosterSvg(
 
   if (buckets.roadsMinor.length > 0) {
     lines.push(
-      `    <g id="roads-minor" fill="none" stroke="${palette.roadMinor}" stroke-width="${(0.75 * scale).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`
+      `    <g id="roads-minor" fill="none" stroke="${palette.roadMinor}" stroke-width="${(0.75 * rwScale).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`
     );
     lines.push(`      <path d="${buckets.roadsMinor.join(' ')}" />`);
     lines.push('    </g>');
@@ -175,17 +187,29 @@ export function buildVectorPosterSvg(
 
   if (buckets.roadsMajor.length > 0) {
     lines.push(
-      `    <g id="roads-major" fill="none" stroke="${palette.roadMajor}" stroke-width="${(1.55 * scale).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`
+      `    <g id="roads-major" fill="none" stroke="${palette.roadMajor}" stroke-width="${(1.55 * rwScale).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`
     );
     lines.push(`      <path d="${buckets.roadsMajor.join(' ')}" />`);
     lines.push('    </g>');
   }
 
   if (buckets.roadsMotorway.length > 0) {
+    if (neonGlow) {
+      lines.push(
+        `    <g id="roads-neon-glow" fill="none" stroke="${palette.roadMotorway}" stroke-width="${(6.4 * rwScale).toFixed(2)}" stroke-opacity="0.52" stroke-linecap="round" stroke-linejoin="round" filter="url(#neon-glow)">`
+      );
+      lines.push(`      <path d="${buckets.roadsMotorway.join(' ')}" />`);
+      lines.push('    </g>');
+    }
     lines.push(
-      `    <g id="roads-motorway" fill="none" stroke="${palette.roadMotorway}" stroke-width="${(2.6 * scale).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`
+      `    <g id="roads-motorway" fill="none" stroke="${palette.roadMotorway}" stroke-width="${(2.6 * rwScale).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`
     );
     lines.push(`      <path d="${buckets.roadsMotorway.join(' ')}" />`);
+    if (neonGlow) {
+      lines.push(
+        `      <path d="${buckets.roadsMotorway.join(' ')}" stroke="#ffffff" stroke-opacity="0.72" stroke-width="${(0.95 * rwScale).toFixed(2)}" />`
+      );
+    }
     lines.push('    </g>');
   }
 

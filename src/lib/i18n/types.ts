@@ -259,6 +259,11 @@ export interface MessagesCore {
     placeNames: string;
     roadNames: string;
     buildings3d: string;
+    roadWeightLabel: string;
+    roadWeightDelicate: string;
+    roadWeightBalanced: string;
+    roadWeightBold: string;
+    neonGlowLabel: string;
     atmosphereTitle: string;
     seasonMonth: string;
     weather: string;

@@ -11,7 +11,7 @@ import type { CustomStoryPin, ProjectedPosterPin } from './customStoryPins';
 import { waitForMapIdle } from './deconstructCapture';
 import { formatCoordinates } from './exportPackaging';
 import { ensureMapProtocols } from './mapProtocols';
-import { buildMapStyle } from './mapStyle';
+import { buildMapStyle, getRoadWeightFactor, isNeonGlowActive } from './mapStyle';
 import {
   buildVectorPosterSvg,
   pointsToSvgPolylinePath,
@@ -248,6 +248,8 @@ export async function renderVectorPosterSvgBlob(
       posterFont,
       projectedPins,
       showJourneyLine,
+      roadWeightFactor: getRoadWeightFactor(layers.roadWeight),
+      neonGlow: isNeonGlowActive(themeId, theme.isDarkUi, layers.neonGlow),
     });
 
     onProgress?.(100);

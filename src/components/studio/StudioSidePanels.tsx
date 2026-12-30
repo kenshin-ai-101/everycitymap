@@ -13,6 +13,7 @@ import type {
   AtmosphereState,
   GpxRoute,
   MapLayerVisibility,
+  RoadWeightStyle,
   SavedMap,
   ThemeColorOverrides,
   ThemeColorTriplet,
@@ -47,7 +48,11 @@ export interface StudioSidePanelsProps {
   onOpenContactSheet: () => void;
   onOpenThemeJson: () => void;
   layers: MapLayerVisibility;
-  onToggleLayer: (key: keyof MapLayerVisibility) => void;
+  onToggleLayer: (
+    key: 'hideAllLabels' | 'showPoi' | 'showPlaceLabels' | 'showRoadLabels' | 'showBuildings'
+  ) => void;
+  onChangeRoadWeight: (weight: RoadWeightStyle) => void;
+  onToggleNeonGlow: (next: boolean) => void;
   atmosphere: AtmosphereState;
   timezone: string;
   solar: SolarInfo;
@@ -112,9 +117,12 @@ export function StudioSidePanels(props: StudioSidePanelsProps) {
 
       {activePanel === 'layers' && (
         <StudioLayersPanel
+          themeId={props.themeId}
           layers={props.layers}
           isDarkUi={isDarkUi}
           onToggleLayer={props.onToggleLayer}
+          onChangeRoadWeight={props.onChangeRoadWeight}
+          onToggleNeonGlow={props.onToggleNeonGlow}
           onClose={onClose}
         />
       )}

@@ -89,6 +89,11 @@ import {
 import { buildSinglePagePrintPdf } from '@/lib/pdfExport';
 import { parseProjectFile, serializeProjectFile } from '@/lib/projectFile';
 import {
+  buildMapStyle,
+  getRoadWeightFactor,
+  isNeonGlowActive,
+} from '@/lib/mapStyle';
+import {
   buildVectorPosterSvg,
   escapeXml,
   pointsToSvgPolylinePath,
@@ -862,6 +867,91 @@ test('svgPosterBuilder: emits valid physical-mm layered vector SVG with XML esca
   assert.ok(svg.includes('Autumn &lt;2026&gt;'), 'Subtitle must be XML-escaped');
   assert.ok(svg.includes('A &amp; B &lt;Tower&gt;'), 'Pin label must be XML-escaped');
   assert.ok(svg.trimEnd().endsWith('</svg>'));
+
+  // Neon glow + bold road weight SVG variant
+  const neonSvg = buildVectorPosterSvg(
+    {
+      water: [],
+      parks: [],
+      buildings: [],
+      roadsMinor: ['M20.0,20.0L80.0,20.0'],
+      roadsMajor: [],
+      roadsMotorway: ['M20.0,60.0L80.0,60.0'],
+      route: [],
+    },
+    {
+      width: 900,
+      height: 1200,
+      physicalWidthMm: 210,
+      physicalHeightMm: 297,
+      padX: 56,
+      padTop: 62,
+      mapW: 788,
+      mapH: 952,
+      palette: {
+        background: '#080b12',
+        matBackground: '#0d1016',
+        water: '#0c1c2e',
+        park: '#0d2022',
+        buildingFill: '#141926',
+        buildingStroke: '#1e273a',
+        roadMinor: '#334155',
+        roadMajor: '#06b6d4',
+        roadMotorway: '#f43f5e',
+        routeColor: '#e11d48',
+        ink: '#f4f6fa',
+        mutedInk: '#a8b0bf',
+        ruleInk: '#303642',
+        isDarkUi: true,
+      },
+      title: 'Tokyo',
+      showCityName: true,
+      subtitle: '',
+      coordinatesText: '',
+      showCoords: false,
+      posterFont: 'grotesk',
+      projectedPins: [],
+      showJourneyLine: false,
+      roadWeightFactor: 1.42,
+      neonGlow: true,
+    }
+  );
+  assert.ok(neonSvg.includes('<filter id="neon-glow"'), 'Neon SVG must emit feGaussianBlur filter');
+  assert.ok(neonSvg.includes('id="roads-neon-glow"'), 'Neon SVG must emit glow road group');
+});
+
+test('mapStyle: road weight scaling and dark-theme GPU neon glow + luminous core layers', () => {
+  assert.equal(getRoadWeightFactor('delicate'), 0.68);
+  assert.equal(getRoadWeightFactor('balanced'), 1.0);
+  assert.equal(getRoadWeightFactor('bold'), 1.42);
+  assert.equal(isNeonGlowActive('cyberpunk', true, undefined), true);
+  assert.equal(isNeonGlowActive('midnight', true, undefined), true);
+  assert.equal(isNeonGlowActive('noir', true, undefined), false);
+  assert.equal(isNeonGlowActive('noir', true, true), true);
+  assert.equal(isNeonGlowActive('paper', false, true), false);
+
+  const baseLayers = {
+    hideAllLabels: false,
+    showPoi: true,
+    showPlaceLabels: true,
+    showRoadLabels: true,
+    showBuildings: true,
+  };
+  const cyberStyle = buildMapStyle('cyberpunk', { mode: '2d', layers: { ...baseLayers, roadWeight: 'bold' } });
+  const cyberIds = new Set(cyberStyle.layers.map((l) => l.id));
+  assert.ok(cyberIds.has('streets-primary-glow'), 'Cyberpunk default must include primary neon glow');
+  assert.ok(cyberIds.has('streets-motorway-glow'), 'Cyberpunk default must include motorway neon glow');
+  assert.ok(cyberIds.has('streets-motorway-core'), 'Cyberpunk default must include motorway luminous core');
+
+  const delicateStyle = buildMapStyle('paper', { mode: '2d', layers: { ...baseLayers, roadWeight: 'delicate' } });
+  const paperIds = new Set(delicateStyle.layers.map((l) => l.id));
+  assert.equal(paperIds.has('streets-motorway-glow'), false, 'Light theme must never emit neon glow layers');
+
+  const cyberMotorway = cyberStyle.layers.find((l) => l.id === 'streets-motorway') as { paint?: Record<string, unknown> };
+  const delicateMotorway = delicateStyle.layers.find((l) => l.id === 'streets-motorway') as { paint?: Record<string, unknown> };
+  const boldZoom7 = (cyberMotorway.paint?.['line-width'] as unknown[])[4] as number;
+  const delZoom7 = (delicateMotorway.paint?.['line-width'] as unknown[])[4] as number;
+  assert.ok(boldZoom7 > delZoom7 * 1.8, `Expected bold width (${boldZoom7}) > 1.8x delicate (${delZoom7})`);
 });
 
 test('deconstructStageAssets: diorama plinth emits zero coplanar bottom-cap triangles at baseThickness (no z-fighting with display slab)', () => {

@@ -14,6 +14,7 @@ import {
   Leaf,
   RotateCcw,
   Snowflake,
+  Sparkles,
   Sun,
   Sunrise,
   Sunset,
@@ -25,21 +26,43 @@ import {
   formatMinutesHHMM,
   type SolarInfo,
 } from '@/lib/atmosphere';
-import type { AtmosphereState, MapLayerVisibility, WeatherType } from '@/lib/types';
+import { isNeonGlowActive } from '@/lib/mapStyle';
+import type {
+  AtmosphereState,
+  MapLayerVisibility,
+  RoadWeightStyle,
+  ThemeId,
+  WeatherType,
+} from '@/lib/types';
 import { useI18n } from '../I18nProvider';
 
+type BooleanLayerKey =
+  | 'hideAllLabels'
+  | 'showPoi'
+  | 'showPlaceLabels'
+  | 'showRoadLabels'
+  | 'showBuildings';
+
 export function StudioLayersPanel({
+  themeId,
   layers,
   isDarkUi,
   onToggleLayer,
+  onChangeRoadWeight,
+  onToggleNeonGlow,
   onClose,
 }: {
+  themeId: ThemeId;
   layers: MapLayerVisibility;
   isDarkUi: boolean;
-  onToggleLayer: (key: keyof MapLayerVisibility) => void;
+  onToggleLayer: (key: BooleanLayerKey) => void;
+  onChangeRoadWeight: (weight: RoadWeightStyle) => void;
+  onToggleNeonGlow: (next: boolean) => void;
   onClose: () => void;
 }) {
   const { m } = useI18n();
+  const activeWeight: RoadWeightStyle = layers.roadWeight ?? 'balanced';
+  const neonEnabled = isNeonGlowActive(themeId, isDarkUi, layers.neonGlow);
 
   return (
     <div>
@@ -103,6 +126,68 @@ export function StudioLayersPanel({
             </label>
           );
         })}
+
+        <div className="mt-2 space-y-2 border-t border-current/10 pt-3">
+          <div className="px-2">
+            <div className="mb-1.5 text-[11px] font-medium opacity-70">
+              {m.studio.roadWeightLabel}
+            </div>
+            <div
+              className={`grid grid-cols-3 gap-1 rounded-xl p-0.5 ${
+                isDarkUi ? 'bg-white/10' : 'bg-black/6'
+              }`}
+            >
+              {(
+                [
+                  ['delicate', m.studio.roadWeightDelicate],
+                  ['balanced', m.studio.roadWeightBalanced],
+                  ['bold', m.studio.roadWeightBold],
+                ] as const
+              ).map(([wId, wLabel]) => (
+                <button
+                  key={wId}
+                  type="button"
+                  data-testid={`road-weight-${wId}`}
+                  onClick={() => onChangeRoadWeight(wId)}
+                  className={`rounded-lg py-1 text-[11px] font-medium transition ${
+                    activeWeight === wId
+                      ? isDarkUi
+                        ? 'bg-white text-neutral-950 shadow-2xs'
+                        : 'bg-neutral-950 text-white shadow-2xs'
+                      : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  {wLabel}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {isDarkUi && (
+            <label className="flex cursor-pointer items-center justify-between rounded-xl px-2 py-1.5 transition hover:bg-current/5">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+                <span>{m.studio.neonGlowLabel}</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                data-testid="neon-glow-toggle"
+                aria-checked={neonEnabled}
+                onClick={() => onToggleNeonGlow(!neonEnabled)}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                  neonEnabled ? 'bg-cyan-400' : 'bg-white/20'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none block h-4 w-4 rounded-full shadow-xs transition-transform ${
+                    neonEnabled ? 'translate-x-4 bg-neutral-950' : 'translate-x-0 bg-white'
+                  }`}
+                />
+              </button>
+            </label>
+          )}
+        </div>
       </div>
     </div>
   );

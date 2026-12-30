@@ -444,6 +444,8 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
           onOpenThemeJson={() => setThemeJsonOpen(true)}
           layers={layers}
           onToggleLayer={(key) => setLayers((prev) => ({ ...prev, [key]: !prev[key] }))}
+          onChangeRoadWeight={(roadWeight) => setLayers((prev) => ({ ...prev, roadWeight }))}
+          onToggleNeonGlow={(neonGlow) => setLayers((prev) => ({ ...prev, neonGlow }))}
           atmosphere={atmosphere}
           timezone={timezone}
           solar={solar}
