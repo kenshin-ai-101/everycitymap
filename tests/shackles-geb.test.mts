@@ -227,41 +227,85 @@ test('dataSources & historicalPlaces: every curated source is commercially licen
   }
 });
 
-// 800 行红线棘轮门禁（shackles_constitution）：所有新文件与已达标模块硬锁 ≤ 800 行；
-// 仅 5 个历史遗留大文件暂设只降不升天花板，收敛至 ≤ 800 后须立即从棘轮表移除。
+// 800 行红线硬门禁（shackles_constitution）：全仓 src/**/*.ts(x) 零例外硬锁 ≤ 800 行。
 const LINE_LIMIT = 800;
-const LEGACY_LINE_CEILINGS: Record<string, number> = {
-  'src/lib/deconstructEffects.ts': 1660,
-  'src/lib/cities.ts': 1455,
-  'src/lib/exportEngine.ts': 1315,
-  'src/components/HomeExperience.tsx': 970,
-  'src/lib/holidayFrames.ts': 920,
-};
 
-test('shackles: every src/**/*.ts(x) honors the 800-line ceiling ratchet', () => {
+test('shackles: every src/**/*.ts(x) stays strictly within 800 lines with zero legacy exemptions', () => {
   const tsFiles = walkFiles(SRC_DIR).filter((f) => /\.(ts|tsx)$/.test(f));
   const violations: string[] = [];
 
   for (const file of tsFiles) {
     const rel = path.relative(ROOT, file).split(path.sep).join('/');
     const lineCount = fs.readFileSync(file, 'utf8').split(/\r?\n/).length;
-    const ceiling = LEGACY_LINE_CEILINGS[rel] ?? LINE_LIMIT;
-    if (lineCount > ceiling) {
-      violations.push(`${rel}: ${lineCount} lines exceeds ceiling ${ceiling}`);
+    if (lineCount > LINE_LIMIT) {
+      violations.push(`${rel}: ${lineCount} lines exceeds ${LINE_LIMIT}`);
     }
   }
 
-  for (const [rel] of Object.entries(LEGACY_LINE_CEILINGS)) {
-    const abs = path.join(ROOT, rel);
-    if (!fs.existsSync(abs)) {
-      violations.push(`LEGACY_LINE_CEILINGS stale entry (file missing): ${rel}`);
-      continue;
+  assert.deepEqual(violations, [], `800-line ceiling violations:\n${violations.join('\n')}`);
+});
+
+test('shackles: src/**/*.ts(x) runtime import graph has zero circular dependencies', () => {
+  const tsFiles = walkFiles(SRC_DIR).filter((f) => /\.(ts|tsx)$/.test(f));
+  const resolveImport = (fromFile: string, spec: string): string | null => {
+    let base: string;
+    if (spec.startsWith('@/')) base = path.join(SRC_DIR, spec.slice(2));
+    else if (spec.startsWith('.')) base = path.join(path.dirname(fromFile), spec);
+    else return null;
+    const candidates = [
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      path.join(base, 'index.ts'),
+      path.join(base, 'index.tsx'),
+    ];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return path.normalize(candidate);
+      }
     }
-    const lineCount = fs.readFileSync(abs, 'utf8').split(/\r?\n/).length;
-    if (lineCount <= LINE_LIMIT) {
-      violations.push(`LEGACY_LINE_CEILINGS entry ${rel} is now ${lineCount} <= ${LINE_LIMIT}; remove from legacy list`);
+    return null;
+  };
+
+  const adj = new Map<string, string[]>();
+  const stmtRe = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+  for (const file of tsFiles) {
+    const norm = path.normalize(file);
+    const src = fs.readFileSync(file, 'utf8');
+    const deps = new Set<string>();
+    for (const match of src.matchAll(stmtRe)) {
+      if (/^(?:import|export)\s+type\b/.test(match[0])) continue;
+      const target = resolveImport(norm, match[1]);
+      if (target) deps.add(target);
     }
+    adj.set(norm, [...deps]);
   }
 
-  assert.deepEqual(violations, [], `800-line ratchet violations:\n${violations.join('\n')}`);
+  const visitState = new Map<string, 1 | 2>();
+  const stack: string[] = [];
+  const cycles: string[] = [];
+
+  const dfs = (node: string) => {
+    visitState.set(node, 1);
+    stack.push(node);
+    for (const next of adj.get(node) ?? []) {
+      if (visitState.get(next) === 1) {
+        const start = stack.indexOf(next);
+        const ring = [...stack.slice(start), next]
+          .map((f) => path.relative(ROOT, f).split(path.sep).join('/'))
+          .join(' -> ');
+        cycles.push(ring);
+      } else if (!visitState.has(next)) {
+        dfs(next);
+      }
+    }
+    stack.pop();
+    visitState.set(node, 2);
+  };
+
+  for (const node of adj.keys()) {
+    if (!visitState.has(node)) dfs(node);
+  }
+
+  assert.deepEqual(cycles, [], `Runtime circular imports detected:\n${cycles.join('\n')}`);
 });

@@ -17,11 +17,19 @@ roadHierarchyStyle.ts: 路网等级剖面切片样式 buildRoadHierarchyStyle；
 heightBandStyle.ts: 建筑高度剖面切片样式 buildHeightBandStyle；按 render_height 分 6 个高度带（<10 m → 150 m+），颜色自底色到主题强调色逐级加深，图层 id 以 dec-hb-* 前缀命名
 sectionAxes.ts: 剖面切分轴注册表 SECTION_AXES（vertical = DECONSTRUCT_LAYERS / roads = ROAD_HIERARCHY_LAYERS / heights = HEIGHT_BAND_LAYERS）；SECTION_AXIS_MIN_ZOOM 规定截取缩放下限（heights = 14，高度字段只在 z14 瓦片）；ALL_SECTION_LAYERS 为可见性状态的并集
 sectionGeometry.ts: 剖面几何——层数 n 的函数：堆叠中心、层距压缩（√(5/(n−1))）、相机距离、层叠缩放；展开网格 chooseSectionGrid（枚举列数按“宽高比贴合 + 空格/末行惩罚”打分）
-cities.ts: 65 座策展城市、首页精选与 CuratedViews 静态数据，getCityBySlug 查询
+cities.ts: 65 座策展城市总入口与首页精选（HERO_FEATURED_CITIES），合并 citiesCatalogExtra 并再导出 curatedViews，提供 getCityBySlug 与 getRandomCity
+citiesCatalogExtra.ts: 后半段 34 座精选城市静态目录数据分片，由 cities.ts 合并组装
+curatedViews.ts: 首页与 /cities 精选编辑视图预设表 CURATED_VIEWS，由 cities.ts 再导出
 atmosphere.ts: 城市时钟、太阳位置/日照计算、天气选项；formatCityDate 按界面语言格式化当地日期（解析恒用 en-GB，展示随 locale）
-exportEngine.ts: 离屏 MapLibre 渲染引擎——按切分轴取分层清单与样式、按分层前缀逐层截图、展开图集与 ZIP、高清分块海报导出（支持 5 种海报版式含渐隐画报 poster、主题真底色上下渐隐、3 种字体栈与自适应字号）；专题导出透传 thematic、citySlug 与城市边界；分辨率只走 pixelRatio
+exportEngine.ts: 高分辨率平面海报离屏渲染器（2×2 分块至 8000px、5 种版式、3 种字体、专题图例透传）与导出总门面，统一再导出 deconstructCapture 与 exportPackaging
+deconstructCapture.ts: 城市剖面离屏 MapLibre 分层捕手，按切分轴与分层前缀逐层截图并测算覆盖率（createDeconstructCaptureView、captureDeconstructPlates、waitForMapIdle/waitTwoFrames）
+exportPackaging.ts: 坐标格式化、分享卡快照、展开图集 PNG、多图层 ZIP 打包与浏览器文件下载触发器
 deconstructPoster.ts: 3D 堆叠/层叠/展开与全部 8 种进阶 3D 特效海报的分块合成；堆叠类侧标注自动去重叠，展开网格走 chooseSectionGrid
-deconstructEffects.ts: 全部 11 种 3D 城市剖面特效核心引擎（0–100% 视口自适应层间距缩放、剖面剥离/亚克力晶块/真实不透明纸张 S 曲线翻页画册/螺旋雕塑塔/工程爆炸图/真实比例可分层展开 3D 地形沙盘/纸质沙盘/支持开灯关灯暖光切换的纸雕灯箱/近地穹顶的 GLSL 着色器与舞台道具）
+deconstructEffects.ts: 3D 城市剖面特效统一门面，无环再导出 deconstructLayout、deconstructPlateShader 与 deconstructStageProps
+deconstructLayout.ts: 全部 11 种 3D 展示布局的几何常量、相机预设、视口自适应层距与图板静态位姿纯数学计算层
+deconstructPlateShader.ts: 支持全部 10 种 3D 模式（景深模糊、剖面剥离、16-bit DEM 起伏、画册柔性翻页、灯箱射灯、穹顶曲率）的统一图板 GLSL 着色器材质工厂
+deconstructStageAssets.ts: 3D 舞台程序化资产工厂（CNC 地质底座几何、画册扉页与纸边纹理、亚克力晶块、近地穹顶光环）
+deconstructStageProps.ts: 全部 3D 展示特效舞台道具装配与帧更新管理器（StageEffectPropsRig / createStageEffectProps），装配 deconstructStageAssets 与 deconstructSlab
 deconstructSlab.ts: 纸质沙盘（slab）舞台道具引擎——0.98 贴合纸叠裙边（顶缘贴合 DEM、圆形圆盘底盖、有机岛屿隐藏硬裙边、起伏走 uniform 零重建）、圆形/矩形双 SDF 哑光摄影棚地面与接触阴影、博物馆标签卡、自适应地面蚀刻比例尺；被 deconstructEffects 装配
 demHeightmap.ts: 真实 30m Mapterhorn Terrarium DEM 160×120 16-bit 高程采样器，按真实水平/垂直比例缩放并自动识别平原/丘陵/盆地/山脉，驱动 3D 地形沙盘与实心底座
 deconstructRecorder.ts: 城市生长动画与循环短视频录制器（MediaRecorder MP4/WebM + 零依赖 GIF89a LZW 循环动图编码）；导出 drawStudioReelFrame 供视频导出器复用
@@ -32,7 +40,8 @@ growthFilm.ts: GHSL 建成区生长胶片捕获器——基于图板真实 bbox 
 videoExporter.ts: 确定性高清视频导出器——WebCodecs H.264 逐帧离线渲染 + mp4-muxer 封装，导出期间把 WebGL 画布切到目标分辨率并在结束后还原；不支持 WebCodecs 时由调用方回退到 deconstructRecorder
 exportPresets.ts: 社交/打印/壁纸导出尺寸预设与纸张规格
 exportTiers.ts: 导出三档规则（对齐 everycitymap.com）——社交预览（平面长边 ≤1080 / 3D 1600，带 everycitymap.com 签名）、单城高清（印刷预设原生 300 DPI，否则长边 6400）、全城通享（长边 8000）；画面内容三档一致，差异只在分辨率与签名
-holidayFrames.ts: 节日卡片画框主题、礼物标记与 Canvas 合成器
+holidayFrames.ts: 节日卡片画框主题元数据、礼物标记、矢量装饰图元及节日海报背景/页脚渲染器
+shareCardRenderer.ts: 编辑风与节日风二维码分享卡片 Canvas 渲染器（renderEditorialShareCardCanvas），复用 holidayFrames 装饰图元
 artworkz.ts: StudioState 的 URL hash 编解码与本地收藏持久化
 gpx.ts: GPX 解析、路线统计与示例路线
 reverseGeocode.ts: 客户端反向地理编码（调用 /api/reverse-geocode，失败回退策展城市/坐标），haversine 与 slug 工具
