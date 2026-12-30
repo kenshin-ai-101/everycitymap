@@ -342,27 +342,58 @@ export function createStageEffectProps(
     vertexColors: true,
     side: THREE.DoubleSide,
   });
-  const baseSlabMat = new THREE.MeshBasicMaterial({
-    color: isDarkTheme ? 0x141b27 : 0x26221e,
+  const baseTopMat = new THREE.MeshBasicMaterial({
+    color: isDarkTheme ? 0xf1efe9 : 0xfaf8f4,
+  });
+  const baseFrontMat = new THREE.MeshBasicMaterial({
+    color: isDarkTheme ? 0xe3dfd6 : 0xf0ede6,
+  });
+  const baseLeftMat = new THREE.MeshBasicMaterial({
+    color: isDarkTheme ? 0xdcd8cf : 0xeae6de,
+  });
+  const baseRightMat = new THREE.MeshBasicMaterial({
+    color: isDarkTheme ? 0xd2cec4 : 0xe2ddd4,
+  });
+  const baseBackMat = new THREE.MeshBasicMaterial({
+    color: isDarkTheme ? 0xcac5bb : 0xdbd6cc,
+  });
+  const baseBottomMat = new THREE.MeshBasicMaterial({
+    color: isDarkTheme ? 0xbfb9ae : 0xd4cec3,
   });
   const baseTrimMat = new THREE.LineBasicMaterial({
-    color: isDarkTheme ? 0x475569 : 0xb59c77,
+    color: isDarkTheme ? 0xa8a29e : 0xc4bbb0,
     transparent: true,
-    opacity: isDarkTheme ? 0.55 : 0.60,
+    opacity: isDarkTheme ? 0.50 : 0.62,
   });
-  disposables.push(plinthMat, baseSlabMat, baseTrimMat);
+  disposables.push(
+    plinthMat,
+    baseTopMat,
+    baseFrontMat,
+    baseLeftMat,
+    baseRightMat,
+    baseBackMat,
+    baseBottomMat,
+    baseTrimMat
+  );
 
   const rectBaseGeom = new THREE.BoxGeometry(PLATE_W * 1.015, 0.13, PLATE_H * 1.015);
   const rectBaseEdgesGeom = new THREE.EdgesGeometry(rectBaseGeom);
   const cylBaseGeom = new THREE.CylinderGeometry(PLATE_H * 0.49, PLATE_H * 0.49, 0.13, 72);
   disposables.push(rectBaseGeom, rectBaseEdgesGeom, cylBaseGeom);
 
-  const rectBaseMesh = new THREE.Mesh(rectBaseGeom, baseSlabMat);
+  const rectBaseMesh = new THREE.Mesh(rectBaseGeom, [
+    baseRightMat,
+    baseLeftMat,
+    baseTopMat,
+    baseBottomMat,
+    baseFrontMat,
+    baseBackMat,
+  ]);
   rectBaseMesh.position.set(0, -0.34 - 0.065, 0);
   rectBaseMesh.renderOrder = -2;
   rectBaseMesh.add(new THREE.LineSegments(rectBaseEdgesGeom, baseTrimMat));
 
-  const cylBaseMesh = new THREE.Mesh(cylBaseGeom, baseSlabMat);
+  const cylBaseMesh = new THREE.Mesh(cylBaseGeom, [baseLeftMat, baseTopMat, baseBottomMat]);
   cylBaseMesh.position.set(0, -0.34 - 0.065, 0);
   cylBaseMesh.renderOrder = -2;
   cylBaseMesh.visible = false;
