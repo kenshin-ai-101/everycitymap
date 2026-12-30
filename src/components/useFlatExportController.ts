@@ -505,11 +505,14 @@ export function useFlatExportController(
           setStatusText(renderProgressText(m, p));
         },
       });
-      const pdfBlob = await canvasToPrintPdfBlob(canvas, preset.dpi ?? 300);
+      const pdfBlob = await canvasToPrintPdfBlob(canvas, preset.dpi ?? 300, 0.96, {
+        includePrintMarks: svgPrintMarks,
+      });
       const holidaySuffix = holidayFrame !== 'none' ? `-${holidayFrame}` : '';
+      const printSuffix = svgPrintMarks ? '-print-bleed' : '';
       triggerBlobDownload(
         pdfBlob,
-        `everycitymap-${citySlug}-${themeId}${holidaySuffix}-${targetDims.width}x${targetDims.height}.pdf`
+        `everycitymap-${citySlug}-${themeId}${holidaySuffix}-${targetDims.width}x${targetDims.height}${printSuffix}.pdf`
       );
       showDownloadToast(
         fmt(m.export.downloadedToast, {

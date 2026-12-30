@@ -316,6 +316,21 @@ async function main() {
     await page.waitForTimeout(200);
     console.log('[e2e-smoke] PASS Theme Ribbon Collage & Batch ZIP modal checks');
 
+    // 4d. City Triptych (3-City Equal-Scale Studio) & Wall Mockup Preview
+    await page.waitForSelector('[data-testid="open-triptych-btn"]', { timeout: 5000 });
+    await page.locator('[data-testid="open-triptych-btn"]').click();
+    await page.waitForSelector('[data-testid="studio-triptych-modal"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="triptych-preview-stage"]', { timeout: 10000 });
+    await page.waitForSelector('[data-testid="triptych-scale-badge"]', { timeout: 5000 });
+    await page.locator('[data-testid="triptych-preset-waterCities"]').click();
+    await page.locator('[data-testid="triptych-layout-panoramic"]').click();
+    await page.locator('[data-testid="triptych-tier-8k"]').click();
+    await page.locator('[data-testid="triptych-preview-stage"] [data-testid="mockup-scene-living"]').click();
+    await page.waitForSelector('[data-testid="triptych-preview-stage"] [data-testid="mockup-stage-living"]', { timeout: 5000 });
+    await page.locator('[data-testid="studio-triptych-modal"] button[aria-label="Close"]').first().click();
+    await page.waitForTimeout(200);
+    console.log('[e2e-smoke] PASS City Triptych 3-city studio & wall mockup checks');
+
     // 5. Lazy Export Step 1 (Radius Presets + Custom Print Size + On-Demand Google Fonts) -> Step 2
     await page.locator('button[aria-label="Download"]').first().click();
     await page.waitForSelector('button:has-text("Continue")', { timeout: 15000 });

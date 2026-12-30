@@ -46,6 +46,7 @@ export interface StudioSidePanelsProps {
   onSelectTheme: (next: ThemeId) => void;
   onChangeThemeColors: (tId: ThemeId, nextColors?: ThemeColorTriplet) => void;
   onOpenContactSheet: () => void;
+  onOpenTriptych: () => void;
   onOpenThemeJson: () => void;
   layers: MapLayerVisibility;
   onToggleLayer: (
@@ -110,6 +111,7 @@ export function StudioSidePanels(props: StudioSidePanelsProps) {
           onSelectTheme={props.onSelectTheme}
           onChangeThemeColors={props.onChangeThemeColors}
           onOpenContactSheet={props.onOpenContactSheet}
+          onOpenTriptych={props.onOpenTriptych}
           onOpenThemeJson={props.onOpenThemeJson}
           onClose={onClose}
         />

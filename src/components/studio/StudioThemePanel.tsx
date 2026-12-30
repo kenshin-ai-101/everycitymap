@@ -7,7 +7,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Code2, Grid2X2, RotateCcw, Shuffle, X } from 'lucide-react';
+import { Code2, Columns3, Grid2X2, RotateCcw, Shuffle, X } from 'lucide-react';
 import {
   THEME_COLOR_SLOTS,
   THEME_COLOR_SWATCH_PRESETS,
@@ -38,6 +38,7 @@ export interface StudioThemePanelProps {
   onSelectTheme: (next: ThemeId) => void;
   onChangeThemeColors: (tId: ThemeId, colors?: ThemeColorTriplet) => void;
   onOpenContactSheet: () => void;
+  onOpenTriptych: () => void;
   onOpenThemeJson: () => void;
   onClose: () => void;
 }
@@ -51,6 +52,7 @@ export function StudioThemePanel({
   onSelectTheme,
   onChangeThemeColors,
   onOpenContactSheet,
+  onOpenTriptych,
   onOpenThemeJson,
   onClose,
 }: StudioThemePanelProps) {
@@ -93,32 +95,47 @@ export function StudioThemePanel({
         </div>
       </div>
 
-      <div className="mb-3 grid grid-cols-2 gap-1.5">
+      <div className="mb-3 space-y-1.5">
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            data-testid="open-contact-sheet-btn"
+            onClick={onOpenContactSheet}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+              isDarkUi
+                ? 'border-white/14 bg-white/[0.06] hover:bg-white/14'
+                : 'border-black/10 bg-black/[0.03] hover:bg-black/[0.07]'
+            }`}
+          >
+            <Grid2X2 className="h-3.5 w-3.5 opacity-80" />
+            <span className="truncate">{m.studio.compareThemes}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="open-theme-json-btn"
+            onClick={onOpenThemeJson}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+              isDarkUi
+                ? 'border-white/14 bg-white/[0.06] hover:bg-white/14'
+                : 'border-black/10 bg-black/[0.03] hover:bg-black/[0.07]'
+            }`}
+          >
+            <Code2 className="h-3.5 w-3.5 opacity-80" />
+            <span className="truncate">{m.studio.themeJson}</span>
+          </button>
+        </div>
         <button
           type="button"
-          data-testid="open-contact-sheet-btn"
-          onClick={onOpenContactSheet}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+          data-testid="open-triptych-btn"
+          onClick={onOpenTriptych}
+          className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
             isDarkUi
               ? 'border-white/14 bg-white/[0.06] hover:bg-white/14'
               : 'border-black/10 bg-black/[0.03] hover:bg-black/[0.07]'
           }`}
         >
-          <Grid2X2 className="h-3.5 w-3.5 opacity-80" />
-          <span className="truncate">{m.studio.compareThemes}</span>
-        </button>
-        <button
-          type="button"
-          data-testid="open-theme-json-btn"
-          onClick={onOpenThemeJson}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
-            isDarkUi
-              ? 'border-white/14 bg-white/[0.06] hover:bg-white/14'
-              : 'border-black/10 bg-black/[0.03] hover:bg-black/[0.07]'
-          }`}
-        >
-          <Code2 className="h-3.5 w-3.5 opacity-80" />
-          <span className="truncate">{m.studio.themeJson}</span>
+          <Columns3 className="h-3.5 w-3.5 opacity-80" />
+          <span className="truncate">{m.studio.triptychEntryBtn}</span>
         </button>
       </div>
 

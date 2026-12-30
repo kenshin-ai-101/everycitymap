@@ -77,6 +77,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
   const [themeColorOverrides, setThemeColorOverrides] = useState<ThemeColorOverrides>({});
   const [expandedColorThemeId, setExpandedColorThemeId] = useState<ThemeId | null>(null);
   const [contactSheetOpen, setContactSheetOpen] = useState(false);
+  const [triptychOpen, setTriptychOpen] = useState(false);
   const [themeJsonOpen, setThemeJsonOpen] = useState(false);
   const [mode, setMode] = useState<'2d' | '3d'>(initialMode);
   const [camera, setCamera] = useState<CameraState>({
@@ -441,6 +442,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
           onSelectTheme={setThemeId}
           onChangeThemeColors={handleChangeThemeColors}
           onOpenContactSheet={() => setContactSheetOpen(true)}
+          onOpenTriptych={() => setTriptychOpen(true)}
           onOpenThemeJson={() => setThemeJsonOpen(true)}
           layers={layers}
           onToggleLayer={(key) => setLayers((prev) => ({ ...prev, [key]: !prev[key] }))}
@@ -595,6 +597,13 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
           setThemeId(nextId);
           setExpandedColorThemeId(null);
         }}
+        triptychOpen={triptychOpen}
+        onOpenTriptych={() => {
+          setCompareOpen(false);
+          setCompareThematicOverride(null);
+          setTriptychOpen(true);
+        }}
+        onCloseTriptych={() => setTriptychOpen(false)}
         themeJsonOpen={themeJsonOpen}
         onCloseThemeJson={() => setThemeJsonOpen(false)}
         onApplyImportedTheme={(baseTheme, colors) => {

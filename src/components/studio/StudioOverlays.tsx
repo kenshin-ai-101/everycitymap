@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 next/dynamic 按需懒加载 ../CitySearchModal、../ShareModal、../AreaCropOverlay、../ExportStudioOverlay、../ThemeContactSheetModal、../ThemeJsonModal、../DeconstructView 与 ./StudioCompareOverlay，依赖 ../I18nProvider 与 @/lib/themes
+ * [INPUT]: 依赖 next/dynamic 按需懒加载 ../CitySearchModal、../ShareModal、../AreaCropOverlay、../ExportStudioOverlay、../ThemeContactSheetModal、../ThemeJsonModal、../DeconstructView、./StudioCompareOverlay 与 ./StudioTriptychModal，依赖 ../I18nProvider 与 @/lib/themes
  * [OUTPUT]: 对外提供 StudioOverlays，按需挂载 Studio 所有全屏弹窗、分屏卷帘对比与 3D 剖面视图
  * [POS]: components/studio 的覆层与弹窗容器，由 StudioWorkspace 装配并按需拆分重型弹窗包体
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -63,6 +63,10 @@ const StudioCompareOverlay = dynamic(
   () => import('./StudioCompareOverlay').then((mod) => mod.StudioCompareOverlay),
   { ssr: false }
 );
+const StudioTriptychModal = dynamic(
+  () => import('./StudioTriptychModal').then((mod) => mod.StudioTriptychModal),
+  { ssr: false }
+);
 
 export interface StudioOverlaysProps {
   citySlug: string;
@@ -109,6 +113,9 @@ export interface StudioOverlaysProps {
   contactSheetOpen: boolean;
   onCloseContactSheet: () => void;
   onSelectThemeFromSheet: (nextId: ThemeId) => void;
+  triptychOpen: boolean;
+  onOpenTriptych: () => void;
+  onCloseTriptych: () => void;
   themeJsonOpen: boolean;
   onCloseThemeJson: () => void;
   onApplyImportedTheme: (baseTheme: ThemeId, colors: ThemeColorTriplet, name: string) => void;
@@ -180,6 +187,9 @@ export function StudioOverlays(props: StudioOverlaysProps) {
     contactSheetOpen,
     onCloseContactSheet,
     onSelectThemeFromSheet,
+    triptychOpen,
+    onOpenTriptych,
+    onCloseTriptych,
     themeJsonOpen,
     onCloseThemeJson,
     onApplyImportedTheme,
@@ -220,6 +230,7 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           subscribeLeftMapMove={subscribeLeftMapMove}
           onSwapLeftTheme={onSwapLeftTheme}
           onSyncCompareThematic={onSyncCompareThematic}
+          onOpenTriptych={onOpenTriptych}
           onClose={onCloseCompare}
         />
       )}
@@ -302,6 +313,22 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           themeColorOverrides={themeColorOverrides}
           isDarkUi={isDarkUi}
           onSelectTheme={onSelectThemeFromSheet}
+          onDownloadedToast={showToast}
+        />
+      )}
+
+      {triptychOpen && (
+        <StudioTriptychModal
+          open={triptychOpen}
+          onClose={onCloseTriptych}
+          citySlug={citySlug}
+          cityName={cityName}
+          country={country}
+          camera={camera}
+          layers={layers}
+          activeThemeId={themeId}
+          themeColorOverrides={themeColorOverrides}
+          isDarkUi={isDarkUi}
           onDownloadedToast={showToast}
         />
       )}

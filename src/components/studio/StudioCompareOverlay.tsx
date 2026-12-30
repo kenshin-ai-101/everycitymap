@@ -69,6 +69,7 @@ export interface StudioCompareOverlayProps {
   subscribeLeftMapMove: (fn: (cam: CameraState) => void) => () => void;
   onSwapLeftTheme: (nextLeftTheme: ThemeId) => void;
   onSyncCompareThematic: (override: ThematicState | null) => void;
+  onOpenTriptych?: () => void;
   onClose: () => void;
 }
 
@@ -117,6 +118,7 @@ export function StudioCompareOverlay({
   subscribeLeftMapMove,
   onSwapLeftTheme,
   onSyncCompareThematic,
+  onOpenTriptych,
   onClose,
 }: StudioCompareOverlayProps) {
   const { m } = useI18n();
@@ -544,6 +546,7 @@ export function StudioCompareOverlay({
         onOpenRightCitySearch={() => setRightSearchOpen(true)}
         onToggleRightPanMode={() => setRightPanMode((v) => !v)}
         onRecenterRightCity={() => setRightCenterOverride(null)}
+        onOpenTriptych={onOpenTriptych}
         onOpenExportModal={() => setExportModalOpen(true)}
         onClose={onClose}
       />

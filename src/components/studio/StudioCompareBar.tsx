@@ -8,6 +8,7 @@
 
 import {
   ArrowLeftRight,
+  Columns3,
   Download,
   Globe2,
   History,
@@ -43,6 +44,7 @@ export interface StudioCompareBarProps {
   onOpenRightCitySearch: () => void;
   onToggleRightPanMode: () => void;
   onRecenterRightCity: () => void;
+  onOpenTriptych?: () => void;
   onOpenExportModal: () => void;
   onClose: () => void;
 }
@@ -64,6 +66,7 @@ export function StudioCompareBar({
   onOpenRightCitySearch,
   onToggleRightPanMode,
   onRecenterRightCity,
+  onOpenTriptych,
   onOpenExportModal,
   onClose,
 }: StudioCompareBarProps) {
@@ -231,6 +234,22 @@ export function StudioCompareBar({
       )}
 
       <div className="mx-0.5 h-5 w-px bg-current opacity-15" />
+
+      {onOpenTriptych && (
+        <button
+          type="button"
+          data-testid="compare-open-triptych-btn"
+          onClick={onOpenTriptych}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+            isDarkUi
+              ? 'border-white/15 bg-white/8 text-white hover:bg-white/16'
+              : 'border-black/12 bg-black/[0.04] text-neutral-900 hover:bg-black/[0.08]'
+          }`}
+        >
+          <Columns3 className="h-3.5 w-3.5" />
+          <span>{m.studio.triptychShortBtn}</span>
+        </button>
+      )}
 
       <button
         type="button"

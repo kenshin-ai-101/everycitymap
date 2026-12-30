@@ -88,6 +88,12 @@ import {
   computeRibbonBandPolygon,
 } from '@/lib/themeRibbonRenderer';
 import { buildSinglePagePrintPdf } from '@/lib/pdfExport';
+import {
+  TRIPTYCH_PRESETS,
+  TRIPTYCH_TIERS,
+  computeTriptychGeometry,
+  computeTriptychPanelCameras,
+} from '@/lib/triptychPosterRenderer';
 import { parseProjectFile, serializeProjectFile } from '@/lib/projectFile';
 import {
   buildMapStyle,
@@ -759,6 +765,58 @@ test('mapScale & pdfExport: equal-scale latitude zoom compensation and valid 300
   assert.ok(text.includes('/Filter /DCTDecode'));
   assert.ok(text.includes('xref\n0 6\n'));
   assert.ok(text.trimEnd().endsWith('%%EOF'));
+
+  // Print-ready 3mm bleed PDF: emits /MediaBox, /BleedBox, /TrimBox & vector crop/registration marks
+  const bleedPdf = buildSinglePagePrintPdf(fakeJpeg, 2550, 3578, 300, {
+    includePrintMarks: true,
+    bleedMm: 3,
+    trimWidthPx: 2480,
+    trimHeightPx: 3508,
+  });
+  const bleedText = new TextDecoder('latin1').decode(bleedPdf);
+  assert.ok(bleedText.includes('/MediaBox [0 0 651.89 898.61]'), `Unexpected MediaBox in: ${bleedText}`);
+  assert.ok(bleedText.includes('/BleedBox [19.84 19.84 632.05 878.77]'), 'Expected exact 3mm BleedBox');
+  assert.ok(bleedText.includes('/TrimBox [28.35 28.35 623.54 870.26]'), 'Expected exact A4 TrimBox');
+  assert.ok(bleedText.includes('0.35 w\n0 0 0 RG'), 'Expected vector crop/registration mark style');
+  assert.ok(bleedText.includes(' c S\n'), 'Expected cubic Bezier registration circles');
+
+  // City Triptych geometry, curated presets, and 1:1 equal-scale camera conversion
+  assert.equal(TRIPTYCH_PRESETS.length, 4);
+  assert.deepEqual(
+    TRIPTYCH_TIERS.map((t) => t.id),
+    ['1080p', '4k', '8k']
+  );
+  assert.equal(TRIPTYCH_TIERS[2].width, 7680);
+  for (const preset of TRIPTYCH_PRESETS) {
+    assert.equal(preset.slugs.length, 3);
+    for (const s of preset.slugs) {
+      assert.ok(getCityBySlug(s), `Missing curated triptych city slug: ${s}`);
+    }
+  }
+  const galGeom = computeTriptychGeometry(4320, 2160, 'gallery');
+  const panoGeom = computeTriptychGeometry(4320, 2160, 'panoramic');
+  assert.equal(galGeom.panels.length, 3);
+  assert.ok(galGeom.gap > panoGeom.gap);
+  assert.equal(galGeom.panels[0].w, galGeom.panels[1].w);
+  assert.equal(galGeom.panels[1].w, galGeom.panels[2].w);
+  assert.ok(galGeom.panels[2].x + galGeom.panels[2].w < 4320);
+
+  const tokyo = getCityBySlug('tokyo')!;
+  const paris = getCityBySlug('paris')!;
+  const singapore = getCityBySlug('singapore')!;
+  const { cameras: eqCams, scaleSpanLabel } = computeTriptychPanelCameras(
+    [
+      { ...tokyo, themeId: 'paper' },
+      { ...paris, themeId: 'terracotta' },
+      { ...singapore, themeId: 'midnight' },
+    ],
+    12,
+    true
+  );
+  assert.equal(eqCams[0].zoom, 12);
+  assert.ok(eqCams[1].zoom < 12, 'Higher latitude Paris needs lower Mercator zoom for 1:1 scale');
+  assert.ok(eqCams[2].zoom > 12, 'Equatorial Singapore needs higher Mercator zoom for 1:1 scale');
+  assert.ok(scaleSpanLabel.endsWith('km') || scaleSpanLabel.endsWith('m'));
 
   const panned = panCoordsByScreenDelta(35.68, 139.75, 12, 0, 120, -60);
   assert.ok(panned.lng < 139.75 && panned.lat < 35.68, 'Right+up drag should pan map west+south');

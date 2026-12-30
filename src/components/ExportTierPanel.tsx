@@ -228,7 +228,7 @@ export function ExportTierPanel({
           </div>
         )}
 
-        {onDownloadSvg && onToggleSvgPrintMarks && (
+        {(onDownloadPdf || onDownloadSvg) && onToggleSvgPrintMarks && (
           <button
             type="button"
             disabled={busy}
