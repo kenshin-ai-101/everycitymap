@@ -218,6 +218,7 @@ export function StudioWorkspace({
   const [themeId, setThemeId] = useState<ThemeId>(initialTheme);
   const [themeColorOverrides, setThemeColorOverrides] = useState<ThemeColorOverrides>({});
   const [activeStudioColorSlot, setActiveStudioColorSlot] = useState<0 | 1 | 2>(0);
+  const [expandedColorThemeId, setExpandedColorThemeId] = useState<ThemeId | null>(null);
   const [mode, setMode] = useState<'2d' | '3d'>(initialMode);
   const [camera, setCamera] = useState<CameraState>({
     lng: defaultLng,
@@ -1517,7 +1518,10 @@ export function StudioWorkspace({
                     onClick={() => {
                       const others = THEMES.filter((t) => t.id !== themeId);
                       const picked = others[Math.floor(Math.random() * others.length)];
-                      if (picked) setThemeId(picked.id);
+                      if (picked) {
+                        setThemeId(picked.id);
+                        setExpandedColorThemeId(null);
+                      }
                     }}
                     className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium opacity-70 transition hover:bg-current/10 hover:opacity-100"
                   >
@@ -1542,14 +1546,13 @@ export function StudioWorkspace({
                     <div className="space-y-1">
                       {THEMES.filter((t) => t.category === cat).map((t) => {
                         const active = t.id === themeId;
+                        const colorOpen = active && expandedColorThemeId === t.id;
                         const dots = getEffectiveThemeColors(t.id, themeColorOverrides[t.id]);
                         const hasOverride = Boolean(themeColorOverrides[t.id]);
                         return (
                           <div key={t.id}>
-                            <button
-                              type="button"
-                              onClick={() => setThemeId(t.id)}
-                              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
+                            <div
+                              className={`flex w-full items-center gap-1 rounded-xl px-1.5 py-1 transition ${
                                 active
                                   ? theme.isDarkUi
                                     ? 'bg-white/14'
@@ -1557,16 +1560,50 @@ export function StudioWorkspace({
                                   : 'hover:bg-current/5'
                               }`}
                             >
-                              <ThemeSwatch themeId={t.id} size="sm" />
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-semibold leading-tight">
-                                  {m.themes[t.id].name}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setThemeId(t.id);
+                                  if (t.id !== themeId) setExpandedColorThemeId(null);
+                                }}
+                                className="flex min-w-0 flex-1 items-center gap-2.5 px-1 py-1 text-left"
+                              >
+                                <ThemeSwatch themeId={t.id} size="sm" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-xs font-semibold leading-tight">
+                                    {m.themes[t.id].name}
+                                  </div>
+                                  <div className="truncate text-[11px] opacity-60">
+                                    {m.themes[t.id].subtitle}
+                                  </div>
                                 </div>
-                                <div className="truncate text-[11px] opacity-60">
-                                  {m.themes[t.id].subtitle}
-                                </div>
-                              </div>
-                              <span className="flex shrink-0 items-center gap-1">
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={active ? 'toggle-color-settings' : undefined}
+                                title={m.studio.threeColorSettings}
+                                aria-label={m.studio.threeColorSettings}
+                                aria-expanded={colorOpen}
+                                onClick={() => {
+                                  if (!active) {
+                                    setThemeId(t.id);
+                                    setExpandedColorThemeId(null);
+                                  } else {
+                                    setExpandedColorThemeId((cur) => (cur === t.id ? null : t.id));
+                                  }
+                                }}
+                                className={`flex shrink-0 items-center gap-1 rounded-full px-1.5 py-1 transition ${
+                                  colorOpen
+                                    ? theme.isDarkUi
+                                      ? 'bg-white/18 ring-1 ring-white/25'
+                                      : 'bg-black/10 ring-1 ring-black/15'
+                                    : active
+                                      ? theme.isDarkUi
+                                        ? 'hover:bg-white/14'
+                                        : 'hover:bg-black/8'
+                                      : ''
+                                }`}
+                              >
                                 {dots.map((hex, dIdx) => (
                                   <span
                                     key={dIdx}
@@ -1576,10 +1613,10 @@ export function StudioWorkspace({
                                     style={{ backgroundColor: hex }}
                                   />
                                 ))}
-                              </span>
-                            </button>
+                              </button>
+                            </div>
 
-                            {active && (
+                            {colorOpen && (
                               <div
                                 className={`mx-1 my-1.5 rounded-xl border p-2 ${
                                   theme.isDarkUi
