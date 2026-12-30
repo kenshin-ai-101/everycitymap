@@ -66,7 +66,8 @@ artworkz.ts: StudioState（含路网粗细、暗黑霓虹发光、自定义地�
 gpx.ts: GPX 解析、路线统计与示例路线
 reverseGeocode.ts: 客户端反向地理编码（调用 /api/reverse-geocode，失败回退策展城市/坐标），haversine 与 slug 工具
 reverseGeocodeParser.ts: 反向地理编码纯数据与多源解析层（直辖市词典、8 语言兜底文案、行政区后缀清洗、BigDataCloud 与 Nominatim 城市级解析器），被 /api/reverse-geocode 与单测消费
-apiGuard.ts: 服务端 API 边缘缓存策略、有界 LRU+TTL 内存缓存、按 IP 滑动窗口限流与严格经纬度/Web Mercator 边界校验器，被全部 5 条 /api/* 路由复用
+apiGuard.ts: 服务端 API 边缘缓存策略（含 ogCard 7 天 CDN 缓存）、有界 LRU+TTL 内存缓存、按 IP 滑动窗口限流与严格经纬度/Web Mercator 边界校验器，被全部 6 条 /api/* 路由复用
+ogCardModel.ts: 动态 OG 社交分享卡纯数据与确定性城市矢量纹理模型（零 DOM/Next 依赖），统一生成品牌主卡、单城画廊卡与三城联画卡的 URL 与构图数据，被 /api/og 与页面 generateMetadata 消费
 mapProtocols.ts: MapLibre 自定义协议注册中心——relief（Imhof 晕渲）、vtdense（密集分区）、vtfood（饮食点）、vtpubliclife（公共生活设施）、contour（等高线）；专题瓦片生产逻辑在 thematic/
 webglSupport.ts: MapLibre 专属 WebGL2 分级降级工厂与错误详情提取器（无 Three.js 依赖），被 MapCanvas、deconstructCapture、exportEngine 与 ThemeContactSheetModal 复用
 webglThreeSupport.ts: Three.js 专属 WebGLRenderer 分级降级工厂，仅被 3D 剖面舞台装配模块按需加载

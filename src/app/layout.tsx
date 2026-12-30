@@ -1,13 +1,14 @@
 /**
- * [INPUT]: 依赖 next/font/google 字体、@/components/I18nProvider、@/lib/themes 的 DECONSTRUCT_LAYER_COUNT 与 ./globals.css
- * [OUTPUT]: 导出站点 metadata 与默认 RootLayout，挂载全局字体变量与多语言上下文
+ * [INPUT]: 依赖 next/font/google 字体、@/components/I18nProvider、@/lib/themes 的 DECONSTRUCT_LAYER_COUNT/THEMES、@/lib/ogCardModel 与 ./globals.css
+ * [OUTPUT]: 导出站点 metadata（含 OpenGraph / Twitter 动态 /api/og 大图）与默认 RootLayout，挂载全局字体变量与多语言上下文
  * [POS]: app 根布局，包裹所有 App Router 页面并维持 SSR/CSR 一致水合壳层
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { Metadata } from 'next';
 import { Fira_Mono, Merriweather, Open_Sans } from 'next/font/google';
 import { I18nProvider } from '@/components/I18nProvider';
-import { DECONSTRUCT_LAYER_COUNT } from '@/lib/themes';
+import { buildOgImageUrl } from '@/lib/ogCardModel';
+import { DECONSTRUCT_LAYER_COUNT, THEMES } from '@/lib/themes';
 import './globals.css';
 
 const merriweather = Merriweather({
@@ -31,10 +32,33 @@ const firaMono = Fira_Mono({
   display: 'swap',
 });
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://everycitymap.com';
+const DEFAULT_OG_IMAGE = buildOgImageUrl();
+
 export const metadata: Metadata = {
-  title: 'Custom City Map & Poster Maker · 2D, 3D & 8000px PNG · EveryCityMap',
-  description:
-    `Create custom city maps and printable posters in eight signature themes. Explore any city worldwide in 2D or 3D, peel a ${DECONSTRUCT_LAYER_COUNT}-layer city section from underground metro to the street network, import GPX routes, and export high-resolution PNGs up to 8000px.`,
+  metadataBase: new URL(SITE_URL),
+  title: 'Custom City Map & Poster Maker · 2D, 3D, Vector SVG & 8K PNG · EveryCityMap',
+  description: `Create custom city maps and print-ready posters in ${THEMES.length} curated themes. Explore any city worldwide in 2D or 3D, peel a ${DECONSTRUCT_LAYER_COUNT}-layer relief diorama, build 1:1 3-city triptychs, and export 8K PNG, layered Vector SVG, or 300 DPI bleed PDF.`,
+  openGraph: {
+    type: 'website',
+    siteName: 'EveryCityMap',
+    title: 'EveryCityMap · Archival City Map & 3D Relief Poster Studio',
+    description: `Design custom city maps in ${THEMES.length} art themes with 8K PNG, layered Vector SVG, 300 DPI bleed PDF, and 3-city triptychs.`,
+    images: [
+      {
+        url: DEFAULT_OG_IMAGE,
+        width: 1200,
+        height: 630,
+        alt: 'EveryCityMap — Custom City Map & Poster Studio',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'EveryCityMap · Custom City Map & 3D Relief Poster Studio',
+    description: `Create custom city maps in ${THEMES.length} curated themes with 8K PNG, Vector SVG & 300 DPI print PDF.`,
+    images: [DEFAULT_OG_IMAGE],
+  },
 };
 
 export default function RootLayout({

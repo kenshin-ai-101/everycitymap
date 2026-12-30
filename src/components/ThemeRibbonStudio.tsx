@@ -7,7 +7,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Download, FileText, Loader2, Sparkles } from 'lucide-react';
+import { Crop, Download, FileText, Loader2, Sparkles } from 'lucide-react';
 import { formatCoordinates, triggerBlobDownload } from '@/lib/exportPackaging';
 import { canvasToPrintPdfBlob } from '@/lib/pdfExport';
 import {
@@ -59,6 +59,7 @@ export function ThemeRibbonStudio({
   const [angle, setAngle] = useState<RibbonBandAngle>('diagonal');
   const [darkFrame, setDarkFrame] = useState(false);
   const [hdQuality, setHdQuality] = useState<'4k' | 'instant'>('4k');
+  const [printMarks, setPrintMarks] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [exporting, setExporting] = useState<'png' | 'pdf' | null>(null);
   const [renderProgress, setRenderProgress] = useState<{ done: number; total: number } | null>(null);
@@ -133,8 +134,14 @@ export function ThemeRibbonStudio({
       const slug = selectedThemes.join('-');
       const suffix = hdQuality === '4k' ? '-4k' : '';
       if (format === 'pdf') {
-        const pdfBlob = await canvasToPrintPdfBlob(canvas, 300);
-        triggerBlobDownload(pdfBlob, `everycitymap-${citySlug}-ribbon-${slug}${suffix}.pdf`);
+        const pdfBlob = await canvasToPrintPdfBlob(canvas, 300, 0.96, {
+          includePrintMarks: printMarks,
+        });
+        const printSuffix = printMarks ? '-print-bleed' : '';
+        triggerBlobDownload(
+          pdfBlob,
+          `everycitymap-${citySlug}-ribbon-${slug}${suffix}${printSuffix}.pdf`
+        );
       } else {
         const pngBlob = await new Promise<Blob | null>((resolve) =>
           canvas.toBlob((b) => resolve(b), 'image/png')
@@ -305,7 +312,30 @@ export function ThemeRibbonStudio({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 pt-2">
+        <div className="space-y-2 pt-2">
+          <button
+            type="button"
+            disabled={exporting !== null}
+            data-testid="ribbon-print-marks-toggle"
+            aria-pressed={printMarks}
+            onClick={() => setPrintMarks((v) => !v)}
+            className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-[11px] font-medium transition disabled:opacity-50 ${
+              printMarks
+                ? isDarkUi
+                  ? 'border-white bg-white/12'
+                  : 'border-neutral-950 bg-neutral-950/6'
+                : 'border-current/12 opacity-75 hover:opacity-100'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Crop className="h-3.5 w-3.5" />
+              <span>{m.export.svgPrintMarksLabel}</span>
+            </span>
+            <span className="rounded-full bg-current/12 px-2 py-0.5 text-[10px] font-semibold">
+              {printMarks ? '3mm ON' : 'OFF'}
+            </span>
+          </button>
+          <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             data-testid="ribbon-download-png-btn"
@@ -346,6 +376,7 @@ export function ThemeRibbonStudio({
                 : m.export.btnDownloadPdf}
             </span>
           </button>
+          </div>
         </div>
       </div>
     </div>

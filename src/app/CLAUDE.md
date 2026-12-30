@@ -2,14 +2,15 @@
 > L2 | 父级: /CLAUDE.md
 
 成员清单
-layout.tsx: 根布局，挂载 I18nProvider；`<html lang>` 由 Provider 在客户端同步
+layout.tsx: 根布局，挂载 I18nProvider 与站点默认 OpenGraph/Twitter 动态 /api/og 元信息；`<html lang>` 由 Provider 在客户端同步
 page.tsx: 首页，渲染 HomeExperience
 studio/page.tsx: 默认城市 Studio 入口
-studio/[slug]/page.tsx: 指定城市 Studio，透传 query（theme/mode/lat/lng 等）给 StudioWorkspace
-city/[slug]/page.tsx: 城市指南 SSG（generateStaticParams 覆盖 65 座策展城市），交互部分委托 CityGuideClient
+studio/[slug]/page.tsx: 指定城市 Studio，按城市与主题生成动态 OG 预览元信息并透传 query（theme/mode/lat/lng 等）给 StudioWorkspace
+city/[slug]/page.tsx: 城市指南 SSG（generateStaticParams 覆盖 65 座策展城市 + 每城专属动态 /api/og 元信息），交互部分委托 CityGuideClient
 cities/page.tsx: 城市目录页（按大洲分组）
 random/page.tsx: 随机跳转到某座策展城市
 tools/print-size-calculator/page.tsx: 打印尺寸 / PPI 计算器
+api/og/route.tsx: 边缘动态 1200×630 PNG 社交分享 OG 大图路由（基于 next/og ImageResponse，支持品牌主卡/单城画廊卡/三城联画卡，经 apiGuard 限流与 7 天 CDN 缓存加固）
 api/reverse-geocode/route.ts: 零密钥多语言反向地理编码，BigDataCloud + Nominatim + 多语言 Wikipedia 摘要，按 lang+坐标缓存，8 语言统一精确至城市级
 api/city-boundary/route.ts: 按所选城市从 Nominatim 取行政边界 GeoJSON，经 apiGuard 限流、有界缓存与边缘缓存头加固，用于城市扩张专题遮罩
 api/ghsl-tile/route.ts: 校验年份与瓦片边界后由 ghslCog 渲染 PNG 并缓存；?probe=1 返回数据源状态，无数据时以空响应隔离

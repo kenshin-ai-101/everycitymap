@@ -110,6 +110,11 @@ import {
   ringsToSvgPolygonPath,
 } from '@/lib/svgPosterBuilder';
 import {
+  buildOgImageUrl,
+  generateDeterministicCityArt,
+  resolveOgCardModel,
+} from '@/lib/ogCardModel';
+import {
   BoundedTtlCache,
   buildEdgeCacheHeaders,
   buildRateLimitHeaders,
@@ -598,6 +603,34 @@ test('apiGuard: bounded LRU+TTL cache, sliding-window rate limiter, edge headers
   assert.ok(boundaryHeaders['Cache-Control'].includes('s-maxage=604800'));
   const tideHeaders = buildEdgeCacheHeaders(EDGE_CACHE_POLICIES.cityTide);
   assert.ok(tideHeaders['Cache-Control'].includes('s-maxage=900'));
+  const ogHeaders = buildEdgeCacheHeaders(EDGE_CACHE_POLICIES.ogCard);
+  assert.ok(ogHeaders['Cache-Control'].includes('s-maxage=604800'));
+
+  // Dynamic /api/og card model & deterministic city map art
+  assert.equal(buildOgImageUrl(), '/api/og');
+  assert.equal(buildOgImageUrl({ city: 'Tokyo', theme: 'cyberpunk' }), '/api/og?city=tokyo&theme=cyberpunk');
+  assert.equal(
+    buildOgImageUrl({ mode: 'triptych', cities: ['tokyo', 'paris', 'newyork'], title: 'HOME · LIFE' }),
+    '/api/og?mode=triptych&cities=tokyo%2Cparis%2Cnewyork&title=HOME+%C2%B7+LIFE'
+  );
+  assert.equal(resolveOgCardModel({}).variant, 'brand');
+  const tokyoCard = resolveOgCardModel({ city: 'tokyo', theme: 'cyberpunk' });
+  assert.equal(tokyoCard.variant, 'city');
+  assert.equal(tokyoCard.primaryCity.themeId, 'cyberpunk');
+  assert.equal(tokyoCard.primaryCity.isDarkUi, true);
+  const tripCard = resolveOgCardModel({
+    mode: 'triptych',
+    cities: 'venice,amsterdam,stockholm',
+    title: 'WATER CITIES',
+  });
+  assert.equal(tripCard.variant, 'triptych');
+  assert.equal(tripCard.headline, 'WATER CITIES');
+  assert.equal(tripCard.triptychCities?.length, 3);
+  const artA1 = generateDeterministicCityArt('tokyo');
+  const artA2 = generateDeterministicCityArt('tokyo');
+  const artB = generateDeterministicCityArt('paris');
+  assert.deepEqual(artA1, artA2, 'City OG vector art must be deterministic for edge caching');
+  assert.notEqual(artA1.motorwayPath, artB.motorwayPath, 'Different cities should yield distinct OG silhouettes');
 });
 
 test('customStoryPins: sanitizes coordinates, builds GeoJSON with journey line, and converts to 3D spatial story pins', () => {

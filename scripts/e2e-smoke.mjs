@@ -82,7 +82,27 @@ async function verifyApiGuards(baseUrl) {
   ) {
     throw new Error(`[api-guard] Unexpected /api/city-tide ok headers: status=${okTide.status} cc=${cc} cdn=${cdn}`);
   }
-  console.log('[e2e-smoke] PASS /api/* guard checks (boundary=400/rl30, tide=400/200/s-maxage=900)');
+  const ogRes = await fetch(`${baseUrl}/api/og?city=tokyo&theme=cyberpunk`);
+  const ogBuf = Buffer.from(await ogRes.arrayBuffer());
+  const isPng =
+    ogBuf.length > 5000 &&
+    ogBuf[0] === 0x89 &&
+    ogBuf[1] === 0x50 &&
+    ogBuf[2] === 0x4e &&
+    ogBuf[3] === 0x47;
+  if (
+    ogRes.status !== 200 ||
+    !ogRes.headers.get('content-type')?.includes('image/png') ||
+    !ogRes.headers.get('cache-control')?.includes('s-maxage=604800') ||
+    !isPng
+  ) {
+    throw new Error(
+      `[api-guard] Unexpected /api/og response: status=${ogRes.status}, bytes=${ogBuf.length}`
+    );
+  }
+  console.log(
+    `[e2e-smoke] PASS /api/* guard & /api/og PNG checks (boundary=400/rl30, tide=200/s-maxage=900, og=${ogBuf.length}B)`
+  );
 }
 
 async function main() {
@@ -313,6 +333,9 @@ async function main() {
     await page.locator('[data-testid="ribbon-preset-coastalInk"]').click();
     await page.locator('[data-testid="ribbon-angle-vertical"]').click();
     await page.locator('[data-testid="ribbon-angle-diagonal"]').click();
+    await page.waitForSelector('[data-testid="ribbon-print-marks-toggle"]', { timeout: 5000 });
+    await page.locator('[data-testid="ribbon-print-marks-toggle"]').click();
+    await page.locator('[data-testid="ribbon-print-marks-toggle"]').click();
     await page.waitForSelector('[data-testid="ribbon-download-png-btn"]', { timeout: 5000 });
     await page.waitForSelector('[data-testid="ribbon-download-pdf-btn"]', { timeout: 5000 });
     await page.locator('[data-testid="theme-contact-sheet-modal"] button[aria-label="Close"]').first().click();

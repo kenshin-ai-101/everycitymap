@@ -44,6 +44,12 @@ export const EDGE_CACHE_POLICIES = {
     edgeMaxAge: 900,
     staleWhileRevalidate: 3_600,
   },
+  /** 动态 OG 社交分享图：浏览器 1 小时，边缘 CDN 7 天，SWR 30 天 */
+  ogCard: {
+    browserMaxAge: 3_600,
+    edgeMaxAge: 604_800,
+    staleWhileRevalidate: 2_592_000,
+  },
 } as const satisfies Record<string, CachePolicySpec>;
 
 export function buildEdgeCacheHeaders(

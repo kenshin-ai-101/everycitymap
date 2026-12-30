@@ -1,0 +1,283 @@
+/**
+ * [INPUT]: 依赖 ./cities 的 getCityBySlug/CURATED_CITIES、./themes 的 THEMES/getTheme 与 ./types
+ * [OUTPUT]: 对外提供 OgCardVariant、OgCardCityItem、OgCardModel、OgMapArtGeometry、OgImageQueryParams、buildOgImageUrl、generateDeterministicCityArt 与 resolveOgCardModel
+ * [POS]: lib 的动态 OG 社交分享卡纯数据与确定性地图矢量纹理模型（零 DOM/Next/打包依赖），被 /api/og 路由、页面 generateMetadata 与单元测试共同消费
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+import { CURATED_CITIES, getCityBySlug } from './cities';
+import { DECONSTRUCT_LAYER_COUNT, THEMES, getTheme } from './themes';
+import type { ThemeId } from './types';
+
+function formatOgCoordinates(lat: number, lng: number): string {
+  const ns = lat >= 0 ? 'N' : 'S';
+  const ew = lng >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(4)}° ${ns}  ·  ${Math.abs(lng).toFixed(4)}° ${ew}`;
+}
+
+export type OgCardVariant = 'brand' | 'city' | 'triptych';
+
+export interface OgImageQueryParams {
+  city?: string;
+  theme?: string;
+  mode?: 'triptych';
+  cities?: string[];
+  title?: string;
+}
+
+export interface OgCardCityItem {
+  slug: string;
+  name: string;
+  country: string;
+  coordinatesText: string;
+  themeId: ThemeId;
+  themeName: string;
+  isDarkUi: boolean;
+  palette: {
+    background: string;
+    water: string;
+    park: string;
+    buildingFill: string;
+    roadMinor: string;
+    roadPrimary: string;
+    roadMotorway: string;
+    ink: string;
+    mutedInk: string;
+  };
+  swatches: [string, string, string];
+}
+
+export interface OgCardModel {
+  variant: OgCardVariant;
+  headline: string;
+  subtitle: string;
+  badge: string;
+  primaryCity: OgCardCityItem;
+  triptychCities?: [OgCardCityItem, OgCardCityItem, OgCardCityItem];
+  brandRibbonSwatches: Array<{ id: ThemeId; bg: string; road: string; water: string }>;
+}
+
+export interface OgMapArtGeometry {
+  waterPath: string;
+  parkPaths: string[];
+  minorRoads: Array<[number, number, number, number]>;
+  primaryRoads: Array<[number, number, number, number]>;
+  motorwayPath: string;
+  blocks: Array<{ x: number; y: number; w: number; h: number }>;
+}
+
+const VALID_THEME_IDS = new Set<string>(THEMES.map((t) => t.id));
+
+/** 统一构造 /api/og 图像 URL，供全站 metadata 与分享卡复用 */
+export function buildOgImageUrl(params: OgImageQueryParams = {}): string {
+  const sp = new URLSearchParams();
+  if (params.mode === 'triptych') {
+    sp.set('mode', 'triptych');
+    if (params.cities && params.cities.length > 0) {
+      sp.set('cities', params.cities.slice(0, 3).join(','));
+    }
+    if (params.title?.trim()) {
+      sp.set('title', params.title.trim().slice(0, 48));
+    }
+  } else if (params.city?.trim()) {
+    sp.set('city', params.city.trim().toLowerCase());
+  }
+  if (params.theme && VALID_THEME_IDS.has(params.theme)) {
+    sp.set('theme', params.theme);
+  }
+  const qs = sp.toString();
+  return qs ? `/api/og?${qs}` : '/api/og';
+}
+
+function hashSeed(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** 按城市 slug 确定性生成独一无二且边缘可缓存的矢量街区、水系河湾与主干道构图（400×400 归一化视口） */
+export function generateDeterministicCityArt(seedKey: string): OgMapArtGeometry {
+  const rand = mulberry32(hashSeed(seedKey || 'tokyo'));
+
+  // Organic river / bay contour across lower-right or diagonal
+  const riverY0 = Math.round(170 + rand() * 110);
+  const riverY1 = Math.round(120 + rand() * 150);
+  const riverY2 = Math.round(210 + rand() * 120);
+  const riverW = Math.round(38 + rand() * 34);
+  const waterPath =
+    `M -10 ${riverY0} Q 130 ${riverY1}, 250 ${riverY2} T 410 ${Math.round(140 + rand() * 140)} ` +
+    `L 410 ${Math.round(330 + rand() * 70)} L -10 ${riverY0 + riverW + 90} Z`;
+
+  // 3 curated park polygons
+  const parkPaths: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const px = Math.round(35 + rand() * 270);
+    const py = Math.round(28 + rand() * 160);
+    const pw = Math.round(42 + rand() * 68);
+    const ph = Math.round(34 + rand() * 54);
+    parkPaths.push(`M ${px} ${py} L ${px + pw} ${py + 6} L ${px + pw - 8} ${py + ph} L ${px + 5} ${py + ph - 5} Z`);
+  }
+
+  // Fine orthogonal + slight rotated street lattice
+  const minorRoads: Array<[number, number, number, number]> = [];
+  const step = Math.round(26 + rand() * 10);
+  const skew = Math.round((rand() - 0.5) * 44);
+  for (let x = -40; x <= 440; x += step) {
+    minorRoads.push([x, 0, x + skew, 400]);
+  }
+  for (let y = -40; y <= 440; y += step) {
+    minorRoads.push([0, y, 400, y - Math.round(skew * 0.65)]);
+  }
+
+  // 5 primary urban avenues
+  const primaryRoads: Array<[number, number, number, number]> = [];
+  for (let i = 0; i < 5; i++) {
+    if (i % 2 === 0) {
+      const y = Math.round(52 + i * 64 + rand() * 24);
+      primaryRoads.push([0, y, 400, Math.round(y + (rand() - 0.5) * 70)]);
+    } else {
+      const x = Math.round(70 + i * 62 + rand() * 22);
+      primaryRoads.push([x, 0, Math.round(x + (rand() - 0.5) * 70), 400]);
+    }
+  }
+
+  // Hero motorway / expressway arc
+  const mStartY = Math.round(60 + rand() * 140);
+  const mMidX = Math.round(140 + rand() * 120);
+  const mMidY = Math.round(120 + rand() * 120);
+  const mEndY = Math.round(80 + rand() * 220);
+  const motorwayPath = `M -10 ${mStartY} Q ${mMidX} ${mMidY}, 410 ${mEndY}`;
+
+  // Subtle architectural footprint blocks
+  const blocks: Array<{ x: number; y: number; w: number; h: number }> = [];
+  for (let i = 0; i < 18; i++) {
+    blocks.push({
+      x: Math.round(18 + rand() * 340),
+      y: Math.round(18 + rand() * 310),
+      w: Math.round(12 + rand() * 24),
+      h: Math.round(10 + rand() * 20),
+    });
+  }
+
+  return { waterPath, parkPaths, minorRoads, primaryRoads, motorwayPath, blocks };
+}
+
+function buildCityCardItem(slugRaw: string, themeOverride?: string): OgCardCityItem {
+  const cleanSlug = slugRaw.trim().toLowerCase();
+  const curated = getCityBySlug(cleanSlug);
+  const fallbackCity = curated ?? CURATED_CITIES[0];
+  const resolvedThemeId: ThemeId =
+    themeOverride && VALID_THEME_IDS.has(themeOverride)
+      ? (themeOverride as ThemeId)
+      : fallbackCity.recommendedTheme;
+  const theme = getTheme(resolvedThemeId);
+
+  const displayName = curated
+    ? curated.name
+    : cleanSlug
+        .replace(/[-_]+/g, ' ')
+        .replace(/\b\w/g, (ch) => ch.toUpperCase())
+        .slice(0, 32) || fallbackCity.name;
+
+  return {
+    slug: curated?.slug ?? (cleanSlug || fallbackCity.slug),
+    name: displayName,
+    country: curated?.country ?? '',
+    coordinatesText: formatOgCoordinates(fallbackCity.lat, fallbackCity.lng),
+    themeId: theme.id,
+    themeName: theme.name,
+    isDarkUi: theme.isDarkUi,
+    palette: {
+      background: theme.palette.background,
+      water: theme.palette.water,
+      park: theme.palette.park,
+      buildingFill: theme.palette.buildingFill,
+      roadMinor: theme.palette.roadMinor,
+      roadPrimary: theme.palette.roadPrimary,
+      roadMotorway: theme.palette.roadMotorway,
+      ink: theme.isDarkUi ? '#f4f6fa' : '#14171c',
+      mutedInk: theme.isDarkUi ? 'rgba(244,246,250,0.68)' : 'rgba(20,23,28,0.62)',
+    },
+    swatches: theme.swatchColors,
+  };
+}
+
+/** 根据查询参数解析完整的动态 OG 卡片数据模型（品牌主卡 / 65 城单城画廊卡 / 三城联画卡） */
+export function resolveOgCardModel(params: {
+  city?: string | null;
+  theme?: string | null;
+  mode?: string | null;
+  cities?: string | null;
+  title?: string | null;
+}): OgCardModel {
+  const ribbonIds: ThemeId[] = ['paper', 'terracotta', 'sunset', 'cobalt', 'midnight', 'cyberpunk'];
+  const brandRibbonSwatches = ribbonIds.map((id) => {
+    const t = getTheme(id);
+    return {
+      id,
+      bg: t.palette.background,
+      road: t.palette.roadMotorway,
+      water: t.palette.water,
+    };
+  });
+
+  if (params.mode === 'triptych') {
+    const rawList = (params.cities ?? 'tokyo,paris,newyork')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const padded = [
+      rawList[0] || 'tokyo',
+      rawList[1] || 'paris',
+      rawList[2] || 'newyork',
+    ];
+    const items = padded.map((slug) =>
+      buildCityCardItem(slug, params.theme ?? undefined)
+    ) as [OgCardCityItem, OgCardCityItem, OgCardCityItem];
+    const customTitle = params.title?.trim().slice(0, 48);
+    return {
+      variant: 'triptych',
+      headline: customTitle || items.map((c) => c.name.toUpperCase()).join(' · '),
+      subtitle: '1:1 TRUE SCALE CITY TRIPTYCH · 4K / 8K ARCHIVAL PRINT',
+      badge: 'CITY TRIPTYCH STUDIO',
+      primaryCity: items[0],
+      triptychCities: items,
+      brandRibbonSwatches,
+    };
+  }
+
+  if (params.city && params.city.trim()) {
+    const cityItem = buildCityCardItem(params.city, params.theme ?? undefined);
+    return {
+      variant: 'city',
+      headline: cityItem.name,
+      subtitle: [cityItem.country, cityItem.coordinatesText].filter(Boolean).join('  ·  '),
+      badge: `${cityItem.themeName.toUpperCase()} EDITION`,
+      primaryCity: cityItem,
+      brandRibbonSwatches,
+    };
+  }
+
+  const heroCity = buildCityCardItem('tokyo', params.theme ?? 'paper');
+  return {
+    variant: 'brand',
+    headline: 'EveryCityMap',
+    subtitle: `${CURATED_CITIES.length}+ Curated Cities · ${THEMES.length} Art Themes · ${DECONSTRUCT_LAYER_COUNT}-Layer 3D Relief`,
+    badge: '8K PNG · VECTOR SVG · 300 DPI PRINT PDF',
+    primaryCity: heroCity,
+    brandRibbonSwatches,
+  };
+}
