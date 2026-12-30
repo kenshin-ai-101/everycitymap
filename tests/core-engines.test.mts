@@ -21,6 +21,7 @@ import {
   pickScaleBar,
   SLAB_PLATE_SCALE,
 } from '@/lib/deconstructSlab';
+import { buildDioramaPlinthGeometry } from '@/lib/deconstructStageAssets';
 import { chooseSectionGrid } from '@/lib/sectionGeometry';
 import { GHSL_COG_YEARS } from '@/lib/ghslCog';
 import { buildWebgl2Profiles, extractWebglErrorDetail } from '@/lib/webglSupport';
@@ -849,4 +850,33 @@ test('svgPosterBuilder: emits valid physical-mm layered vector SVG with XML esca
   assert.ok(svg.includes('Autumn &lt;2026&gt;'), 'Subtitle must be XML-escaped');
   assert.ok(svg.includes('A &amp; B &lt;Tower&gt;'), 'Pin label must be XML-escaped');
   assert.ok(svg.trimEnd().endsWith('</svg>'));
+});
+
+test('deconstructStageAssets: diorama plinth emits zero coplanar bottom-cap triangles at baseThickness (no z-fighting with display slab)', () => {
+  const dem = makeMockDem((u, v) => Math.sin(u * Math.PI) * Math.sin(v * Math.PI));
+  const baseThickness = 0.34;
+  for (const mask of ['plate', 'circle'] as const) {
+    const geom = buildDioramaPlinthGeometry(dem, 0.35, mask, baseThickness);
+    const pos = geom.getAttribute('position');
+    assert.ok(pos.count > 0 && pos.count % 3 === 0, `${mask}: valid triangle mesh expected`);
+    let coplanarBottomTris = 0;
+    for (let i = 0; i < pos.count; i += 3) {
+      const y0 = pos.getY(i);
+      const y1 = pos.getY(i + 1);
+      const y2 = pos.getY(i + 2);
+      if (
+        Math.abs(y0 + baseThickness) < 1e-4 &&
+        Math.abs(y1 + baseThickness) < 1e-4 &&
+        Math.abs(y2 + baseThickness) < 1e-4
+      ) {
+        coplanarBottomTris++;
+      }
+    }
+    assert.equal(
+      coplanarBottomTris,
+      0,
+      `${mask}: found ${coplanarBottomTris} coplanar bottom-cap triangles at y=-${baseThickness} that would z-fight rectBaseMesh/cylBaseMesh`
+    );
+    geom.dispose();
+  }
 });

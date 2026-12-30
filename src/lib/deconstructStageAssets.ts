@@ -114,16 +114,6 @@ export function buildDioramaPlinthGeometry(
   for (let r = rows - 1; r > 0; r--) pushStratifiedColumn(pt(cols - 1, r), pt(cols - 1, r - 1), 0.78);
   for (let r = 0; r < rows - 1; r++) pushStratifiedColumn(pt(0, r), pt(0, r + 1), 0.88);
 
-  positions.push(
-    -halfW, bottomY, -halfH,
-    halfW, bottomY, -halfH,
-    halfW, bottomY, halfH,
-    -halfW, bottomY, -halfH,
-    halfW, bottomY, halfH,
-    -halfW, bottomY, halfH
-  );
-  for (let k = 0; k < 6; k++) colors.push(0.42, 0.42, 0.42);
-
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));

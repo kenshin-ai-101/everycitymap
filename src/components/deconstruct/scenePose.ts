@@ -15,6 +15,7 @@ import {
   PLATE_W,
   computePlateRestTransform,
   getDioramaAmplitude,
+  getDioramaBaseOffsetY,
   getSpreadCameraExtra,
 } from '@/lib/deconstructEffects';
 import { getSlabReliefAmp } from '@/lib/deconstructSlab';
@@ -262,6 +263,10 @@ export function createScenePoseController(opts: {
       curLayout === 'helix' ||
       curLayout === 'diorama' ||
       curLayout === 'dome';
+    groundShadow.position.y =
+      curLayout === 'diorama'
+        ? group.position.y + getDioramaBaseOffsetY(spreadRatio) - 0.50
+        : -0.68;
 
     let focusedPlateRef: DeconstructPlate | null = null;
     let focusedMeshRef: THREE.Mesh | null = null;
