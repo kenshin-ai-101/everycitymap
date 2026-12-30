@@ -224,6 +224,19 @@ export interface MessagesCore {
     contactSheetRendering: string;
     contactSheetDownload: string;
     contactSheetDownloaded: string;
+    contactSheetTabGrid: string;
+    contactSheetTabRibbon: string;
+    contactSheetDownloadZip: string;
+    contactSheetZipDownloaded: string;
+    ribbonPresetsLabel: string;
+    ribbonPresetNames: Record<'dawnToNight' | 'coastalInk' | 'botanical' | 'neonCity', string>;
+    ribbonDiagonal: string;
+    ribbonVertical: string;
+    ribbonLightMat: string;
+    ribbonDarkMat: string;
+    ribbonPickThemes: string;
+    ribbonDownloadPng: string;
+    ribbonDownloaded: string;
     themeJsonTitle: string;
     themeJsonExportTab: string;
     themeJsonImportTab: string;
@@ -486,6 +499,7 @@ export interface MessagesCore {
     btnDownloadPdf: string;
     btnDownloadSvg: string;
     nativeScriptTitle: string;
+    customPhysicalSize: string;
     noPaymentSub: string;
     compareAllPlans: string;
     zipPackLabel: string;

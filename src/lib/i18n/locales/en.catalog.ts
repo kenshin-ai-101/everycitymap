@@ -294,6 +294,8 @@ export const enCatalog: MessagesCatalog = {
     emerald: { name: 'Emerald City', shortName: 'Emerald', subtitle: 'Deep botanical jade & mint arteries' },
     midnight: { name: 'Midnight Gold', shortName: 'Midnight', subtitle: 'Deep navy & gilded brass arteries' },
     cyberpunk: { name: 'Neon Cyberpunk', shortName: 'Cyberpunk', subtitle: 'Electric magenta & synthwave cyan' },
+    contrast: { name: 'Contrast Zones', shortName: 'Contrast', subtitle: 'Pure white paper & jet-black grid' },
+    beige: { name: 'Warm Beige', shortName: 'Beige', subtitle: 'Vintage linen & sepia stone ink' },
     autumn: { name: 'Autumn', shortName: 'Autumn', subtitle: 'Burnt crimson, amber & parchment' },
     cobalt: { name: 'Cobalt', shortName: 'Cobalt', subtitle: 'Monochrome Prussian blue print' },
     ocean: { name: 'Ocean', shortName: 'Ocean', subtitle: 'Coastal mist, deep teal & sea glass' },

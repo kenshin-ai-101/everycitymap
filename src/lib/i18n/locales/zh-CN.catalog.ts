@@ -288,6 +288,8 @@ export const zhCNCatalog: MessagesCatalog = {
     emerald: { name: '翡翠之城', shortName: '翡翠', subtitle: '深祖母绿夜色与薄荷玉脉' },
     midnight: { name: '午夜流金', shortName: '午夜金', subtitle: '深海军蓝夜底与鎏金主脉' },
     cyberpunk: { name: '霓虹赛博', shortName: '赛博', subtitle: '深靛夜幕与电光品红赛博青' },
+    contrast: { name: '纯白极黑', shortName: '极黑', subtitle: '瑞士纯白纸面与浓黑路网高反差' },
+    beige: { name: '暖米亚麻', shortName: '暖米', subtitle: '复古亚麻米色与棕褐石版油墨' },
     autumn: { name: '秋枫版画', shortName: '秋枫', subtitle: '焦红、琥珀与羊皮纸秋意' },
     cobalt: { name: '钴蓝单色', shortName: '钴蓝', subtitle: '单色普鲁士蓝建筑版画' },
     ocean: { name: '海岸蔚蓝', shortName: '海岸', subtitle: '海雾、深青与海玻璃色调' },

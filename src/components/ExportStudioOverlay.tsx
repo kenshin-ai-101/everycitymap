@@ -14,6 +14,7 @@ import {
   formatScaleSpan,
   SCALE_RADIUS_PRESETS_KM,
 } from '@/lib/mapScale';
+import { POSTER_FONT_SPECS } from '@/lib/posterTypography';
 import {
   ExportFormatPopover,
   ExportHolidayPopover,
@@ -143,6 +144,14 @@ export function ExportStudioOverlay(props: ExportStudioOverlayProps) {
                 onToggleShowPosterCoords={() => ctrl.setShowCoords((v) => !v)}
                 giftMark={ctrl.giftMark}
                 onChangeGiftMark={ctrl.setGiftMark}
+                customPrintSize={{
+                  enabled: ctrl.customPrintEnabled,
+                  width: ctrl.customPrintW,
+                  height: ctrl.customPrintH,
+                  unit: ctrl.customPrintUnit,
+                  onToggle: ctrl.setCustomPrintEnabled,
+                  onChange: ctrl.setCustomPrintSize,
+                }}
                 extraTitleControls={
                   <>
                     {ctrl.nativeCityName && ctrl.showCityName && (
@@ -189,30 +198,34 @@ export function ExportStudioOverlay(props: ExportStudioOverlayProps) {
                         />
                       </button>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-neutral-800">{m.export.posterFont}</span>
-                      <div className="inline-flex rounded-lg border border-black/12 bg-white p-0.5 text-[10px]">
-                        {(
-                          [
-                            ['serif', m.export.fontSerif],
-                            ['sans', m.export.fontSans],
-                            ['mono', m.export.fontMono],
-                          ] as const
-                        ).map(([fId, fLbl]) => (
-                          <button
-                            key={fId}
-                            type="button"
-                            data-testid={`poster-font-${fId}`}
-                            onClick={() => ctrl.setPosterFont(fId)}
-                            className={`rounded-md px-2 py-0.5 font-medium transition ${
-                              ctrl.posterFont === fId
-                                ? 'bg-neutral-950 text-white'
-                                : 'text-neutral-600 hover:text-neutral-950'
-                            }`}
-                          >
-                            {fLbl}
-                          </button>
-                        ))}
+                    <div className="space-y-1.5">
+                      <span className="block font-medium text-neutral-800">{m.export.posterFont}</span>
+                      <div className="flex flex-wrap gap-1 text-[10px]">
+                        {POSTER_FONT_SPECS.map((spec) => {
+                          const fLbl =
+                            spec.id === 'serif'
+                              ? m.export.fontSerif
+                              : spec.id === 'sans'
+                                ? m.export.fontSans
+                                : spec.id === 'mono'
+                                  ? m.export.fontMono
+                                  : spec.label;
+                          return (
+                            <button
+                              key={spec.id}
+                              type="button"
+                              data-testid={`poster-font-${spec.id}`}
+                              onClick={() => ctrl.setPosterFont(spec.id)}
+                              className={`rounded-md border px-2 py-0.5 font-medium transition ${
+                                ctrl.posterFont === spec.id
+                                  ? 'border-neutral-950 bg-neutral-950 text-white'
+                                  : 'border-black/12 bg-white text-neutral-600 hover:border-black/28 hover:text-neutral-950'
+                              }`}
+                            >
+                              {fLbl}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </>

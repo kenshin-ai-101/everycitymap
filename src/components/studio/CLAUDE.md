@@ -4,7 +4,7 @@
 成员清单
 StudioLeftDock.tsx: 左侧纵向工具坞（首页、搜索、路线、定位、主题、图层、氛围、城市故事、故事地标、分屏卷帘、收藏、分享、节日画框、导出与语言切换）与 LeftPanelId 类型
 StudioSidePanels.tsx: 左侧浮动面板宿主容器，按 activePanel 集中分发主题、图层、氛围、收藏、城市故事、自定义地标与路线 7 个可折叠面板
-StudioThemePanel.tsx: 左侧视觉风格面板（20 套主题分类列表、随机主题、全主题联展与自定义 JSON 入口及按需展开三色定制抽屉）
+StudioThemePanel.tsx: 左侧视觉风格面板（22 套主题分类列表、随机主题、全主题联展与自定义 JSON 入口及按需展开三色定制抽屉）
 StudioLayersAtmospherePanels.tsx: 左侧图层开关面板（StudioLayersPanel）与当地天文时钟/季节/天气氛围面板（StudioAtmospherePanel）
 StudioSavedRoutesPanels.tsx: 左侧收藏地图与 .everycitymap.json 工程文件导入导出面板（StudioSavedMapsPanel）及 GPX 路线面板（StudioRoutesPanel）
 StudioStoryPinsPanel.tsx: 左侧自定义地标钉与旅程故事线面板，支持地图点选落钉、中心落钉、旅程连线开关、纪念编辑与一键进入 3D 纸质沙盘

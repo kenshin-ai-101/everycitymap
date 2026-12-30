@@ -1,14 +1,122 @@
 /**
  * [INPUT]: 依赖 ./themes 的 ThemeDefinition 类型
- * [OUTPUT]: 对外提供 POSTER_EXTRA_THEMES（autumn / cobalt / ocean / forest 4 套自然与单色策展主题）及其三色预设与短名映射
+ * [OUTPUT]: 对外提供 POSTER_EXTRA_THEMES（contrast / beige / autumn / cobalt / ocean / forest 6 套源自 maptoposter 的策展主题）及其三色预设与短名映射
  * [POS]: lib 的策展海报主题扩展分片，由 ./posterThemes 汇总导出以保持模块精简
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { ThemeDefinition } from './themes';
 
-export type PosterExtraThemeId = 'autumn' | 'cobalt' | 'ocean' | 'forest';
+export type PosterExtraThemeId =
+  | 'contrast'
+  | 'beige'
+  | 'autumn'
+  | 'cobalt'
+  | 'ocean'
+  | 'forest';
 
 export const POSTER_EXTRA_THEMES: ThemeDefinition[] = [
+  {
+    id: 'contrast',
+    name: 'Contrast Zones',
+    subtitle: 'Pure white paper & jet-black grid',
+    category: 'EDITORIAL & PRINT',
+    isDarkUi: false,
+    swatchColors: ['#ffffff', '#b0b0b0', '#000000'],
+    textureMode: 'paper',
+    posterText: '#000000',
+    reliefTone: 'light',
+    deconstructGreen: ['#525252', '#9e9e9e', '#ececec'],
+    deconstructBuilt: ['#e5e5e5', '#6e6e6e', '#0a0a0a'],
+    deconstructRail: '#000000',
+    palette: {
+      background: '#ffffff',
+      hillshadeShadow: '#8a8a8a',
+      hillshadeHighlight: '#ffffff',
+      hillshadeAccent: '#dcdcdc',
+      water: '#b0b0b0',
+      waterStroke: '#808080',
+      waterway: '#c8c8c8',
+      park: '#ececec',
+      wood: '#dfdfdf',
+      grass: '#f4f4f4',
+      zoneCommercial: '#f0f0f0',
+      zoneIndustrial: '#e8e8e8',
+      zoneResidential: '#fafafa',
+      zoneInstitutional: '#ededed',
+      aerowayFill: '#ececec',
+      aerowayLine: '#555555',
+      buildingFill: '#efefef',
+      buildingMid: '#d4d4d4',
+      buildingTall: '#a6a6a6',
+      buildingStroke: '#c4c4c4',
+      roadMotorway: '#000000',
+      roadMotorwayCasing: '#ffffff',
+      roadPrimary: '#0f0f0f',
+      roadSecondary: '#252525',
+      roadMinor: '#404040',
+      roadService: '#5a5a5a',
+      rail: '#171717',
+      boundary: '#909090',
+      labelPlace: '#000000',
+      labelPlaceHalo: '#ffffff',
+      labelRoad: '#252525',
+      labelRoadHalo: '#ffffff',
+      labelPoi: '#404040',
+      deconstructBg: '#e4e4e4',
+      deconstructBgInner: '#ffffff',
+    },
+  },
+  {
+    id: 'beige',
+    name: 'Warm Beige',
+    subtitle: 'Vintage linen & sepia stone ink',
+    category: 'EDITORIAL & PRINT',
+    isDarkUi: false,
+    swatchColors: ['#f5f0e8', '#ddd5c8', '#8b7355'],
+    textureMode: 'paper',
+    posterText: '#6b5b4f',
+    reliefTone: 'warm',
+    deconstructGreen: ['#8a8268', '#b5aa8e', '#e8e4d8'],
+    deconstructBuilt: ['#e5ddd0', '#b5a48e', '#6b5b4f'],
+    deconstructRail: '#6b5b4f',
+    palette: {
+      background: '#f5f0e8',
+      hillshadeShadow: '#a3937e',
+      hillshadeHighlight: '#fbf8f2',
+      hillshadeAccent: '#dfd6c8',
+      water: '#ddd5c8',
+      waterStroke: '#b9ae9d',
+      waterway: '#e4ddd1',
+      park: '#e8e4d8',
+      wood: '#dcd6c6',
+      grass: '#efeae0',
+      zoneCommercial: '#eee7dc',
+      zoneIndustrial: '#e8e0d4',
+      zoneResidential: '#f7f3ec',
+      zoneInstitutional: '#ebe4d9',
+      aerowayFill: '#e8e2d6',
+      aerowayLine: '#a08b70',
+      buildingFill: '#ede6da',
+      buildingMid: '#dcd2c2',
+      buildingTall: '#c4b49f',
+      buildingStroke: '#d0c4b2',
+      roadMotorway: '#8b7355',
+      roadMotorwayCasing: '#f5f0e8',
+      roadPrimary: '#a08b70',
+      roadSecondary: '#b5a48e',
+      roadMinor: '#c9bbaa',
+      roadService: '#d9cfc2',
+      rail: '#6b5b4f',
+      boundary: '#b0a08b',
+      labelPlace: '#594a3f',
+      labelPlaceHalo: '#f5f0e8',
+      labelRoad: '#7b6752',
+      labelRoadHalo: '#f5f0e8',
+      labelPoi: '#8b7355',
+      deconstructBg: '#e2d9cb',
+      deconstructBgInner: '#f5f0e8',
+    },
+  },
   {
     id: 'autumn',
     name: 'Autumn',
@@ -219,6 +327,16 @@ export const POSTER_EXTRA_SWATCH_PRESETS: Record<
   PosterExtraThemeId,
   [string[], string[], string[]]
 > = {
+  contrast: [
+    ['#ffffff', '#fafafa', '#f5f5f5', '#f2f2f2'],
+    ['#b0b0b0', '#9a9a9a', '#c8c8c8', '#808080'],
+    ['#000000', '#171717', '#333333', '#dc2626'],
+  ],
+  beige: [
+    ['#f5f0e8', '#f2ece2', '#f8f4ed', '#ece4d7'],
+    ['#ddd5c8', '#cfc5b5', '#c8d2d2', '#d6cbb9'],
+    ['#8b7355', '#6b5b4f', '#a07855', '#524338'],
+  ],
   autumn: [
     ['#fbf7f0', '#f7efe3', '#fcf4e8', '#f2e8da'],
     ['#d8cfc0', '#c4bcab', '#b8c9cc', '#d4c3aa'],
@@ -242,6 +360,8 @@ export const POSTER_EXTRA_SWATCH_PRESETS: Record<
 };
 
 export const POSTER_EXTRA_SHORT_NAMES: Record<PosterExtraThemeId, string> = {
+  contrast: 'Contrast',
+  beige: 'Beige',
   autumn: 'Autumn',
   cobalt: 'Cobalt',
   ocean: 'Ocean',

@@ -8,6 +8,8 @@ export type ThemeId =
   | 'atlas'
   | 'paper'
   | 'ink'
+  | 'contrast'
+  | 'beige'
   | 'terracotta'
   | 'autumn'
   | 'cobalt'
@@ -249,7 +251,14 @@ export type ExportCategory = 'social' | 'print' | 'wallpaper';
 
 export type PosterOverlayStyle = 'minimal' | 'editorial' | 'gallery' | 'swiss' | 'poster';
 
-export type PosterFontStyle = 'serif' | 'sans' | 'mono';
+export type PosterFontStyle =
+  | 'serif'
+  | 'sans'
+  | 'mono'
+  | 'didone'
+  | 'architect'
+  | 'grotesk'
+  | 'cjkSerif';
 
 export interface ExportPreset {
   id: string;

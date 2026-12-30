@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、./I18nProvider、@/lib/holidayFrames 与 @/lib/types
- * [OUTPUT]: 对外提供 ExportFormatPopover（画幅/尺寸/标题礼物浮层）、ExportHolidayPopover（节日画框浮层）与 ExportStep1Toolbar（Step 1 底部操作栏）
+ * [INPUT]: 依赖 react、lucide-react、./I18nProvider、@/lib/holidayFrames、@/lib/mapScale、@/lib/posterTypography 与 @/lib/types
+ * [OUTPUT]: 对外提供 ExportFormatPopover（画幅/预设及自定义物理打印尺寸/标题礼物浮层）、ExportHolidayPopover（节日画框浮层）、ExportStep1Toolbar 与 FlatCropTitleOverlay
  * [POS]: components 的 Step 1 共享导出浮层与工具条，被 ExportStudioOverlay 与 deconstruct/DeconstructExportOverlay 共同复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -32,6 +32,8 @@ import {
   type GiftMarkId,
   type HolidayFrameId,
 } from '@/lib/holidayFrames';
+import type { PhysicalPrintUnit } from '@/lib/mapScale';
+import { getPosterFontFamily } from '@/lib/posterTypography';
 import type {
   ExportCategory,
   ExportPreset,
@@ -63,6 +65,15 @@ export interface ExportFormatPopoverProps {
   onToggleShowPosterCoords: () => void;
   giftMark: GiftMarkId;
   onChangeGiftMark: (mark: GiftMarkId) => void;
+  /** 可选自定义物理打印尺寸（仅 Print 标签可见，支持英寸 in / 厘米 cm 300 DPI 换算） */
+  customPrintSize?: {
+    enabled: boolean;
+    width: number;
+    height: number;
+    unit: PhysicalPrintUnit;
+    onToggle: (nextEnabled: boolean) => void;
+    onChange: (next: { width: number; height: number; unit: PhysicalPrintUnit }) => void;
+  };
   /** 平面专用（渐隐/字体）或 3D 专用（图层标注开关）的附加排版控件 */
   extraTitleControls?: ReactNode;
   showOverlaySummary?: boolean;
@@ -93,6 +104,7 @@ export function ExportFormatPopover({
   onToggleShowPosterCoords,
   giftMark,
   onChangeGiftMark,
+  customPrintSize,
   extraTitleControls,
   showOverlaySummary = false,
   onClose,
@@ -187,7 +199,7 @@ export function ExportFormatPopover({
             className="absolute bottom-full left-0 right-0 z-50 mb-1.5 max-h-[260px] overflow-y-auto rounded-xl border border-black/12 bg-white p-1 shadow-2xl"
           >
             {categoryPresets.map((p) => {
-              const isPicked = p.id === activePreset.id;
+              const isPicked = !customPrintSize?.enabled && p.id === activePreset.id;
               return (
                 <button
                   key={p.id}
@@ -195,6 +207,7 @@ export function ExportFormatPopover({
                   role="option"
                   aria-selected={isPicked}
                   onClick={() => {
+                    customPrintSize?.onToggle(false);
                     onSelectPreset(p.id);
                     onSetSizeDropdownOpen(false);
                   }}
@@ -215,6 +228,92 @@ export function ExportFormatPopover({
           </div>
         )}
       </div>
+
+      {exportCategory === 'print' && customPrintSize && (
+        <div className="mt-2 rounded-xl border border-black/10 bg-neutral-50/85 px-2.5 py-2 text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium text-neutral-700">{m.export.customPhysicalSize}</span>
+            <button
+              type="button"
+              role="switch"
+              data-testid="custom-print-size-toggle"
+              aria-checked={customPrintSize.enabled}
+              onClick={() => customPrintSize.onToggle(!customPrintSize.enabled)}
+              className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors ${
+                customPrintSize.enabled ? 'bg-neutral-950' : 'bg-neutral-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                  customPrintSize.enabled ? 'translate-x-[15px]' : 'translate-x-[2px]'
+                }`}
+              />
+            </button>
+          </div>
+          {customPrintSize.enabled && (
+            <div className="mt-2 flex items-center gap-1.5">
+              <input
+                type="number"
+                data-testid="custom-print-width"
+                min={customPrintSize.unit === 'in' ? 4 : 10}
+                max={customPrintSize.unit === 'in' ? 36 : 90}
+                step={0.5}
+                value={customPrintSize.width}
+                onChange={(e) =>
+                  customPrintSize.onChange({
+                    ...customPrintSize,
+                    width: Number(e.target.value) || (customPrintSize.unit === 'in' ? 16 : 50),
+                  })
+                }
+                aria-label="Width"
+                className="w-16 rounded-lg border border-black/14 bg-white px-2 py-1 font-mono text-xs text-neutral-900"
+              />
+              <span className="text-neutral-400">×</span>
+              <input
+                type="number"
+                data-testid="custom-print-height"
+                min={customPrintSize.unit === 'in' ? 4 : 10}
+                max={customPrintSize.unit === 'in' ? 36 : 90}
+                step={0.5}
+                value={customPrintSize.height}
+                onChange={(e) =>
+                  customPrintSize.onChange({
+                    ...customPrintSize,
+                    height: Number(e.target.value) || (customPrintSize.unit === 'in' ? 20 : 70),
+                  })
+                }
+                aria-label="Height"
+                className="w-16 rounded-lg border border-black/14 bg-white px-2 py-1 font-mono text-xs text-neutral-900"
+              />
+              <div className="ml-auto inline-flex rounded-lg border border-black/12 bg-white p-0.5 text-[10px]">
+                {(['in', 'cm'] as const).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    data-testid={`custom-print-unit-${u}`}
+                    onClick={() => {
+                      if (u === customPrintSize.unit) return;
+                      const factor = u === 'cm' ? 2.54 : 1 / 2.54;
+                      customPrintSize.onChange({
+                        unit: u,
+                        width: Number((customPrintSize.width * factor).toFixed(1)),
+                        height: Number((customPrintSize.height * factor).toFixed(1)),
+                      });
+                    }}
+                    className={`rounded-md px-2 py-0.5 font-mono font-semibold transition ${
+                      customPrintSize.unit === u
+                        ? 'bg-neutral-950 text-white'
+                        : 'text-neutral-600 hover:text-neutral-950'
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="mt-3 border-t border-black/8 pt-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -622,13 +721,8 @@ export function FlatCropTitleOverlay({
           >
             {showCityName && title.trim() && (
               <div
-                className={`${
-                  posterFont === 'sans'
-                    ? 'font-sans'
-                    : posterFont === 'mono'
-                      ? 'font-mono'
-                      : 'font-serif'
-                } text-xl font-bold tracking-wider uppercase sm:text-2xl`}
+                style={{ fontFamily: getPosterFontFamily(posterFont) }}
+                className="text-xl font-bold tracking-wider uppercase sm:text-2xl"
               >
                 {giftMark !== 'none' ? `${getGiftMarkSymbol(giftMark)} ` : ''}
                 {title}

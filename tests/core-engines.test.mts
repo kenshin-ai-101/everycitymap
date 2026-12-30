@@ -9,6 +9,7 @@ import {
 } from '@/lib/themes';
 import {
   POSTER_DISPLAY_SPACING_EM,
+  POSTER_FONT_SPECS,
   fitPosterTitleSize,
   getPosterFontFamily,
   isLatinScript,
@@ -73,12 +74,18 @@ import {
   computeComparePosterGeometry,
 } from '@/lib/comparePosterRenderer';
 import {
+  buildCustomPrintPreset,
   computeEquivalentZoom,
   computeZoomForRadiusKm,
   estimateViewportSpanKm,
   formatScaleSpan,
   panCoordsByScreenDelta,
+  parseCoordinateQuery,
 } from '@/lib/mapScale';
+import {
+  THEME_RIBBON_PRESETS,
+  computeRibbonBandPolygon,
+} from '@/lib/themeRibbonRenderer';
 import { buildSinglePagePrintPdf } from '@/lib/pdfExport';
 import { parseProjectFile, serializeProjectFile } from '@/lib/projectFile';
 import {
@@ -124,8 +131,8 @@ function makeMockDem(elevationFn: (u: number, v: number) => number, cols = 32, r
   };
 }
 
-test('themes: all 20 themes are registered consistently with valid hex tokens', () => {
-  assert.equal(THEMES.length, 20);
+test('themes: all 22 themes are registered consistently with valid hex tokens', () => {
+  assert.equal(THEMES.length, 22);
   const ids = THEMES.map((t) => t.id);
   assert.equal(new Set(ids).size, THEMES.length, 'Theme ids must be unique');
   assert.equal(DECONSTRUCT_THEME_ORDER.length, THEMES.length);
@@ -162,6 +169,11 @@ test('posterTypography: script detection, custom spacing, font stack, and width 
   assert.match(getPosterFontFamily('serif'), /Merriweather/);
   assert.match(getPosterFontFamily('sans'), /Open Sans/);
   assert.match(getPosterFontFamily('mono'), /Fira Mono/);
+  assert.equal(POSTER_FONT_SPECS.length, 7);
+  assert.match(getPosterFontFamily('didone'), /Playfair Display/);
+  assert.match(getPosterFontFamily('architect'), /Cinzel/);
+  assert.match(getPosterFontFamily('grotesk'), /Space Grotesk/);
+  assert.match(getPosterFontFamily('cjkSerif'), /Noto Serif SC/);
 
   // 模拟 Canvas 2D 测量：每字符宽约 fontSize * (0.62 + spacingEm)
   const fakeCtxState = {
@@ -878,5 +890,47 @@ test('deconstructStageAssets: diorama plinth emits zero coplanar bottom-cap tria
       `${mask}: found ${coplanarBottomTris} coplanar bottom-cap triangles at y=-${baseThickness} that would z-fight rectBaseMesh/cylBaseMesh`
     );
     geom.dispose();
+  }
+});
+
+test('maptoposter migrations: coordinate query parser, custom physical print presets, and theme ribbon band polygons', () => {
+  // Decimal, cardinal, reversed E/W+N/S, and DMS coordinate queries
+  const dec = parseCoordinateQuery('35.6762, 139.6503');
+  assert.deepEqual(dec, { lat: 35.6762, lng: 139.6503 });
+  const cardinal = parseCoordinateQuery('40.7767° N, 73.9713° W');
+  assert.deepEqual(cardinal, { lat: 40.7767, lng: -73.9713 });
+  const dms = parseCoordinateQuery('40°46\'36"N 73°58\'16"W');
+  assert.ok(dms && Math.abs(dms.lat - 40.776667) < 0.001 && Math.abs(dms.lng + 73.971111) < 0.001);
+  assert.equal(parseCoordinateQuery('Tokyo'), null);
+  assert.equal(parseCoordinateQuery('95, 10'), null);
+
+  // Custom physical print dimensions (IKEA 50×70 cm & 16×20 in)
+  const ikea = buildCustomPrintPreset(50, 70, 'cm');
+  assert.equal(ikea.id, 'print-custom');
+  assert.equal(ikea.printLabel, '50 × 70 cm');
+  assert.ok(ikea.height <= 8000 && ikea.width < ikea.height);
+  const inch = buildCustomPrintPreset(16, 20, 'in');
+  assert.equal(inch.width, 4800);
+  assert.equal(inch.height, 6000);
+  assert.equal(inch.dpi, 300);
+
+  // Multi-theme ribbon band polygon continuity & exact boundary sealing
+  assert.equal(THEME_RIBBON_PRESETS.length, 4);
+  for (const preset of THEME_RIBBON_PRESETS) {
+    assert.ok(preset.themes.length >= 4);
+    for (const id of preset.themes) assert.equal(getTheme(id).id, id);
+  }
+  for (const angle of ['vertical', 'diagonal'] as const) {
+    const first = computeRibbonBandPolygon(100, 80, 1000, 750, 0, 5, angle);
+    const last = computeRibbonBandPolygon(100, 80, 1000, 750, 4, 5, angle);
+    assert.equal(first[0][0], 100);
+    assert.equal(first[3][0], 100);
+    assert.equal(last[1][0], 1100);
+    assert.equal(last[2][0], 1100);
+    // Adjacent bands share exact seam coordinates
+    const b1 = computeRibbonBandPolygon(100, 80, 1000, 750, 1, 5, angle);
+    const b2 = computeRibbonBandPolygon(100, 80, 1000, 750, 2, 5, angle);
+    assert.equal(b1[1][0], b2[0][0]);
+    assert.equal(b1[2][0], b2[3][0]);
   }
 });

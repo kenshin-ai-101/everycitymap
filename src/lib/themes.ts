@@ -497,6 +497,8 @@ export function getTheme(id: ThemeId): ThemeDefinition {
 /** Top-left dropdown theme order in 3D City Section studio */
 export const DECONSTRUCT_THEME_ORDER: ThemeId[] = [
   'atlas',
+  'contrast',
+  'beige',
   'terracotta',
   'autumn',
   'cobalt',

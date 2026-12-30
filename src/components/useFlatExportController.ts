@@ -20,7 +20,9 @@ import { EXPORT_PRESETS } from '@/lib/exportPresets';
 import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/exportTiers';
 import type { GiftMarkId, HolidayFrameId } from '@/lib/holidayFrames';
 import { renderProgressText } from '@/lib/i18n/runtime';
+import { buildCustomPrintPreset, type PhysicalPrintUnit } from '@/lib/mapScale';
 import { canvasToPrintPdfBlob } from '@/lib/pdfExport';
+import { ensurePosterFontLoaded } from '@/lib/posterTypography';
 import { renderVectorPosterSvgBlob } from '@/lib/svgPosterExport';
 import type { PublicLifeGroupId, ThematicState } from '@/lib/thematic';
 import { isLabeledCuisine, prettifyCuisine } from '@/lib/thematic/food';
@@ -137,6 +139,10 @@ export function useFlatExportController(
   const [presetId, setPresetId] = useState<string>(
     startsInHoliday ? 'print-a4' : 'print-square-18'
   );
+  const [customPrintEnabled, setCustomPrintEnabled] = useState(false);
+  const [customPrintW, setCustomPrintW] = useState(50);
+  const [customPrintH, setCustomPrintH] = useState(70);
+  const [customPrintUnit, setCustomPrintUnit] = useState<PhysicalPrintUnit>('cm');
   const [swappedOrientation, setSwappedOrientation] = useState(false);
 
   const [formatMenuOpen, setFormatMenuOpen] = useState(false);
@@ -147,7 +153,11 @@ export function useFlatExportController(
   );
 
   const [posterStyle, setPosterStyle] = useState<PosterOverlayStyle>('editorial');
-  const [posterFont, setPosterFont] = useState<PosterFontStyle>('serif');
+  const [posterFont, setPosterFontState] = useState<PosterFontStyle>('serif');
+  const setPosterFont = useCallback((next: PosterFontStyle) => {
+    setPosterFontState(next);
+    void ensurePosterFontLoaded(next);
+  }, []);
   const [showCityName, setShowCityName] = useState(true);
   const [customTitle, setCustomTitle] = useState<string | null>(null);
   const title = customTitle ?? cityName;
@@ -214,10 +224,12 @@ export function useFlatExportController(
     [category]
   );
 
-  const preset = useMemo(
-    () => EXPORT_PRESETS.find((p) => p.id === presetId) ?? categoryPresets[0],
-    [presetId, categoryPresets]
-  );
+  const preset = useMemo(() => {
+    if (category === 'print' && customPrintEnabled) {
+      return buildCustomPrintPreset(customPrintW, customPrintH, customPrintUnit);
+    }
+    return EXPORT_PRESETS.find((p) => p.id === presetId) ?? categoryPresets[0];
+  }, [category, customPrintEnabled, customPrintW, customPrintH, customPrintUnit, presetId, categoryPresets]);
 
   const baseW = swappedOrientation ? preset.height : preset.width;
   const baseH = swappedOrientation ? preset.width : preset.height;
@@ -267,6 +279,7 @@ export function useFlatExportController(
       setProgress(12);
       setStatusText(m.export.preparingPreview);
       try {
+        await ensurePosterFontLoaded(nextFont);
         const pMax = 1080;
         const s = Math.min(1, pMax / Math.max(baseW, baseH));
         const url = await renderHighResPoster({
@@ -580,6 +593,17 @@ export function useFlatExportController(
     setStep,
     category,
     setPresetId,
+    customPrintEnabled,
+    setCustomPrintEnabled,
+    customPrintW,
+    customPrintH,
+    customPrintUnit,
+    setCustomPrintSize: (next: { width: number; height: number; unit: PhysicalPrintUnit }) => {
+      setCustomPrintW(next.width);
+      setCustomPrintH(next.height);
+      setCustomPrintUnit(next.unit);
+      setSwappedOrientation(false);
+    },
     swappedOrientation,
     setSwappedOrientation,
     formatMenuOpen,

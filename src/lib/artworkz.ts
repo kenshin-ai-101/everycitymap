@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 pako 的 deflateRaw/inflate/inflateRaw、./cities 的 CURATED_CITIES、./customStoryPins 的校验常量与 ./types 领域类型
- * [OUTPUT]: 提供 encodeArtworkz / decodeArtworkz（含自定义地标钉与旅程线的 URL hash 压缩编解码）、本地收藏存取与全球地点搜索
+ * [INPUT]: 依赖 pako 的 deflateRaw/inflate/inflateRaw、./cities 的 CURATED_CITIES、./customStoryPins 的校验常量、./mapScale 的坐标解析与 ./types 领域类型
+ * [OUTPUT]: 提供 encodeArtworkz / decodeArtworkz（含自定义地标钉与旅程线的 URL hash 压缩编解码）、本地收藏存取与支持精准经纬度直达的全球地点搜索
  * [POS]: lib 的状态持久化与分享协议层，被 StudioWorkspace、CitySearchModal 与城市目录页消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -18,6 +18,7 @@ import type {
 } from './types';
 import { CURATED_CITIES } from './cities';
 import { sanitizeStoryPin, STORY_PIN_MAX } from './customStoryPins';
+import { parseCoordinateQuery } from './mapScale';
 
 const SAVED_MAPS_KEY = 'everycitymap.savedMaps.v1';
 
@@ -242,6 +243,24 @@ export async function searchPlacesWorldwide(query: string): Promise<GeocoderResu
       isCurated: true,
       timezone: c.timezone,
     }));
+  }
+
+  // 0. Instant direct coordinate jump (e.g. "35.6762, 139.6503" or "40°46'36\"N 73°58'16\"W")
+  const parsedCoord = parseCoordinateQuery(query);
+  if (parsedCoord) {
+    const latLabel = `${Math.abs(parsedCoord.lat).toFixed(4)}° ${parsedCoord.lat >= 0 ? 'N' : 'S'}`;
+    const lngLabel = `${Math.abs(parsedCoord.lng).toFixed(4)}° ${parsedCoord.lng >= 0 ? 'E' : 'W'}`;
+    return [
+      {
+        id: `coord-${parsedCoord.lat}-${parsedCoord.lng}`,
+        slug: `coord-${parsedCoord.lat.toFixed(4)}_${parsedCoord.lng.toFixed(4)}`,
+        name: `${latLabel}, ${lngLabel}`,
+        country: 'Coordinates',
+        lat: parsedCoord.lat,
+        lng: parsedCoord.lng,
+        isCurated: false,
+      },
+    ];
   }
 
   // 1. Instant local match across curated catalog

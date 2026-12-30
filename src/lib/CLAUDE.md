@@ -3,9 +3,9 @@
 
 成员清单
 types.ts: 全局领域类型（ThemeId、LayerGroupId/DeconstructLayerId、PosterOverlayStyle、PosterFontStyle、City、StudioState、SavedMap 等），所有层的共同语言
-themes.ts: 视觉数据层（不构建样式）——汇总 20 套主题调色板（含 posterText / reliefTone / 剖面色阶）、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
+themes.ts: 视觉数据层（不构建样式）——汇总 22 套主题调色板（含 posterText / reliefTone / 剖面色阶）、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
 posterThemes.ts: 前 8 套源自 maptoposter（MIT）色板的策展海报主题（terracotta / noir / sunset / pastel / copper / emerald / midnight / cyberpunk）并汇总 posterThemesExtra，被 themes.ts 统一导出
-posterThemesExtra.ts: 后 4 套源自 maptoposter 色板的策展海报主题分片（autumn / cobalt / ocean / forest）与对应三色预设及简称表，由 posterThemes.ts 合并导出
+posterThemesExtra.ts: 后 6 套源自 maptoposter 色板的策展海报主题分片（contrast / beige / autumn / cobalt / ocean / forest）与对应三色预设及简称表，由 posterThemes.ts 合并导出
 customThemeJson.ts: 自定义主题 JSON 序列化、导入校验与分享参数编解码，兼容 EveryCityMap v1 与 maptoposter JSON 格式
 customStoryPins.ts: 自定义地标钉与旅程故事线内核（本地存储、GeoJSON 生成、MapLibre 图层同步、3D 空间故事转换与高分辨率海报 Canvas 绘点），零运行时重依赖
 sources.json: 全球与历史数据源授权合规注册表（协议、商业许可标记与署名），由 historicalPlaces 与自动化测试门禁共同校验
@@ -28,7 +28,8 @@ exportEngine.ts: 高分辨率平面海报 MapLibre 离屏渲染引擎（2×2 分
 posterCanvasRenderer.ts: 纯 Canvas 2D 平面海报排版与装饰合成层（天象氛围、上下渐隐、5 种海报版式、节日画框页脚、免费署名与饮食/公共生活图例）及 hexToRgba 工具
 posterMockupRenderer.ts: 纯 Canvas 2D 实景装裱 Mockup 渲染内核（2000×1500 客厅/美术馆/书桌场景与哑光黑/橡木/胡桃木画框），被 PosterMockupPreview 与 ShareModal 共享消费
 comparePosterRenderer.ts: 分屏卷帘高清对比海报合成引擎（卷帘/斜切/双联画三版式、双城同比例尺、1080p/4K/8K 印刷级 PNG 合成），被 StudioCompareExportModal 消费
-mapScale.ts: Web Mercator 真实物理尺度换算内核（跨纬度 1:1 等价缩放、等尺航向平移、视口跨度与 4/8/12/18km 半径预设），被双城对比与海报取景消费
+themeRibbonRenderer.ts: 多主题色带拼图海报合成引擎（垂直/斜切 2–6 主题无缝拼图）与按需动态加载 jszip 的批量主题 .ZIP 打包器，被 ThemeRibbonStudio 与 ThemeContactSheetModal 消费
+mapScale.ts: Web Mercator 真实物理尺度换算、自由经纬度坐标解析（小数/度分秒）与自定义物理打印尺寸（in/cm 300 DPI）内核，被双城对比、全球搜城与海报导出消费
 pdfExport.ts: 零第三方依赖的单页 300 DPI 印刷级 PDF 1.4 离线封装器，被平面海报、3D 剖面海报与分屏对比海报导出统一消费
 svgPosterBuilder.ts: 纯真矢量分层 SVG 海报文档构建器（零 MapLibre/DOM 依赖），输出带精确物理毫米尺寸与分层语义组的可编辑 SVG 源码
 svgPosterExport.ts: MapLibre 离屏矢量瓦片抽取与分层 SVG 海报导出管线，由 useFlatExportController 按需调用
@@ -47,7 +48,7 @@ demHeightmap.ts: 真实 30m Mapterhorn Terrarium DEM 160×120 16-bit 高程采�
 deconstructRecorder.ts: 城市生长动画与循环短视频录制器（MediaRecorder MP4/WebM + 零依赖 GIF89a LZW 循环动图编码）；导出 drawStudioReelFrame 供视频导出器复用
 flightPath.ts: 纪录片式镜头编排器——三段式关键帧经单调 C¹ Hermite（PCHIP）插值、地形视线净空抬升与 7 tap 高斯云台平滑生成可按 t 采样的镜头路径；无 DEM 时自动跳过净空
 ghslCog.ts: GHSL 建成区瓦片渲染器——按需 range 读取 AWS Open Data 的 GHS-BUILT-S R2023A COG（3 角秒），重投影到任意宽高（64–1104px）EPSG:3857 图像并按色带编码 PNG；带年份级数据源探测与渲染缓存，仅在服务端运行
-posterTypography.ts: 海报文字排版层——按脚本决定大写与字距（拉丁文大写加字距，非拉丁文原样无字距），并提供字体栈映射与按实测宽度的自适应字号收敛；海报、分享卡、标签卡与视频帧统一经它绘制
+posterTypography.ts: 海报文字排版层——按脚本决定大写与字距（拉丁文大写加字距，非拉丁文原样无字距），管理 3 套内置字体 + 4 套按需 Google Fonts 艺术/中日文字体栈与自适应字号收敛；海报、分享卡、标签卡与视频帧统一经它绘制
 growthFilm.ts: GHSL 建成区生长胶片捕获器——基于图板真实 bbox 并行请求 10 年整帧 PNG（经 /api/ghsl-tile?w=736&h=552），零额外 WebGL2 上下文且支持航向旋转对齐，返回 ok / empty / unavailable 状态
 videoExporter.ts: 确定性高清视频导出器——WebCodecs H.264 逐帧离线渲染 + 按需动态加载 mp4-muxer 封装，导出期间切换 WebGL 分辨率并在结束后还原
 exportPresets.ts: 社交/打印/壁纸导出尺寸预设与纸张规格

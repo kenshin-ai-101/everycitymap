@@ -1,17 +1,18 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、maplibre-gl、@/lib/themes、@/lib/mapStyle、@/lib/mapProtocols、@/lib/webglSupport、@/lib/exportPackaging、@/lib/posterTypography 与 ./I18nProvider
- * [OUTPUT]: 对外提供 ThemeContactSheetModal，在当前城市取景下复用单 WebGL 上下文渐进渲染 16 套主题实景联展画廊，支持一键切换与 4×4 高清联展海报 PNG 下载
- * [POS]: components 的全主题联展对比画廊弹窗，由 StudioWorkspace 主题面板触发
+ * [INPUT]: 依赖 react、lucide-react、maplibre-gl、@/lib/themes、@/lib/mapStyle、@/lib/mapProtocols、@/lib/webglSupport、@/lib/exportPackaging、@/lib/posterTypography、@/lib/themeRibbonRenderer、./ThemeRibbonStudio 与 ./I18nProvider
+ * [OUTPUT]: 对外提供 ThemeContactSheetModal，在当前城市取景下复用单 WebGL 上下文渐进渲染全部主题实景联展画廊，支持联展海报、全套 .ZIP 打包与多主题色带拼图模式
+ * [POS]: components 的全主题联展对比与色带拼图画廊弹窗，由 StudioWorkspace 主题面板触发
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Download, Grid2X2, Loader2, X } from 'lucide-react';
+import { Archive, Check, Columns3, Download, Grid2X2, Loader2, X } from 'lucide-react';
 import { formatCoordinates, triggerBlobDownload } from '@/lib/exportPackaging';
 import { ensureMapProtocols } from '@/lib/mapProtocols';
 import { buildMapStyle } from '@/lib/mapStyle';
 import { getPosterFontFamily, posterTitleText } from '@/lib/posterTypography';
+import { packageThemesZipBlob } from '@/lib/themeRibbonRenderer';
 import { THEMES, getEffectiveThemeColors } from '@/lib/themes';
 import type {
   CameraState,
@@ -22,6 +23,7 @@ import type {
 } from '@/lib/types';
 import { createMapLibreWithFallback } from '@/lib/webglSupport';
 import { useI18n } from './I18nProvider';
+import { ThemeRibbonStudio } from './ThemeRibbonStudio';
 
 export interface ThemeContactSheetModalProps {
   open: boolean;
@@ -56,9 +58,11 @@ export function ThemeContactSheetModal({
   onDownloadedToast,
 }: ThemeContactSheetModalProps) {
   const { m, fmt } = useI18n();
+  const [viewMode, setViewMode] = useState<'grid' | 'ribbon'>('grid');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | ThemeCategory>('ALL');
   const [thumbs, setThumbs] = useState<Partial<Record<ThemeId, string>>>({});
   const [exportingSheet, setExportingSheet] = useState(false);
+  const [exportingZip, setExportingZip] = useState(false);
 
   // 单 WebGL2 上下文按序切 style 渲染 16 套主题真图（复用浏览器已缓存矢量瓦片，零多上下文 GPU 压力）
   useEffect(() => {
@@ -273,11 +277,28 @@ export function ThemeContactSheetModal({
         canvas.toBlob((b) => resolve(b), 'image/png')
       );
       if (blob) {
-        triggerBlobDownload(blob, `everycitymap-${citySlug}-all-16-themes-contact-sheet.png`);
+        triggerBlobDownload(
+          blob,
+          `everycitymap-${citySlug}-all-${THEMES.length}-themes-contact-sheet.png`
+        );
         onDownloadedToast?.(fmt(m.studio.contactSheetDownloaded, { city: cityName }));
       }
     } finally {
       setExportingSheet(false);
+    }
+  };
+
+  const handleDownloadAllZip = async () => {
+    setExportingZip(true);
+    try {
+      const targetIds = visibleThemes.map((t) => t.id);
+      const { blob, count } = await packageThemesZipBlob(citySlug, thumbs, targetIds);
+      if (count > 0) {
+        triggerBlobDownload(blob, `everycitymap-${citySlug}-${count}-themes-pack.zip`);
+        onDownloadedToast?.(fmt(m.studio.contactSheetZipDownloaded, { city: cityName, count }));
+      }
+    } finally {
+      setExportingZip(false);
     }
   };
 
@@ -318,25 +339,75 @@ export function ThemeContactSheetModal({
             <p className="mt-0.5 text-xs opacity-60">{m.studio.contactSheetSubtitle}</p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="contact-sheet-download-btn"
-              disabled={exportingSheet || renderedCount < THEMES.length}
-              onClick={() => void handleDownloadContactSheet()}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition disabled:opacity-45 ${
-                isDarkUi
-                  ? 'bg-white text-neutral-950 hover:bg-neutral-200'
-                  : 'bg-neutral-950 text-white hover:bg-neutral-800'
-              }`}
-            >
-              {exportingSheet ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Download className="h-3.5 w-3.5" />
-              )}
-              <span>{m.studio.contactSheetDownload}</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-full border border-current/15 p-0.5 text-xs">
+              <button
+                type="button"
+                data-testid="contact-sheet-tab-grid"
+                onClick={() => setViewMode('grid')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition ${
+                  viewMode === 'grid'
+                    ? isDarkUi
+                      ? 'bg-white text-neutral-950'
+                      : 'bg-neutral-950 text-white'
+                    : 'opacity-70 hover:opacity-100'
+                }`}
+              >
+                <Grid2X2 className="h-3.5 w-3.5" />
+                <span>{m.studio.contactSheetTabGrid}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="contact-sheet-tab-ribbon"
+                onClick={() => setViewMode('ribbon')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition ${
+                  viewMode === 'ribbon'
+                    ? isDarkUi
+                      ? 'bg-white text-neutral-950'
+                      : 'bg-neutral-950 text-white'
+                    : 'opacity-70 hover:opacity-100'
+                }`}
+              >
+                <Columns3 className="h-3.5 w-3.5" />
+                <span>{m.studio.contactSheetTabRibbon}</span>
+              </button>
+            </div>
+            {viewMode === 'grid' && (
+              <>
+                <button
+                  type="button"
+                  data-testid="contact-sheet-zip-btn"
+                  disabled={exportingZip || renderedCount === 0}
+                  onClick={() => void handleDownloadAllZip()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-current/20 px-3.5 py-2 text-xs font-semibold transition hover:bg-current/8 disabled:opacity-45"
+                >
+                  {exportingZip ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Archive className="h-3.5 w-3.5" />
+                  )}
+                  <span>{m.studio.contactSheetDownloadZip}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="contact-sheet-download-btn"
+                  disabled={exportingSheet || renderedCount < THEMES.length}
+                  onClick={() => void handleDownloadContactSheet()}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition disabled:opacity-45 ${
+                    isDarkUi
+                      ? 'bg-white text-neutral-950 hover:bg-neutral-200'
+                      : 'bg-neutral-950 text-white hover:bg-neutral-800'
+                  }`}
+                >
+                  {exportingSheet ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  <span>{m.studio.contactSheetDownload}</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -348,6 +419,19 @@ export function ThemeContactSheetModal({
           </div>
         </div>
 
+        {viewMode === 'ribbon' ? (
+          <ThemeRibbonStudio
+            citySlug={citySlug}
+            cityName={cityName}
+            country={country}
+            camera={camera}
+            thumbs={thumbs}
+            themeColorOverrides={themeColorOverrides}
+            isDarkUi={isDarkUi}
+            onDownloadedToast={onDownloadedToast}
+          />
+        ) : (
+        <>
         <div className="flex flex-wrap items-center gap-1.5 border-b border-current/8 px-6 py-2.5 text-xs">
           {(
             [
@@ -464,6 +548,8 @@ export function ThemeContactSheetModal({
             );
           })}
         </div>
+        </>
+        )}
       </div>
     </div>
   );

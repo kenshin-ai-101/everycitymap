@@ -291,6 +291,8 @@ export const esCatalog: MessagesCatalog = {
     emerald: { name: 'Ciudad Esmeralda', shortName: 'Esmeralda', subtitle: 'Jade botánico profundo y vías menta' },
     midnight: { name: 'Oro de Medianoche', shortName: 'Medianoche', subtitle: 'Azul marino profundo y arterias doradas' },
     cyberpunk: { name: 'Neón Cyberpunk', shortName: 'Cyberpunk', subtitle: 'Magenta eléctrico y cian nocturno' },
+    contrast: { name: 'Contraste', shortName: 'Contraste', subtitle: 'Papel blanco puro y trazado negro intenso' },
+    beige: { name: 'Beige cálido', shortName: 'Beige', subtitle: 'Lino vintage y tinta sepia' },
     autumn: { name: 'Otoño', shortName: 'Otoño', subtitle: 'Carmesí tostado, ámbar y pergamino' },
     cobalt: { name: 'Cobalto', shortName: 'Cobalto', subtitle: 'Grabado monocromo azul de Prusia' },
     ocean: { name: 'Océano', shortName: 'Océano', subtitle: 'Bruma costera y verde azulado' },
