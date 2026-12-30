@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 react、@/lib/exportEngine 的 captureDeconstructPlates、@/lib/growthFilm 的 captureGrowthFilm、@/lib/historicalPlaces 的 getHistoricalPlace、@/lib/sectionAxes、../AreaCropOverlay、../MapCanvas 与 ../I18nProvider
+ * [INPUT]: 依赖 react、按需动态导入 @/lib/deconstructCapture、@/lib/growthFilm 的 captureGrowthFilm、@/lib/historicalPlaces 的 getHistoricalPlace、@/lib/sectionAxes、../AreaCropOverlay、../MapCanvas 与 ../I18nProvider
  * [OUTPUT]: 对外提供 useStudioDeconstruct Hook，编排 3D 剖面逐层截图、区域框选、GHSL 生长胶片异步捕获与 P3 历史 3D 沙盘一键直达
  * [POS]: components/studio 的 3D 拆解编排 Hook，由 StudioWorkspace 挂载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -7,7 +7,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { captureDeconstructPlates } from '@/lib/exportEngine';
 import { captureGrowthFilm, type GrowthFilm } from '@/lib/growthFilm';
 import { getHistoricalPlace } from '@/lib/historicalPlaces';
 import { SECTION_AXES, SECTION_AXIS_MIN_ZOOM } from '@/lib/sectionAxes';
@@ -111,6 +110,7 @@ export function useStudioDeconstruct({
       try {
         const cam = mapRef.current?.getCamera() ?? camera;
         const vp = mapRef.current?.getViewportSize() ?? { width: 1440, height: 900 };
+        const { captureDeconstructPlates } = await import('@/lib/deconstructCapture');
         const plates = await captureDeconstructPlates({
           camera: cam,
           themeId: targetTheme,

@@ -1,12 +1,12 @@
 /**
- * [INPUT]: 依赖 ./themes 的 getTheme 与 ./exportEngine 的 formatCoordinates / triggerBlobDownload，依赖 ./posterTypography 的脚本感知标题排版
+ * [INPUT]: 依赖 ./themes 的 getTheme 与 ./exportPackaging 的 formatCoordinates / triggerBlobDownload，依赖 ./posterTypography 的脚本感知标题排版
  * [OUTPUT]: 对外提供 recordDeconstructVideo（MP4/WebM 循环短视频录制）与 recordDeconstructGif（零依赖 GIF89a 循环动图编码）
  * [POS]: lib 的 3D 城市生长动画与短视频/动图导出器，被 DeconstructView 的「动效/录屏」浮层调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
-import { formatCoordinates, triggerBlobDownload } from './exportEngine';
+import { formatCoordinates, triggerBlobDownload } from './exportPackaging';
 import { getTheme } from './themes';
 import { drawPosterTitle } from './posterTypography';
 import type { ReelChoreography, ThemeId } from './types';

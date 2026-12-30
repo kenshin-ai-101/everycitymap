@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 three、@/lib/deconstructEffects、@/lib/demHeightmap、@/lib/sectionGeometry、@/lib/webglSupport，依赖同目录 plateTextures 与 types
+ * [INPUT]: 依赖 three、@/lib/deconstructEffects、@/lib/demHeightmap、@/lib/sectionGeometry、@/lib/webglThreeSupport，依赖同目录 plateTextures 与 types
  * [OUTPUT]: 对外提供 buildDeconstructStage，初始化 3D 城市剖面 Three.js 舞台、所有图板/阴影/碰撞体/生长膜网格与配套 GPU 资源释放器
  * [POS]: components/deconstruct 的舞台装配与资源生命周期模块，由 useDeconstructScene 在挂载时调用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -16,7 +16,7 @@ import {
 } from '@/lib/deconstructEffects';
 import type { DemHeightmapData } from '@/lib/demHeightmap';
 import { sectionCenter, sectionGapScale } from '@/lib/sectionGeometry';
-import { createThreeRendererWithFallback } from '@/lib/webglSupport';
+import { createThreeRendererWithFallback } from '@/lib/webglThreeSupport';
 import type {
   DeconstructLayerId,
   DeconstructLayout,

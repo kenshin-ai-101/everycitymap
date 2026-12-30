@@ -1,19 +1,16 @@
 /**
- * [INPUT]: 依赖 @/lib/themes、@/lib/deconstructEffects、@/lib/exportEngine、@/lib/historicalPlaces、@/lib/historicalFilm、@/lib/sectionAxes、@/lib/sectionGeometry，以及 ./deconstruct/* 与 ./LightboxGalleryRig、./FormatCompareModal、./ShareModal
+ * [INPUT]: 依赖 @/lib/themes、@/lib/deconstructEffects、@/lib/exportPackaging、@/lib/sectionAxes、@/lib/sectionGeometry，以及 ./deconstruct/* 与 ./LightboxGalleryRig
  * [OUTPUT]: 对外提供 DeconstructView 组件与 DeconstructViewProps 类型
- * [POS]: components 的 3D 城市剖面视图编排器，将 Three.js 场景与导出管线分别委托给 deconstruct/useDeconstructScene 与 deconstruct/useDeconstructExport，并挂载空间故事标注与历史地形图试点
+ * [POS]: components 的 3D 城市剖面视图编排器，将 Three.js 场景、历史胶片、导出管线与辅助弹窗分别委托给 deconstruct/* 子模块
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { isAdvancedEffect } from '@/lib/deconstructEffects';
 import type { TerrainKind } from '@/lib/demHeightmap';
-import { formatCoordinates } from '@/lib/exportEngine';
+import { formatCoordinates } from '@/lib/exportPackaging';
 import type { GrowthFilm } from '@/lib/growthFilm';
-import { captureHistoricalMapFilm } from '@/lib/historicalFilm';
-import { getHistoricalPlace } from '@/lib/historicalPlaces';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
 import { ALL_SECTION_LAYERS } from '@/lib/sectionAxes';
 import { chooseSectionGrid } from '@/lib/sectionGeometry';
@@ -29,21 +26,18 @@ import type {
   ThemeColorTriplet,
   ThemeId,
 } from '@/lib/types';
-import { FormatCompareModal } from './FormatCompareModal';
 import { useI18n } from './I18nProvider';
 import { LIGHTBOX_BRIGHTNESS_STEPS, LightboxGalleryRig } from './LightboxGalleryRig';
-import { ShareModal } from './ShareModal';
+import { DeconstructAuxModals } from './deconstruct/DeconstructAuxModals';
 import { DeconstructControlDock } from './deconstruct/DeconstructControlDock';
-import { DeconstructExportOverlay } from './deconstruct/DeconstructExportOverlay';
 import { DeconstructTopBar } from './deconstruct/DeconstructTopBar';
 import {
   DeconstructUnfoldGallery,
   FloatingLayerPills,
-  LayerLightboxModal,
 } from './deconstruct/DeconstructUnfoldGallery';
-import { GrowthTimelineBar } from './deconstruct/GrowthTimelineBar';
 import { SpatialStoryOverlay } from './deconstruct/SpatialStoryOverlay';
 import { useDeconstructExport } from './deconstruct/useDeconstructExport';
+import { useDeconstructHistorical } from './deconstruct/useDeconstructHistorical';
 import { useDeconstructScene } from './deconstruct/useDeconstructScene';
 
 export interface DeconstructViewProps {
@@ -116,78 +110,13 @@ export function DeconstructView({
   const [spinning, setSpinning] = useState(false);
   const [spread, setSpread] = useState<number>(78);
   const [growthPlaying, setGrowthPlaying] = useState(false);
-  const [filmOn, setFilmOn] = useState(true);
-  const [filmPlaying, setFilmPlaying] = useState(false);
-  const [filmSource, setFilmSource] = useState<'ghsl' | 'historical'>(initialFilmSource);
-  const [historicalFilmState, setHistoricalFilmState] = useState<{
-    key: string;
-    film: GrowthFilm | null;
-    loading: boolean;
-  }>({ key: '', film: null, loading: false });
-  const [storyPinsOn, setStoryPinsOn] = useState(true);
-  const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
 
-  const historicalPlace = useMemo(() => getHistoricalPlace(citySlug), [citySlug]);
-  const hasHistoricalPilot = historicalPlace?.pilotMode === 'usgs-htmc';
-  const historicalFilmKey = `${citySlug}:${plates[0]?.bbox?.join(',') ?? ''}`;
-  const historicalFilm =
-    historicalFilmState.key === historicalFilmKey ? historicalFilmState.film : null;
-  const historicalLoading =
-    historicalFilmState.key === historicalFilmKey && historicalFilmState.loading;
-  const activeFilm =
-    filmSource === 'historical' && historicalFilm ? historicalFilm : growthFilm;
-
-  const [filmTimelineState, setFilmTimelineState] = useState<{
-    film: GrowthFilm | null;
-    progress: number;
-  }>({ film: null, progress: 1 });
-  const filmProgress =
-    filmTimelineState.film === activeFilm ? filmTimelineState.progress : 1;
-
-  const historicalReqRef = useRef(0);
-  const autoHistFetchedRef = useRef(false);
-
-  const triggerHistoricalFetch = (targetKey: string) => {
-    if (!hasHistoricalPilot || !historicalPlace || !plates[0]?.bbox) return;
-    const reqId = ++historicalReqRef.current;
-    setHistoricalFilmState({ key: targetKey, film: null, loading: true });
-    void captureHistoricalMapFilm({
-      place: historicalPlace,
-      bbox: plates[0].bbox,
-    }).then((film) => {
-      if (historicalReqRef.current !== reqId) return;
-      setHistoricalFilmState({ key: targetKey, film, loading: false });
-    });
-  };
-
-  useEffect(() => {
-    if (
-      initialFilmSource !== 'historical' ||
-      autoHistFetchedRef.current ||
-      !hasHistoricalPilot ||
-      !historicalPlace ||
-      !plates[0]?.bbox
-    ) {
-      return;
-    }
-    autoHistFetchedRef.current = true;
-    const reqId = ++historicalReqRef.current;
-    const targetKey = historicalFilmKey;
-    const bbox = plates[0].bbox;
-    void captureHistoricalMapFilm({ place: historicalPlace, bbox }).then((film) => {
-      if (historicalReqRef.current !== reqId) return;
-      setHistoricalFilmState({ key: targetKey, film, loading: false });
-    });
-  }, [initialFilmSource, hasHistoricalPilot, historicalPlace, historicalFilmKey, plates]);
-
-  const handleChangeFilmSource = (next: 'ghsl' | 'historical') => {
-    setFilmSource(next);
-    setFilmPlaying(false);
-    setSelectedPinId(null);
-    if (next === 'historical' && !historicalFilm && !historicalLoading) {
-      triggerHistoricalFetch(historicalFilmKey);
-    }
-  };
+  const hist = useDeconstructHistorical({
+    citySlug,
+    plates,
+    growthFilm,
+    initialFilmSource,
+  });
 
   const [visibleLayers, setVisibleLayers] = useState<Record<DeconstructLayerId, boolean>>(
     () =>
@@ -249,10 +178,10 @@ export function DeconstructView({
     hoveredLayer,
     exportStep,
     frameTool,
-    filmOn,
-    filmPlaying,
-    growthFilm: activeFilm,
-    storyPins: historicalPlace?.pins,
+    filmOn: hist.filmOn,
+    filmPlaying: hist.filmPlaying,
+    growthFilm: hist.activeFilm,
+    storyPins: hist.historicalPlace?.pins,
     onWebglFallbackToUnfold: () => setLayout('unfold'),
     onHoverLayerChange: (id) => setHoveredLayer(id),
     onTogglePinLayer: (id) =>
@@ -266,11 +195,11 @@ export function DeconstructView({
       );
     },
     onZoomPercentChange: (pct) => setZoomPercent((prev) => (prev === pct ? prev : pct)),
-    onFilmTimelineSync: (activeFilm, nextProg) =>
-      setFilmTimelineState((prev) =>
-        prev.film === activeFilm && Math.abs(prev.progress - nextProg) < 0.003
+    onFilmTimelineSync: (syncedFilm, nextProg) =>
+      hist.setFilmTimelineState((prev) =>
+        prev.film === syncedFilm && Math.abs(prev.progress - nextProg) < 0.003
           ? prev
-          : { film: activeFilm, progress: nextProg }
+          : { film: syncedFilm, progress: nextProg }
       ),
   });
 
@@ -503,23 +432,15 @@ export function DeconstructView({
             />
           )}
           {exportStep === 0 &&
-            storyPinsOn &&
+            hist.storyPinsOn &&
             (layout === 'slab' || layout === 'diorama') &&
             projectedStoryPins.length > 0 && (
               <SpatialStoryOverlay
                 pins={projectedStoryPins}
-                activeYear={
-                  activeFilm && activeFilm.years.length >= 2 && filmOn
-                    ? Math.round(
-                        activeFilm.years[0] +
-                          (activeFilm.years[activeFilm.years.length - 1] - activeFilm.years[0]) *
-                            filmProgress
-                      )
-                    : null
-                }
-                selectedPinId={selectedPinId}
+                activeYear={hist.activeStoryYear}
+                selectedPinId={hist.selectedPinId}
                 isDarkUi={theme.isDarkUi}
-                onSelectPin={setSelectedPinId}
+                onSelectPin={hist.setSelectedPinId}
               />
             )}
         </div>
@@ -543,121 +464,6 @@ export function DeconstructView({
         />
       )}
 
-      {lightboxPlate && exportStep === 0 && (
-        <LayerLightboxModal
-          plate={lightboxPlate}
-          citySlug={citySlug}
-          themeId={themeId}
-          isDarkUi={theme.isDarkUi}
-          onClose={() => setLightboxPlate(null)}
-        />
-      )}
-
-      <DeconstructExportOverlay
-        exportStep={exportStep}
-        cityName={cityName}
-        platesCount={plates.length}
-        isDarkUi={theme.isDarkUi}
-        layout={layout}
-        coordinatesFormatted={coordinatesFormatted}
-        frameBoxRef={frameBoxRef}
-        frameBoxStyle={exp.frameBoxStyle}
-        frameTool={frameTool}
-        onSetFrameTool={setFrameTool}
-        zoomPercent={zoomPercent}
-        unfoldZoom={exp.unfoldZoom}
-        onZoom={zoomStack}
-        onResetOrbit={resetOrbit}
-        formatMenuOpen={exp.formatMenuOpen}
-        onSetFormatMenuOpen={exp.setFormatMenuOpen}
-        sizeDropdownOpen={exp.sizeDropdownOpen}
-        onSetSizeDropdownOpen={exp.setSizeDropdownOpen}
-        titleEditorOpen={exp.titleEditorOpen}
-        onSetTitleEditorOpen={exp.setTitleEditorOpen}
-        holidayMenuOpen={exp.holidayMenuOpen}
-        onSetHolidayMenuOpen={exp.setHolidayMenuOpen}
-        exportCategory={exp.exportCategory}
-        onChangeCategory={exp.handleExportCategoryChange}
-        categoryPresets={exp.categoryPresets}
-        activePreset={exp.activePreset}
-        onSelectPreset={(id) => {
-          exp.setExportPresetId(id);
-          exp.setSwapOrient(false);
-        }}
-        swapOrient={exp.swapOrient}
-        onToggleSwapOrient={() => exp.setSwapOrient((v) => !v)}
-        showCityName={exp.showCityName}
-        onToggleShowCityName={() => exp.setShowCityName((v) => !v)}
-        posterTitle={exp.posterTitle}
-        onChangePosterTitle={exp.setPosterTitle}
-        posterSubtitle={exp.posterSubtitle}
-        onChangePosterSubtitle={exp.setPosterSubtitle}
-        showPosterCoords={exp.showPosterCoords}
-        onToggleShowPosterCoords={() => exp.setShowPosterCoords((v) => !v)}
-        showPosterCallouts={exp.showPosterCallouts}
-        onToggleShowPosterCallouts={() => exp.setShowPosterCallouts((v) => !v)}
-        giftMark={exp.giftMark}
-        onChangeGiftMark={exp.setGiftMark}
-        holidayFrame={exp.holidayFrame}
-        onChangeHolidayFrame={exp.setHolidayFrame}
-        holidayGreeting={exp.holidayGreeting}
-        onChangeHolidayGreeting={exp.setHolidayGreeting}
-        onToggleHolidayMenu={exp.handleToggleHolidayMenu}
-        onOpenAreaPicker={onOpenAreaPicker}
-        onContinueToStep2={exp.handleContinueToStep2}
-        onSetExportStep={setExportStep}
-        exportPreviewUrl={exp.exportPreviewUrl}
-        exportQuality={exp.exportQuality}
-        onSelectQuality={exp.setExportQuality}
-        exportTierDims={exp.exportTierDims}
-        exportingHd={exp.exportingHd}
-        exportProgress={exp.exportProgress}
-        exportStatus={exp.exportStatus}
-        downloadingZip={exp.downloadingZip}
-        onDownloadHighRes={() => void exp.handleDownloadHighResPoster()}
-        onDownloadZip={() => void exp.handleDownloadZip()}
-        onOpenCompare={() => exp.setCompareModalOpen(true)}
-        onSwitchToFlatExport={onSwitchToFlatExport}
-      />
-
-      {exportStep === 0 &&
-        !effectsMenuOpen &&
-        !reelMenuOpen &&
-        !layersMenuOpen &&
-        (layout === 'slab' || layout === 'diorama') &&
-        ((activeFilm && activeFilm.years.length > 1 && filmOn) ||
-          hasHistoricalPilot ||
-          (historicalPlace?.pins.length ?? 0) > 0) && (
-          <GrowthTimelineBar
-            growthFilm={filmOn ? activeFilm : null}
-            filmProgress={filmProgress}
-            filmPlaying={filmPlaying}
-            isDarkUi={theme.isDarkUi}
-            glassPill={glassPill}
-            hasHistoricalPilot={hasHistoricalPilot}
-            filmSource={filmSource}
-            historicalLoading={historicalLoading}
-            onChangeFilmSource={handleChangeFilmSource}
-            storyPinsCount={historicalPlace?.pins.length ?? 0}
-            storyPinsOn={storyPinsOn}
-            onToggleStoryPins={() => setStoryPinsOn((v) => !v)}
-            onTogglePlay={() => {
-              if (!activeFilm) return;
-              if (!filmPlaying && filmProgress >= 0.995) {
-                sceneControls.setFilmProgress(0);
-                setFilmTimelineState({ film: activeFilm, progress: 0 });
-              }
-              setFilmPlaying((p) => !p);
-            }}
-            onScrub={(next) => {
-              if (!activeFilm) return;
-              setFilmPlaying(false);
-              sceneControls.setFilmProgress(next);
-              setFilmTimelineState({ film: activeFilm, progress: next });
-            }}
-          />
-        )}
-
       {exportStep === 0 && (
         <DeconstructControlDock
           plates={plates}
@@ -676,7 +482,7 @@ export function DeconstructView({
           demData={demData}
           getTerrainKindLabel={getTerrainKindLabel}
           growthFilm={growthFilm}
-          filmOn={filmOn}
+          filmOn={hist.filmOn}
           growthPlaying={growthPlaying}
           reelChoreography={exp.reelChoreography}
           recordingKind={exp.recordingKind}
@@ -698,7 +504,7 @@ export function DeconstructView({
             setSpinning((s) => !s);
           }}
           onChangeSpread={setSpread}
-          onToggleFilm={() => setFilmOn((v) => !v)}
+          onToggleFilm={() => hist.setFilmOn((v) => !v)}
           onToggleEffectsMenu={() => {
             setLayersMenuOpen(false);
             setThemeMenuOpen(false);
@@ -732,45 +538,35 @@ export function DeconstructView({
         />
       )}
 
-      {exp.downloadToast && (
-        <div className="pointer-events-none fixed left-1/2 top-14 z-[60] -translate-x-1/2">
-          <div className="inline-flex items-center gap-2 rounded-2xl border border-black/10 bg-white px-5 py-3 text-xs font-semibold text-neutral-950 shadow-[0_12px_36px_rgba(15,23,42,0.18)]">
-            <CheckCircle2 className="h-4 w-4 shrink-0 fill-neutral-950 text-white" />
-            <span>{exp.downloadToast}</span>
-          </div>
-        </div>
-      )}
-
-      <FormatCompareModal
-        open={exp.compareModalOpen}
-        onClose={() => exp.setCompareModalOpen(false)}
-        cityName={cityName}
-        presetName={exp.activePreset.name}
-        dims1080={`${exp.exportTierDims['1080p'].width} × ${exp.exportTierDims['1080p'].height} px`}
-        dimsPrint={`${exp.exportTierDims.print.width} × ${exp.exportTierDims.print.height} px`}
-        dims8k={`${exp.exportTierDims['8k'].width} × ${exp.exportTierDims['8k'].height} px`}
-        selectedQuality={exp.exportQuality}
-        onSelectQuality={exp.setExportQuality}
-        onDownloadZip={() => void exp.handleDownloadZip()}
-        onDownloadUnfolded={() => void exp.handleDownloadUnfoldedPng()}
-      />
-
-      <ShareModal
-        open={exp.shareModalOpen}
-        onClose={exp.closeShareModal}
-        getArtworkSource={exp.captureShareArtworkSource}
-        artworkFit={exp.sharePosterDataUrl ? 'contain' : 'cover'}
-        artworkBg={theme.palette.deconstructBgInner}
-        postDownloadBanner={exp.postDownloadBanner}
+      <DeconstructAuxModals
+        exp={exp}
+        hist={hist}
+        sceneControls={sceneControls}
+        exportStep={exportStep}
+        onSetExportStep={setExportStep}
+        frameBoxRef={frameBoxRef}
+        frameTool={frameTool}
+        onSetFrameTool={setFrameTool}
+        zoomPercent={zoomPercent}
+        onZoom={zoomStack}
+        onResetOrbit={resetOrbit}
+        layout={layout}
+        platesCount={plates.length}
+        coordinatesFormatted={coordinatesFormatted}
+        glassPill={glassPill}
+        menusOpen={effectsMenuOpen || reelMenuOpen || layersMenuOpen}
+        lightboxPlate={lightboxPlate}
+        onCloseLightbox={() => setLightboxPlate(null)}
         citySlug={citySlug}
         cityName={cityName}
         country={country}
         themeId={themeId}
         lat={lat}
         lng={lng}
-        shareUrl={exp.resolvedShareUrl}
-        initialStyle={exp.holidayFrame === 'none' ? 'classic' : exp.holidayFrame}
-        initialHolidayGreeting={exp.holidayGreeting}
+        isDarkUi={theme.isDarkUi}
+        deconstructBgInner={theme.palette.deconstructBgInner}
+        onOpenAreaPicker={onOpenAreaPicker}
+        onSwitchToFlatExport={onSwitchToFlatExport}
       />
     </div>
   );

@@ -38,7 +38,7 @@ import type { FoodLegendLabels } from '@/lib/thematic/foodLegend';
 import type { PublicLifeLegendLabels } from '@/lib/thematic/publicLifeLegend';
 import type { PublicLifeGroupId } from '@/lib/thematic';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
-import { renderProgressText } from '@/lib/i18n';
+import { renderProgressText } from '@/lib/i18n/runtime';
 import type {
   AtmosphereState,
   BBox,

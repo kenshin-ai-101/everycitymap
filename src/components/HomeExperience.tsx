@@ -7,17 +7,26 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Route, Search, Share2 } from 'lucide-react';
 import { MapCanvas, type MapCanvasHandle } from './MapCanvas';
 import { SiteHeader } from './SiteHeader';
 import { ThemeSwatch } from './ThemeSwatch';
-import { CitySearchModal } from './CitySearchModal';
-import { ShareModal } from './ShareModal';
 import { BrandLockup } from './BrandMark';
 import { HomeEditorialSections } from './HomeEditorialSections';
 import { useI18n } from './I18nProvider';
+
+const CitySearchModal = dynamic(
+  () => import('./CitySearchModal').then((mod) => mod.CitySearchModal),
+  { ssr: false }
+);
+
+const ShareModal = dynamic(
+  () => import('./ShareModal').then((mod) => mod.ShareModal),
+  { ssr: false }
+);
 import {
   CURATED_CITIES,
   getCityBySlug,
@@ -509,25 +518,29 @@ export function HomeExperience() {
         </div>
       </footer>
 
-      <CitySearchModal
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onSelect={handleSelectSearchCity}
-        isDark={theme.isDarkUi}
-      />
+      {searchOpen && (
+        <CitySearchModal
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          onSelect={handleSelectSearchCity}
+          isDark={theme.isDarkUi}
+        />
+      )}
 
-      <ShareModal
-        open={shareOpen}
-        onClose={() => setShareOpen(false)}
-        getCanvas={() => mapRef.current?.getCanvasElement() ?? null}
-        citySlug={activeCity.slug}
-        cityName={activeCity.name}
-        country={activeCity.country}
-        themeId={themeId}
-        lat={activeCity.lat}
-        lng={activeCity.lng}
-        shareUrl={shareUrl}
-      />
+      {shareOpen && (
+        <ShareModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          getCanvas={() => mapRef.current?.getCanvasElement() ?? null}
+          citySlug={activeCity.slug}
+          cityName={activeCity.name}
+          country={activeCity.country}
+          themeId={themeId}
+          lat={activeCity.lat}
+          lng={activeCity.lng}
+          shareUrl={shareUrl}
+        />
+      )}
     </main>
   );
 }

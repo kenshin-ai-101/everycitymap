@@ -1,12 +1,11 @@
 /**
- * [INPUT]: 依赖 jszip、./themes 的 getTheme、./sectionGeometry 的 chooseSectionGrid、./posterTypography 的 drawPosterTitle 与 ./types
+ * [INPUT]: 按需动态加载 jszip，依赖 ./themes 的 getTheme、./sectionGeometry 的 chooseSectionGrid、./posterTypography 的 drawPosterTitle 与 ./types
  * [OUTPUT]: 对外提供 formatCoordinates、renderShareCardFromCanvas、renderUnfoldedSheetPng、downloadDeconstructZipPack、triggerDataUrlDownload 与 triggerBlobDownload
  * [POS]: lib 的导出打包与文件下载工具层，由 exportEngine 统一再导出，被 ShareModal、DeconstructView、ExportStudioOverlay 与录制器复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
-import JSZip from 'jszip';
 import { getTheme } from './themes';
 import { chooseSectionGrid } from './sectionGeometry';
 import { drawPosterTitle } from './posterTypography';
@@ -255,6 +254,7 @@ export async function downloadDeconstructZipPack(params: {
   stackSnapshotDataUrl?: string;
 }): Promise<void> {
   const { plates, citySlug, cityName, themeId, lat, lng, stackSnapshotDataUrl } = params;
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const layersDir = zip.folder('layers')!;
   const compositesDir = zip.folder('composites')!;

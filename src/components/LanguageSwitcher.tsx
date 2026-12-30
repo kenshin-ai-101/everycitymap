@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 @/lib/i18n 的 LOCALE_OPTIONS 与 ./I18nProvider 的 useI18n
+ * [INPUT]: 依赖 @/lib/i18n/runtime 的 LOCALE_OPTIONS 与 ./I18nProvider 的 useI18n
  * [OUTPUT]: 导出 LanguageSwitcher，以 header / pill / dock 三种形态提供 8 语言切换下拉
  * [POS]: components 中唯一调用 setLocale 的交互入口，挂载于 SiteHeader、StudioWorkspace 与 DeconstructView
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Globe } from 'lucide-react';
-import { LOCALE_OPTIONS } from '@/lib/i18n';
+import { LOCALE_OPTIONS } from '@/lib/i18n/runtime';
 import { useI18n } from './I18nProvider';
 
 interface LanguageSwitcherProps {

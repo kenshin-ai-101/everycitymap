@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 react、@/lib/exportPresets、@/lib/exportEngine、@/lib/deconstructPoster、@/lib/deconstructRecorder、@/lib/videoExporter、@/lib/exportTiers、@/lib/i18n 与 ../I18nProvider、./types
+ * [INPUT]: 依赖 react、@/lib/exportPresets、@/lib/exportPackaging、@/lib/deconstructPoster、@/lib/deconstructRecorder、@/lib/videoExporter、@/lib/exportTiers、@/lib/i18n/runtime 与 ../I18nProvider、./types
  * [OUTPUT]: 对外提供 useDeconstructExport Hook，统一管理 3D 剖面两步导出、预览合成、8K 瓦片导出、ZIP/展开 PNG 打包、WebCodecs/GIF 录屏、分享取图与下载轻提示
  * [POS]: components/deconstruct 的导出与录制编排 Hook，消费 DeconstructSceneControls，由 DeconstructView 挂载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -22,11 +22,11 @@ import {
   renderUnfoldedSheetPng,
   triggerBlobDownload,
   triggerDataUrlDownload,
-} from '@/lib/exportEngine';
+} from '@/lib/exportPackaging';
 import { EXPORT_PRESETS } from '@/lib/exportPresets';
 import { computeTierDims, TIER_HAS_SIGNATURE, type ExportTier } from '@/lib/exportTiers';
 import type { GiftMarkId, HolidayFrameId } from '@/lib/holidayFrames';
-import { renderProgressText } from '@/lib/i18n';
+import { renderProgressText } from '@/lib/i18n/runtime';
 import {
   exportDeconstructHdVideo,
   isWebCodecsVideoSupported,

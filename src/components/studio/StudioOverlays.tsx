@@ -1,11 +1,12 @@
 /**
- * [INPUT]: 依赖 ../CitySearchModal、../ShareModal、../AreaCropOverlay、../ExportStudioOverlay、../ThemeContactSheetModal、../ThemeJsonModal、../DeconstructView、../I18nProvider 与 @/lib/themes
- * [OUTPUT]: 对外提供 StudioOverlays，统一挂载 Studio 所有全屏弹窗与 3D 剖面视图
- * [POS]: components/studio 的覆层与弹窗容器，由 StudioWorkspace 装配以保持主工作台精简
+ * [INPUT]: 依赖 next/dynamic 按需懒加载 ../CitySearchModal、../ShareModal、../AreaCropOverlay、../ExportStudioOverlay、../ThemeContactSheetModal、../ThemeJsonModal、../DeconstructView，依赖 ../I18nProvider 与 @/lib/themes
+ * [OUTPUT]: 对外提供 StudioOverlays，按需挂载 Studio 所有全屏弹窗与 3D 剖面视图
+ * [POS]: components/studio 的覆层与弹窗容器，由 StudioWorkspace 装配并按需拆分重型弹窗包体
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
+import dynamic from 'next/dynamic';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import type { GrowthFilm } from '@/lib/growthFilm';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
@@ -25,14 +26,37 @@ import type {
   ThemeColorTriplet,
   ThemeId,
 } from '@/lib/types';
-import { AreaCropOverlay, type ScreenSelectionRect } from '../AreaCropOverlay';
-import { CitySearchModal } from '../CitySearchModal';
-import { DeconstructView } from '../DeconstructView';
-import { ExportStudioOverlay } from '../ExportStudioOverlay';
+import type { ScreenSelectionRect } from '../AreaCropOverlay';
 import { useI18n } from '../I18nProvider';
-import { ShareModal } from '../ShareModal';
-import { ThemeContactSheetModal } from '../ThemeContactSheetModal';
-import { ThemeJsonModal } from '../ThemeJsonModal';
+
+const AreaCropOverlay = dynamic(
+  () => import('../AreaCropOverlay').then((mod) => mod.AreaCropOverlay),
+  { ssr: false }
+);
+const CitySearchModal = dynamic(
+  () => import('../CitySearchModal').then((mod) => mod.CitySearchModal),
+  { ssr: false }
+);
+const DeconstructView = dynamic(
+  () => import('../DeconstructView').then((mod) => mod.DeconstructView),
+  { ssr: false }
+);
+const ExportStudioOverlay = dynamic(
+  () => import('../ExportStudioOverlay').then((mod) => mod.ExportStudioOverlay),
+  { ssr: false }
+);
+const ShareModal = dynamic(
+  () => import('../ShareModal').then((mod) => mod.ShareModal),
+  { ssr: false }
+);
+const ThemeContactSheetModal = dynamic(
+  () => import('../ThemeContactSheetModal').then((mod) => mod.ThemeContactSheetModal),
+  { ssr: false }
+);
+const ThemeJsonModal = dynamic(
+  () => import('../ThemeJsonModal').then((mod) => mod.ThemeJsonModal),
+  { ssr: false }
+);
 
 export interface StudioOverlaysProps {
   citySlug: string;
@@ -150,25 +174,29 @@ export function StudioOverlays(props: StudioOverlaysProps) {
 
   return (
     <>
-      <CitySearchModal
-        open={searchOpen}
-        onClose={onCloseSearch}
-        onSelect={onSelectCity}
-        isDark={isDarkUi}
-      />
+      {searchOpen && (
+        <CitySearchModal
+          open={searchOpen}
+          onClose={onCloseSearch}
+          onSelect={onSelectCity}
+          isDark={isDarkUi}
+        />
+      )}
 
-      <ShareModal
-        open={shareOpen}
-        onClose={onCloseShare}
-        getArtworkSource={getMapCanvas}
-        citySlug={citySlug}
-        cityName={cityName}
-        country={country}
-        themeId={themeId}
-        lat={pinnedLocation ? pinnedLocation.lat : camera.lat}
-        lng={pinnedLocation ? pinnedLocation.lng : camera.lng}
-        shareUrl={shareUrl}
-      />
+      {shareOpen && (
+        <ShareModal
+          open={shareOpen}
+          onClose={onCloseShare}
+          getArtworkSource={getMapCanvas}
+          citySlug={citySlug}
+          cityName={cityName}
+          country={country}
+          themeId={themeId}
+          lat={pinnedLocation ? pinnedLocation.lat : camera.lat}
+          lng={pinnedLocation ? pinnedLocation.lng : camera.lng}
+          shareUrl={shareUrl}
+        />
+      )}
 
       {areaPickerOpen && (
         <AreaCropOverlay
@@ -208,37 +236,41 @@ export function StudioOverlays(props: StudioOverlaysProps) {
         />
       )}
 
-      <ThemeContactSheetModal
-        open={contactSheetOpen}
-        onClose={onCloseContactSheet}
-        citySlug={citySlug}
-        cityName={cityName}
-        country={country}
-        camera={camera}
-        layers={layers}
-        activeThemeId={themeId}
-        themeColorOverrides={themeColorOverrides}
-        isDarkUi={isDarkUi}
-        onSelectTheme={onSelectThemeFromSheet}
-        onDownloadedToast={showToast}
-      />
+      {contactSheetOpen && (
+        <ThemeContactSheetModal
+          open={contactSheetOpen}
+          onClose={onCloseContactSheet}
+          citySlug={citySlug}
+          cityName={cityName}
+          country={country}
+          camera={camera}
+          layers={layers}
+          activeThemeId={themeId}
+          themeColorOverrides={themeColorOverrides}
+          isDarkUi={isDarkUi}
+          onSelectTheme={onSelectThemeFromSheet}
+          onDownloadedToast={showToast}
+        />
+      )}
 
-      <ThemeJsonModal
-        open={themeJsonOpen}
-        onClose={onCloseThemeJson}
-        themeId={themeId}
-        activeColors={getEffectiveThemeColors(themeId, themeColorOverrides[themeId])}
-        isDarkUi={isDarkUi}
-        shareBaseUrl={
-          typeof window !== 'undefined'
-            ? `${window.location.origin}/studio/${encodeURIComponent(citySlug)}`
-            : `https://everycitymap.com/studio/${encodeURIComponent(citySlug)}`
-        }
-        onApplyImportedTheme={(baseTheme, colors, name) => {
-          onApplyImportedTheme(baseTheme, colors, name);
-          showToast(fmt(m.studio.themeJsonApplied, { name }));
-        }}
-      />
+      {themeJsonOpen && (
+        <ThemeJsonModal
+          open={themeJsonOpen}
+          onClose={onCloseThemeJson}
+          themeId={themeId}
+          activeColors={getEffectiveThemeColors(themeId, themeColorOverrides[themeId])}
+          isDarkUi={isDarkUi}
+          shareBaseUrl={
+            typeof window !== 'undefined'
+              ? `${window.location.origin}/studio/${encodeURIComponent(citySlug)}`
+              : `https://everycitymap.com/studio/${encodeURIComponent(citySlug)}`
+          }
+          onApplyImportedTheme={(baseTheme, colors, name) => {
+            onApplyImportedTheme(baseTheme, colors, name);
+            showToast(fmt(m.studio.themeJsonApplied, { name }));
+          }}
+        />
+      )}
 
       {deconstructPlates && !areaPickerOpen && (
         <DeconstructView

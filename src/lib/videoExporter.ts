@@ -1,13 +1,12 @@
 /**
- * [INPUT]: 依赖 mp4-muxer 的 Muxer/ArrayBufferTarget，依赖 ./deconstructRecorder 的 ReelRecordOptions 与 drawStudioReelFrame，依赖 ./exportEngine 的 triggerBlobDownload
+ * [INPUT]: 按需动态加载 mp4-muxer 的 Muxer/ArrayBufferTarget，依赖 ./deconstructRecorder 的 ReelRecordOptions 与 drawStudioReelFrame，依赖 ./exportPackaging 的 triggerBlobDownload
  * [OUTPUT]: 对外提供 isWebCodecsVideoSupported 与 exportDeconstructHdVideo（浏览器内逐帧离线渲染的帧精确 H.264 MP4）
  * [POS]: lib 的确定性高清视频导出器，与 deconstructRecorder 的实时 MediaRecorder 录制互补：逐帧渲染不受机器负载影响，成片不掉帧
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
-import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
-import { triggerBlobDownload } from './exportEngine';
+import { triggerBlobDownload } from './exportPackaging';
 import { drawStudioReelFrame, type ReelRecordOptions } from './deconstructRecorder';
 
 export interface HdVideoExportOptions extends ReelRecordOptions {
@@ -95,6 +94,7 @@ export async function exportDeconstructHdVideo(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
+  const { ArrayBufferTarget, Muxer } = await import('mp4-muxer');
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
     target,

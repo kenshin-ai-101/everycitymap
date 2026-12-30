@@ -1,13 +1,12 @@
 /**
- * [INPUT]: 依赖 maplibre-gl 与 three（仅客户端 WebGL2 上下文构造）
- * [OUTPUT]: 对外提供 buildWebgl2Profiles、createMapLibreWithFallback、createThreeRendererWithFallback 与 extractWebglErrorDetail
- * [POS]: lib 的 WebGL2 容错工厂，被 MapCanvas、exportEngine 与 DeconstructView 复用，消除低功耗/软件渲染模式下的 GPUInitializationError 崩溃
+ * [INPUT]: 依赖 maplibre-gl（仅客户端 MapLibre WebGL2 上下文构造）
+ * [OUTPUT]: 对外提供 buildWebgl2Profiles、createMapLibreWithFallback 与 extractWebglErrorDetail
+ * [POS]: lib 的 MapLibre WebGL2 容错工厂（无 Three.js 依赖），被 MapCanvas、deconstructCapture、exportEngine 与 ThemeContactSheetModal 复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import * as maplibregl from 'maplibre-gl';
-import * as THREE from 'three';
 
 /**
  * 按画质从高到低生成 WebGL2 上下文配置档位：
@@ -73,42 +72,4 @@ export function createMapLibreWithFallback(
     }
   }
   throw lastError;
-}
-
-/** 逐档尝试创建 Three.js WebGLRenderer（高配抗锯齿 → 兼容低配 → 失败返回 null 供调用方降级） */
-export function createThreeRendererWithFallback(
-  preferred?: THREE.WebGLRendererParameters
-): THREE.WebGLRenderer | null {
-  const attempts: THREE.WebGLRendererParameters[] = [
-    {
-      antialias: true,
-      alpha: true,
-      preserveDrawingBuffer: true,
-      failIfMajorPerformanceCaveat: false,
-      ...preferred,
-    },
-    {
-      antialias: false,
-      alpha: true,
-      preserveDrawingBuffer: true,
-      powerPreference: 'default',
-      failIfMajorPerformanceCaveat: false,
-      ...preferred,
-    },
-    {
-      antialias: false,
-      alpha: true,
-      preserveDrawingBuffer: false,
-      powerPreference: 'default',
-      failIfMajorPerformanceCaveat: false,
-    },
-  ];
-  for (const params of attempts) {
-    try {
-      return new THREE.WebGLRenderer(params);
-    } catch {
-      // 继续尝试下一兼容档位
-    }
-  }
-  return null;
 }

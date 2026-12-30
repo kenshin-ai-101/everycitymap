@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、@/lib/customThemeJson、@/lib/themes、@/lib/exportEngine 的 triggerBlobDownload、@/lib/types 与 ./I18nProvider
+ * [INPUT]: 依赖 react、lucide-react、@/lib/customThemeJson、@/lib/themes、@/lib/exportPackaging 的 triggerBlobDownload、@/lib/types 与 ./I18nProvider
  * [OUTPUT]: 对外提供 ThemeJsonModal 组件，支持当前主题 JSON 导出/复制/链接分享与自定义 JSON（含 maptoposter 格式）导入校验生效
  * [POS]: components 的自定义 JSON 主题导入导出弹窗，由 StudioWorkspace 主题面板打开
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -13,7 +13,7 @@ import {
   exportThemeToJson,
   parseCustomThemeJson,
 } from '@/lib/customThemeJson';
-import { triggerBlobDownload } from '@/lib/exportEngine';
+import { triggerBlobDownload } from '@/lib/exportPackaging';
 import type { ThemeColorTriplet, ThemeId } from '@/lib/types';
 import { useI18n } from './I18nProvider';
 

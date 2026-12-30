@@ -21,10 +21,12 @@ cities.ts: 65 座策展城市总入口与首页精选（HERO_FEATURED_CITIES）�
 citiesCatalogExtra.ts: 后半段 34 座精选城市静态目录数据分片，由 cities.ts 合并组装
 curatedViews.ts: 首页与 /cities 精选编辑视图预设表 CURATED_VIEWS，由 cities.ts 再导出
 atmosphere.ts: 城市时钟、太阳位置/日照计算、天气选项；formatCityDate 按界面语言格式化当地日期（解析恒用 en-GB，展示随 locale）
-exportEngine.ts: 高分辨率平面海报离屏渲染器（2×2 分块至 8000px、5 种版式、3 种字体、专题图例透传）与导出总门面，统一再导出 deconstructCapture 与 exportPackaging
+exportEngine.ts: 高分辨率平面海报 MapLibre 离屏渲染引擎（2×2 分块至 8000px、专题点采集、调用 posterCanvasRenderer 排版）与导出总门面，统一再导出 deconstructCapture 与 exportPackaging
+posterCanvasRenderer.ts: 纯 Canvas 2D 平面海报排版与装饰合成层（天象氛围、上下渐隐、5 种海报版式、节日画框页脚、免费署名与饮食/公共生活图例）及 hexToRgba 工具
 deconstructCapture.ts: 城市剖面离屏 MapLibre 分层捕手，按切分轴与分层前缀逐层截图并测算覆盖率（createDeconstructCaptureView、captureDeconstructPlates、waitForMapIdle/waitTwoFrames）
-exportPackaging.ts: 坐标格式化、分享卡快照、展开图集 PNG、多图层 ZIP 打包与浏览器文件下载触发器
-deconstructPoster.ts: 3D 堆叠/层叠/展开与全部 8 种进阶 3D 特效海报的分块合成；堆叠类侧标注自动去重叠，展开网格走 chooseSectionGrid
+exportPackaging.ts: 坐标格式化、分享卡快照、展开图集 PNG、按需动态加载 jszip 的多图层 ZIP 打包与浏览器文件下载触发器
+deconstructPoster.ts: 3D 堆叠/层叠与全部进阶 3D 特效分块海报合成器，并再导出 deconstructUnfoldedPoster 的展开海报能力
+deconstructUnfoldedPoster.ts: 城市剖面 2D 展开网格海报合成器（支持 Plate/Organic/Circle 遮罩、自适应网格与节日画框，无 Three.js 依赖）
 deconstructEffects.ts: 3D 城市剖面特效统一门面，无环再导出 deconstructLayout、deconstructPlateShader 与 deconstructStageProps
 deconstructLayout.ts: 全部 11 种 3D 展示布局的几何常量、相机预设、视口自适应层距与图板静态位姿纯数学计算层
 deconstructPlateShader.ts: 支持全部 10 种 3D 模式（景深模糊、剖面剥离、16-bit DEM 起伏、画册柔性翻页、灯箱射灯、穹顶曲率）的统一图板 GLSL 着色器材质工厂
@@ -37,7 +39,7 @@ flightPath.ts: 纪录片式镜头编排器——三段式关键帧经单调 C¹ 
 ghslCog.ts: GHSL 建成区瓦片渲染器——按需 range 读取 AWS Open Data 的 GHS-BUILT-S R2023A COG（3 角秒），重投影到任意宽高（64–1104px）EPSG:3857 图像并按色带编码 PNG；带年份级数据源探测与渲染缓存，仅在服务端运行
 posterTypography.ts: 海报文字排版层——按脚本决定大写与字距（拉丁文大写加字距，非拉丁文原样无字距），并提供字体栈映射与按实测宽度的自适应字号收敛；海报、分享卡、标签卡与视频帧统一经它绘制
 growthFilm.ts: GHSL 建成区生长胶片捕获器——基于图板真实 bbox 并行请求 10 年整帧 PNG（经 /api/ghsl-tile?w=736&h=552），零额外 WebGL2 上下文且支持航向旋转对齐，返回 ok / empty / unavailable 状态
-videoExporter.ts: 确定性高清视频导出器——WebCodecs H.264 逐帧离线渲染 + mp4-muxer 封装，导出期间把 WebGL 画布切到目标分辨率并在结束后还原；不支持 WebCodecs 时由调用方回退到 deconstructRecorder
+videoExporter.ts: 确定性高清视频导出器——WebCodecs H.264 逐帧离线渲染 + 按需动态加载 mp4-muxer 封装，导出期间切换 WebGL 分辨率并在结束后还原
 exportPresets.ts: 社交/打印/壁纸导出尺寸预设与纸张规格
 exportTiers.ts: 导出三档规则（对齐 everycitymap.com）——社交预览（平面长边 ≤1080 / 3D 1600，带 everycitymap.com 签名）、单城高清（印刷预设原生 300 DPI，否则长边 6400）、全城通享（长边 8000）；画面内容三档一致，差异只在分辨率与签名
 holidayFrames.ts: 节日卡片画框主题元数据、礼物标记、矢量装饰图元及节日海报背景/页脚渲染器
@@ -45,8 +47,10 @@ shareCardRenderer.ts: 编辑风与节日风二维码分享卡片 Canvas 渲染�
 artworkz.ts: StudioState 的 URL hash 编解码与本地收藏持久化
 gpx.ts: GPX 解析、路线统计与示例路线
 reverseGeocode.ts: 客户端反向地理编码（调用 /api/reverse-geocode，失败回退策展城市/坐标），haversine 与 slug 工具
+reverseGeocodeParser.ts: 反向地理编码纯数据与多源解析层（直辖市词典、8 语言兜底文案、行政区后缀清洗、BigDataCloud 与 Nominatim 城市级解析器），被 /api/reverse-geocode 与单测消费
 mapProtocols.ts: MapLibre 自定义协议注册中心——relief（Imhof 晕渲）、vtdense（密集分区）、vtfood（饮食点）、vtpubliclife（公共生活设施）、contour（等高线）；专题瓦片生产逻辑在 thematic/
-webglSupport.ts: WebGL2 分级降级工厂——为 MapLibre 与 Three.js 提供从抗锯齿到兼容模式的渐进上下文创建与错误详情提取，防止低功耗/软件渲染崩溃
+webglSupport.ts: MapLibre 专属 WebGL2 分级降级工厂与错误详情提取器（无 Three.js 依赖），被 MapCanvas、deconstructCapture、exportEngine 与 ThemeContactSheetModal 复用
+webglThreeSupport.ts: Three.js 专属 WebGLRenderer 分级降级工厂，仅被 3D 剖面舞台装配模块按需加载
 tileFetch.ts: 远程瓦片抓取层（Mapterhorn DEM 解码、VersaTiles 原始 MVT），LRU + in-flight 去重；协议模块共同依赖它以避免循环引用
 mvt.ts: 零依赖 MVT v2 编解码器——protobuf 原语 + 单图层 decode/encode + 点/线 geometry 辅助
 qrcode.ts: 零依赖 QR 矩阵生成与 Canvas 绘制

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、../I18nProvider、@/lib/exportEngine 的 triggerDataUrlDownload、@/lib/sectionGeometry 与 ./types
+ * [INPUT]: 依赖 react、lucide-react、../I18nProvider、@/lib/exportPackaging 的 triggerDataUrlDownload、@/lib/sectionGeometry 与 ./types
  * [OUTPUT]: 对外提供 FloatingLayerPills（3D 悬浮层标注胶囊）、DeconstructUnfoldGallery（2D 展开网格）与 LayerLightboxModal（单层全屏灯箱）
  * [POS]: components/deconstruct 的图板展示与单层检视子模块，由 DeconstructView 挂载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -8,7 +8,7 @@
 
 import { useRef } from 'react';
 import { Download, Maximize2, X } from 'lucide-react';
-import { triggerDataUrlDownload } from '@/lib/exportEngine';
+import { triggerDataUrlDownload } from '@/lib/exportPackaging';
 import type { SectionGrid } from '@/lib/sectionGeometry';
 import type {
   DeconstructLayerId,

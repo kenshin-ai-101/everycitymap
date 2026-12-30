@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 lucide-react、@/lib/exportEngine 的 formatCoordinates、@/lib/themes 的 DECONSTRUCT_LAYERS、@/lib/thematic 的 THEMATIC_IDS、../ThematicPanel 的 THEMATIC_ICONS、@/lib/reverseGeocode 与 ../I18nProvider
+ * [INPUT]: 依赖 lucide-react、@/lib/exportPackaging 的 formatCoordinates、@/lib/themes 的 DECONSTRUCT_LAYERS、@/lib/thematic 的 THEMATIC_IDS、../ThematicPanel 的 THEMATIC_ICONS、@/lib/reverseGeocode 与 ../I18nProvider
  * [OUTPUT]: 对外提供 StudioCityPill、StudioPinnedCard、StudioCameraDock 与 StudioBottomStrip 四个 Studio HUD 控件
  * [POS]: components/studio 的画布四周悬浮 HUD 控件集，由 StudioWorkspace 挂载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -19,7 +19,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { formatCoordinates } from '@/lib/exportEngine';
+import { formatCoordinates } from '@/lib/exportPackaging';
 import type { ResolvedLocationInfo } from '@/lib/reverseGeocode';
 import { THEMATIC_IDS, type ThematicState } from '@/lib/thematic';
 import { DECONSTRUCT_LAYERS } from '@/lib/themes';

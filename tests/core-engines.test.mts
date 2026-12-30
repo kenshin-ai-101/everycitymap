@@ -32,7 +32,34 @@ import {
   parseCustomThemeJson,
 } from '@/lib/customThemeJson';
 import { getHistoricalPlace, projectGeoToPlateLocal } from '@/lib/historicalPlaces';
+import {
+  ADVANCED_EFFECT_IDS,
+  BOOK_PAGE_SCALE,
+  computePlateRestTransform,
+  getDioramaAmplitude,
+  getDioramaBaseOffsetY,
+  getLayoutCameraPreset,
+  getSpreadCameraExtra,
+  isAdvancedEffect,
+} from '@/lib/deconstructLayout';
+import {
+  CURATED_CITIES,
+  CURATED_VIEWS,
+  HERO_FEATURED_CITIES,
+  getCityBySlug,
+  getRandomCity,
+} from '@/lib/cities';
+import { formatCoordinates } from '@/lib/exportPackaging';
+import { hexToRgba } from '@/lib/posterCanvasRenderer';
+import {
+  cleanCityName,
+  cleanDistrictName,
+  cleanRegionName,
+  parseBigDataCloud,
+  parseNominatim,
+} from '@/lib/reverseGeocodeParser';
 import type { DemHeightmapData } from '@/lib/demHeightmap';
+import type { DeconstructLayout } from '@/lib/types';
 
 const HEX6 = /^#[0-9a-f]{6}$/i;
 
@@ -275,4 +302,177 @@ test('historicalPlaces: resolves all 7 curated pilot cities and projects geo pin
 
   const outside = projectGeoToPlateLocal(-120.0, 37.775, bbox, 'plate');
   assert.equal(outside, null);
+});
+
+test('deconstructLayout: all 11 3D layouts compute finite cameras, monotonic spread, and structural invariants', () => {
+  const layouts3d: Exclude<DeconstructLayout, 'unfold'>[] = [
+    'stack',
+    'cascade',
+    'cutaway',
+    'crystal',
+    'fan',
+    'helix',
+    'blueprint',
+    'diorama',
+    'slab',
+    'lightbox',
+    'dome',
+  ];
+
+  assert.equal(isAdvancedEffect('stack'), false);
+  assert.equal(isAdvancedEffect('cascade'), false);
+  assert.equal(isAdvancedEffect('unfold'), false);
+  for (const adv of ADVANCED_EFFECT_IDS) {
+    assert.equal(isAdvancedEffect(adv), true, adv);
+  }
+
+  for (const layout of layouts3d) {
+    const cam = getLayoutCameraPreset(layout, 8);
+    assert.ok(Number.isFinite(cam.yaw) && Number.isFinite(cam.pitch) && cam.distance > 0, layout);
+    assert.ok(
+      getSpreadCameraExtra(layout, 1) >= getSpreadCameraExtra(layout, 0),
+      `${layout}: spread camera distance must not shrink at 100%`
+    );
+
+    const bot0 = computePlateRestTransform({ layout, idx: 0, total: 8, spreadRatio: 0, reliefBaseAmp: 0.4 });
+    const top1 = computePlateRestTransform({ layout, idx: 7, total: 8, spreadRatio: 1, reliefBaseAmp: 0.4 });
+    for (const val of [bot0.x, bot0.y, bot0.z, bot0.scale, top1.x, top1.y, top1.z, top1.scale]) {
+      assert.ok(Number.isFinite(val), `${layout}: non-finite transform`);
+    }
+    assert.ok(bot0.scale > 0 && top1.scale > 0, `${layout}: positive scale required`);
+  }
+
+  // Stack vertical separation increases with spread
+  const stackLow = computePlateRestTransform({ layout: 'stack', idx: 7, total: 8, spreadRatio: 0.2, reliefBaseAmp: 0.3 });
+  const stackHigh = computePlateRestTransform({ layout: 'stack', idx: 7, total: 8, spreadRatio: 1.0, reliefBaseAmp: 0.3 });
+  assert.ok(stackHigh.y > stackLow.y);
+
+  // Cutaway base stays uncut (1.5) while upper layers peel monotonically
+  const cutBase = computePlateRestTransform({ layout: 'cutaway', idx: 0, total: 8, spreadRatio: 0.8, reliefBaseAmp: 0.3 });
+  const cutMid = computePlateRestTransform({ layout: 'cutaway', idx: 3, total: 8, spreadRatio: 0.8, reliefBaseAmp: 0.3 });
+  const cutTop = computePlateRestTransform({ layout: 'cutaway', idx: 7, total: 8, spreadRatio: 0.8, reliefBaseAmp: 0.3 });
+  assert.equal(cutBase.cutThreshold, 1.5);
+  assert.ok(cutMid.cutThreshold > cutTop.cutThreshold && cutTop.cutThreshold >= 0.12);
+
+  // Fan hardcover art-book constants
+  const fan = computePlateRestTransform({ layout: 'fan', idx: 2, total: 8, spreadRatio: 0.5, reliefBaseAmp: 0.3 });
+  assert.equal(fan.bookMode, 1.0);
+  assert.equal(fan.scale, BOOK_PAGE_SCALE);
+
+  // Helix counter-twists bottom and top plates
+  const helixBot = computePlateRestTransform({ layout: 'helix', idx: 0, total: 8, spreadRatio: 1, reliefBaseAmp: 0.3 });
+  const helixTop = computePlateRestTransform({ layout: 'helix', idx: 7, total: 8, spreadRatio: 1, reliefBaseAmp: 0.3 });
+  assert.ok(helixBot.rz > 0 && helixTop.rz < 0);
+
+  // Diorama relief preserves real amplitude and centers plinth
+  const dio = computePlateRestTransform({ layout: 'diorama', idx: 0, total: 8, spreadRatio: 0.5, reliefBaseAmp: 0.42 });
+  assert.equal(dio.reliefAmp, getDioramaAmplitude(0.42));
+  assert.equal(dio.y, getDioramaBaseOffsetY(0.5));
+
+  // Slab relief rises smoothly from 0% to 100% spread
+  const slabFlat = computePlateRestTransform({ layout: 'slab', idx: 0, total: 8, spreadRatio: 0, reliefBaseAmp: 0.4 });
+  const slabTall = computePlateRestTransform({ layout: 'slab', idx: 0, total: 8, spreadRatio: 1, reliefBaseAmp: 0.4 });
+  assert.ok(slabTall.reliefAmp > slabFlat.reliefAmp);
+
+  // Lightbox back diffuser glows brighter than front plate
+  const lbBack = computePlateRestTransform({ layout: 'lightbox', idx: 0, total: 8, spreadRatio: 0.8, reliefBaseAmp: 0.3 });
+  const lbFront = computePlateRestTransform({ layout: 'lightbox', idx: 7, total: 8, spreadRatio: 0.8, reliefBaseAmp: 0.3 });
+  assert.ok(lbBack.lightboxGlow > lbFront.lightboxGlow && lbFront.z > lbBack.z);
+
+  // Dome curvature increases with spread
+  const domeLow = computePlateRestTransform({ layout: 'dome', idx: 4, total: 8, spreadRatio: 0.1, reliefBaseAmp: 0.3 });
+  const domeHigh = computePlateRestTransform({ layout: 'dome', idx: 4, total: 8, spreadRatio: 0.9, reliefBaseAmp: 0.3 });
+  assert.ok(domeHigh.domeCurvature > domeLow.domeCurvature);
+});
+
+test('cities: 65 unique curated cities, valid WGS84 bboxes, and all hero/view references resolve', () => {
+  assert.equal(CURATED_CITIES.length, 65);
+  const slugs = new Set<string>();
+  const themeIds = new Set(THEMES.map((t) => t.id));
+
+  for (const city of CURATED_CITIES) {
+    assert.ok(!slugs.has(city.slug), `Duplicate city slug: ${city.slug}`);
+    slugs.add(city.slug);
+    assert.ok(city.name && city.nativeName && city.country && city.timezone, city.slug);
+    assert.ok(themeIds.has(city.recommendedTheme), `${city.slug}: invalid theme ${city.recommendedTheme}`);
+    const [w, s, e, n] = city.bbox;
+    assert.ok(w < e && s < n, `${city.slug}: inverted bbox`);
+    assert.ok(city.lng >= w && city.lng <= e && city.lat >= s && city.lat <= n, `${city.slug}: center outside bbox`);
+  }
+
+  for (const hero of HERO_FEATURED_CITIES) {
+    assert.ok(getCityBySlug(hero.slug), `Missing hero city: ${hero.slug}`);
+    assert.ok(themeIds.has(hero.theme), `Invalid hero theme: ${hero.theme}`);
+  }
+
+  assert.ok(CURATED_VIEWS.length >= 6);
+  for (const view of CURATED_VIEWS) {
+    assert.ok(getCityBySlug(view.citySlug), `Missing curated view city: ${view.citySlug}`);
+    assert.ok(themeIds.has(view.theme), `Invalid curated view theme: ${view.theme}`);
+  }
+
+  assert.equal(getCityBySlug('  TOKYO ')?.slug, 'tokyo');
+  assert.equal(getCityBySlug('nonexistent-city'), undefined);
+  assert.ok(slugs.has(getRandomCity().slug));
+});
+
+test('exportPackaging & posterCanvasRenderer: formats 4-hemisphere coordinates and parses hex colors', () => {
+  assert.equal(formatCoordinates(31.2304, 121.4737), '31.2304° N · 121.4737° E');
+  assert.equal(formatCoordinates(40.7128, -74.006), '40.7128° N · 74.0060° W');
+  assert.equal(formatCoordinates(-33.8688, 151.2093), '33.8688° S · 151.2093° E');
+  assert.equal(formatCoordinates(-23.5505, -46.6333), '23.5505° S · 46.6333° W');
+  assert.equal(formatCoordinates(0, 0), '0.0000° N · 0.0000° E');
+
+  assert.equal(hexToRgba('#0f172a', 0.5), 'rgba(15,23,42,0.5)');
+  assert.equal(hexToRgba('#abc', 0.25), 'rgba(170,187,204,0.25)');
+  assert.equal(hexToRgba('  #ffffff  ', 1), 'rgba(255,255,255,1)');
+  assert.equal(hexToRgba('invalid', 0.8), 'rgba(0,0,0,0.8)');
+});
+
+test('reverseGeocodeParser: cleans suffixes and resolves BigDataCloud / Nominatim city hierarchy', () => {
+  assert.equal(cleanCityName('Hangzhou Shi'), 'Hangzhou');
+  assert.equal(cleanRegionName('Zhejiang Sheng'), 'Zhejiang');
+  assert.equal(cleanDistrictName('Xihu Qu'), 'Xihu District');
+
+  // BigDataCloud: skips province match and selects prefecture-level city
+  const bdc = parseBigDataCloud({
+    city: 'Zhejiang',
+    locality: 'Xihu Qu',
+    principalSubdivision: 'Zhejiang Province',
+    countryName: 'China',
+    localityInfo: {
+      administrative: [
+        { name: 'Zhejiang', description: 'province of China', adminLevel: 4 },
+        { name: 'Hangzhou', description: 'prefecture-level city in Zhejiang, China', adminLevel: 5 },
+      ],
+    },
+  });
+  assert.equal(bdc?.cityName, 'Hangzhou');
+  assert.equal(bdc?.district, 'Xihu District');
+  assert.equal(bdc?.region, 'Zhejiang');
+
+  // Nominatim: lifts true prefecture city when address.city contains a sub-district
+  const nom = parseNominatim({
+    display_name: '拱墅区, 杭州市, 浙江省, 中国',
+    address: {
+      city: '拱墅区',
+      state: '浙江省',
+      country: '中国',
+    },
+  });
+  assert.equal(nom?.cityName, '杭州市');
+  assert.equal(nom?.district, '拱墅区');
+  assert.equal(nom?.region, '浙江省');
+
+  // Nominatim: direct municipality promotion
+  const nomDirect = parseNominatim({
+    address: {
+      city: 'Chaoyang District',
+      state: 'Beijing',
+      country: 'China',
+    },
+  });
+  assert.equal(nomDirect?.cityName, 'Beijing');
+  assert.equal(nomDirect?.district, 'Chaoyang District');
+  assert.equal(nomDirect?.region, '');
 });

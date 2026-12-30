@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、maplibre-gl、@/lib/themes、@/lib/mapStyle、@/lib/mapProtocols、@/lib/webglSupport、@/lib/exportEngine、@/lib/posterTypography 与 ./I18nProvider
+ * [INPUT]: 依赖 react、lucide-react、maplibre-gl、@/lib/themes、@/lib/mapStyle、@/lib/mapProtocols、@/lib/webglSupport、@/lib/exportPackaging、@/lib/posterTypography 与 ./I18nProvider
  * [OUTPUT]: 对外提供 ThemeContactSheetModal，在当前城市取景下复用单 WebGL 上下文渐进渲染 16 套主题实景联展画廊，支持一键切换与 4×4 高清联展海报 PNG 下载
  * [POS]: components 的全主题联展对比画廊弹窗，由 StudioWorkspace 主题面板触发
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Download, Grid2X2, Loader2, X } from 'lucide-react';
-import { formatCoordinates, triggerBlobDownload } from '@/lib/exportEngine';
+import { formatCoordinates, triggerBlobDownload } from '@/lib/exportPackaging';
 import { ensureMapProtocols } from '@/lib/mapProtocols';
 import { buildMapStyle } from '@/lib/mapStyle';
 import { getPosterFontFamily, posterTitleText } from '@/lib/posterTypography';
