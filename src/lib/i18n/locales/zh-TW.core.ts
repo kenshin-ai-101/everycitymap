@@ -210,6 +210,13 @@ export const zhTWCore: MessagesCore = {
     compareRightTheme: '右側主題',
     compareSwap: '交換左右',
     compareDragHint: '左右拖曳捲簾滑桿對比地圖',
+    compareExportBtn: '匯出對比海報',
+    compareExportTitle: '匯出分屏對比海報',
+    compareLayoutSplit: '垂直捲簾',
+    compareLayoutDiagonal: '斜切對比',
+    compareLayoutDiptych: '左右雙聯畫',
+    compareDownloadBtn: '下載高解析對比海報',
+    compareRendering: '正在合成對比海報…',
   },
   deconstruct: {
     mapView: '返回地圖',

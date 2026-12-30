@@ -17,6 +17,8 @@ export const frCatalog: MessagesCatalog = {
     namePlaceholder: 'Votre nom ou @pseudo…',
     changeAvatar: 'Changer l’avatar',
     uploadAvatar: 'Importer un avatar',
+    postcardArtwork: 'Fond de carte postale',
+    postcardMapView: 'Carte',
     holidayCardStyle: 'Style de carte de fêtes',
     classic: 'Classique',
     shareImage: 'Partager l’image',

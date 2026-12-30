@@ -17,6 +17,8 @@ export const koCatalog: MessagesCatalog = {
     namePlaceholder: '이름 또는 @아이디…',
     changeAvatar: '프로필 변경',
     uploadAvatar: '프로필 업로드',
+    postcardArtwork: '엽서 배경 스타일',
+    postcardMapView: '지도',
     holidayCardStyle: '홀리데이 카드 스타일',
     classic: '클래식',
     shareImage: '이미지 공유',

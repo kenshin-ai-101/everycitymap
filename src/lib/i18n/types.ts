@@ -308,6 +308,13 @@ export interface MessagesCore {
     compareRightTheme: string;
     compareSwap: string;
     compareDragHint: string;
+    compareExportBtn: string;
+    compareExportTitle: string;
+    compareLayoutSplit: string;
+    compareLayoutDiagonal: string;
+    compareLayoutDiptych: string;
+    compareDownloadBtn: string;
+    compareRendering: string;
   };
   deconstruct: {
     mapView: string;

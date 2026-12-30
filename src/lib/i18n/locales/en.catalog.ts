@@ -17,6 +17,8 @@ export const enCatalog: MessagesCatalog = {
     namePlaceholder: 'Your name or @handle…',
     changeAvatar: 'Change avatar',
     uploadAvatar: 'Upload avatar',
+    postcardArtwork: 'Postcard backdrop',
+    postcardMapView: 'Map',
     holidayCardStyle: 'Holiday card style',
     classic: 'Classic',
     shareImage: 'Share image',

@@ -203,12 +203,31 @@ async function main() {
     if (leftGrowth !== '1975' || rightGrowth !== '2020') {
       throw new Error(`Unexpected growth badges: ${leftGrowth} / ${rightGrowth}`);
     }
+    // Open Split-Screen Comparison Poster Export Modal
+    await page.locator('[data-testid="compare-export-btn"]').click();
+    await page.waitForSelector('[data-testid="compare-export-modal"]', { timeout: 10000 });
+    await page.locator('[data-testid="compare-layout-diagonal"]').click();
+    await page.locator('[data-testid="compare-layout-diptych"]').click();
+    await page.locator('[data-testid="compare-tier-8k"]').click();
+    await page.locator('[data-testid="compare-export-close-btn"]').click();
+    await page.waitForTimeout(200);
+
     await page.locator('[data-testid="compare-close-btn"]').click();
     await page.waitForTimeout(200);
     if ((await page.locator('[data-testid="studio-compare-overlay"]').count()) !== 0) {
       throw new Error('Compare overlay failed to unmount cleanly');
     }
-    console.log(`[e2e-smoke] PASS Split-Screen Compare (curtain=${afterPct}%, day/night, 1975 vs 2020)`);
+    console.log(`[e2e-smoke] PASS Split-Screen Compare & 4K/8K export modal (curtain=${afterPct}%, day/night, 1975 vs 2020)`);
+
+    // 4b. ShareModal Framed Mockup Postcard Mode
+    await page.locator('button[aria-label="Share"]').first().click();
+    await page.waitForSelector('[data-testid="share-mockup-living"]', { timeout: 15000 });
+    await page.locator('[data-testid="share-mockup-living"]').click();
+    await page.locator('[data-testid="share-frame-oak"]').click();
+    await page.waitForSelector('img[alt$="share card"]', { timeout: 15000 });
+    await page.locator('div[role="dialog"] button[aria-label="Close"]').first().click();
+    await page.waitForTimeout(200);
+    console.log('[e2e-smoke] PASS ShareModal framed mockup postcard switch (living + oak)');
 
     // 5. Lazy Export Step 1 -> Step 2 Real-World Wall/Frame Mockup Preview & PNG Download
     await page.locator('button[aria-label="Download"]').first().click();

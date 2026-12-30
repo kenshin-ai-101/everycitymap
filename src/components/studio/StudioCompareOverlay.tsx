@@ -1,13 +1,14 @@
 /**
- * [INPUT]: 依赖 react、lucide-react、@/lib/themes、@/lib/customStoryPins、@/lib/thematic、@/lib/cityBoundary、@/lib/types、../MapCanvas 与 ../I18nProvider
- * [OUTPUT]: 对外提供 StudioCompareOverlay（分屏卷帘对比模式：双主题 / 昼夜 / 1975 vs 2020 城市扩张，与主地图实时 60fps 相机同步）
+ * [INPUT]: 依赖 react、next/dynamic、lucide-react、@/lib/themes、@/lib/customStoryPins、@/lib/thematic、@/lib/cityBoundary、@/lib/types、../MapCanvas、./StudioCompareExportModal 与 ../I18nProvider
+ * [OUTPUT]: 对外提供 StudioCompareOverlay（分屏卷帘对比模式：双主题 / 昼夜 / 1975 vs 2020 城市扩张，60fps 相机同步与高清 4K/8K 对比海报导出）
  * [POS]: components/studio 的双屏卷帘对比覆层，由 StudioOverlays 通过 next/dynamic 按需懒加载
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, GripVertical, History, Layers2, Moon, X } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { ArrowLeftRight, Download, GripVertical, History, Layers2, Moon, X } from 'lucide-react';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
 import type { CustomStoryPin } from '@/lib/customStoryPins';
 import type { ThematicState } from '@/lib/thematic';
@@ -25,10 +26,17 @@ import type {
 import { useI18n } from '../I18nProvider';
 import { MapCanvas, type MapCanvasHandle } from '../MapCanvas';
 
+const StudioCompareExportModal = dynamic(
+  () =>
+    import('./StudioCompareExportModal').then((mod) => mod.StudioCompareExportModal),
+  { ssr: false }
+);
+
 export type CompareMode = 'theme' | 'daynight' | 'growth';
 
 export interface StudioCompareOverlayProps {
   citySlug: string;
+  cityName: string;
   cityBbox: BBox;
   cityBoundary: CityBoundaryGeometry | null;
   camera: CameraState;
@@ -60,6 +68,7 @@ function pickContrastingTheme(leftThemeId: ThemeId): ThemeId {
 
 export function StudioCompareOverlay({
   citySlug,
+  cityName,
   cityBbox,
   cityBoundary,
   camera,
@@ -87,6 +96,7 @@ export function StudioCompareOverlay({
   );
   const [splitPct, setSplitPct] = useState(50);
   const [dragging, setDragging] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   const rightMapRef = useRef<MapCanvasHandle | null>(null);
 
@@ -166,6 +176,44 @@ export function StudioCompareOverlay({
           ? '☀ 12:30'
           : '☾ 22:30'
         : m.themes[effectiveRightThemeId].name;
+
+  const compareExportLeft = useMemo(
+    () => ({
+      themeId: leftThemeId,
+      customColors: themeColorOverrides[leftThemeId],
+      thematic:
+        compareMode === 'growth'
+          ? { ...thematic, id: 'cityGrowth' as const, cityGrowthYear: 1975 }
+          : thematic,
+      atmosphere,
+      label: leftBadge,
+    }),
+    [leftThemeId, themeColorOverrides, compareMode, thematic, atmosphere, leftBadge]
+  );
+
+  const compareExportRight = useMemo(
+    () => ({
+      themeId: effectiveRightThemeId,
+      customColors:
+        compareMode === 'theme'
+          ? themeColorOverrides[effectiveRightThemeId]
+          : compareMode === 'growth'
+            ? themeColorOverrides[leftThemeId]
+            : undefined,
+      thematic: effectiveRightThematic,
+      atmosphere: effectiveRightAtmosphere,
+      label: rightBadge,
+    }),
+    [
+      effectiveRightThemeId,
+      compareMode,
+      themeColorOverrides,
+      leftThemeId,
+      effectiveRightThematic,
+      effectiveRightAtmosphere,
+      rightBadge,
+    ]
+  );
 
   const barGlass = isDarkUi
     ? 'border border-white/15 bg-[#14171e]/88 text-white shadow-[0_10px_34px_rgba(0,0,0,0.5)] backdrop-blur-2xl'
@@ -359,6 +407,20 @@ export function StudioCompareOverlay({
 
         <button
           type="button"
+          data-testid="compare-export-btn"
+          onClick={() => setExportModalOpen(true)}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
+            isDarkUi
+              ? 'bg-white text-neutral-950 hover:bg-neutral-200'
+              : 'bg-neutral-950 text-white hover:bg-neutral-800'
+          }`}
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>{m.studio.compareExportBtn}</span>
+        </button>
+
+        <button
+          type="button"
           data-testid="compare-close-btn"
           onClick={onClose}
           title={m.common.close}
@@ -370,6 +432,27 @@ export function StudioCompareOverlay({
           <X className="h-4 w-4" />
         </button>
       </div>
+
+      {exportModalOpen && (
+        <StudioCompareExportModal
+          citySlug={citySlug}
+          cityName={cityName}
+          cityBbox={cityBbox}
+          cityBoundary={cityBoundary}
+          camera={camera}
+          mode={mode}
+          layers={layers}
+          timezone={timezone}
+          route={route}
+          customPins={customPins}
+          showJourneyLine={showJourneyLine}
+          isDarkUi={isDarkUi}
+          splitPct={splitPct}
+          left={compareExportLeft}
+          right={compareExportRight}
+          onClose={() => setExportModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

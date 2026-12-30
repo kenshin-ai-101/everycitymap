@@ -214,6 +214,13 @@ export const koCore: MessagesCore = {
     compareRightTheme: '오른쪽 테마',
     compareSwap: '좌우 바꾸기',
     compareDragHint: '커튼 구분선을 드래그하여 비교',
+    compareExportBtn: '비교 포스터 내보내기',
+    compareExportTitle: '분할 비교 포스터 내보내기',
+    compareLayoutSplit: '수직 커튼',
+    compareLayoutDiagonal: '사선 분할',
+    compareLayoutDiptych: '갤러리 이면화',
+    compareDownloadBtn: '고해상도 비교 PNG 저장',
+    compareRendering: '비교 포스터 렌더링 중…',
   },
   deconstruct: {
     mapView: '지도 보기',

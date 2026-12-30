@@ -199,6 +199,7 @@ export function StudioOverlays(props: StudioOverlaysProps) {
       {compareOpen && !exportOpen && !areaPickerOpen && !deconstructPlates && (
         <StudioCompareOverlay
           citySlug={citySlug}
+          cityName={cityName}
           cityBbox={cityBbox}
           cityBoundary={cityBoundary}
           camera={camera}

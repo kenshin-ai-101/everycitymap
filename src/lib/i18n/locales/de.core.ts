@@ -215,6 +215,13 @@ export const deCore: MessagesCore = {
     compareRightTheme: 'Rechtes Thema',
     compareSwap: 'Seiten tauschen',
     compareDragHint: 'Vorhang zum Vergleichen ziehen',
+    compareExportBtn: 'Poster exportieren',
+    compareExportTitle: 'Vergleichsposter exportieren',
+    compareLayoutSplit: 'Vorhang-Split',
+    compareLayoutDiagonal: 'Diagonalschnitt',
+    compareLayoutDiptych: 'Galerie-Diptychon',
+    compareDownloadBtn: 'Vergleichs-PNG laden',
+    compareRendering: 'Vergleichsposter wird erstellt…',
   },
   deconstruct: {
     mapView: 'Kartenansicht',

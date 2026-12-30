@@ -17,6 +17,8 @@ export const esCatalog: MessagesCatalog = {
     namePlaceholder: 'Tu nombre o @usuario…',
     changeAvatar: 'Cambiar avatar',
     uploadAvatar: 'Subir avatar',
+    postcardArtwork: 'Fondo de postal',
+    postcardMapView: 'Mapa',
     holidayCardStyle: 'Estilo de tarjeta festiva',
     classic: 'Clásico',
     shareImage: 'Compartir imagen',

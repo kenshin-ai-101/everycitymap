@@ -215,6 +215,13 @@ export const enCore: MessagesCore = {
     compareRightTheme: 'Right side theme',
     compareSwap: 'Swap sides',
     compareDragHint: 'Drag curtain divider to compare',
+    compareExportBtn: 'Export Poster',
+    compareExportTitle: 'Export Comparison Poster',
+    compareLayoutSplit: 'Curtain Split',
+    compareLayoutDiagonal: 'Diagonal Slash',
+    compareLayoutDiptych: 'Gallery Diptych',
+    compareDownloadBtn: 'Download Comparison PNG',
+    compareRendering: 'Rendering comparison poster…',
   },
   deconstruct: {
     mapView: 'Map View',

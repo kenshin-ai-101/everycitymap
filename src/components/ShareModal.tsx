@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 @/lib/exportPackaging 的 formatCoordinates / triggerBlobDownload、@/lib/holidayFrames、@/lib/shareCardRenderer、./I18nProvider 与 @/lib/types
- * [OUTPUT]: 导出 ShareModal，生成带本地二维码、可选头像与节日画框的分享卡片并支持链接复制/下载
+ * [INPUT]: 依赖 @/lib/exportPackaging 的 formatCoordinates / triggerBlobDownload、@/lib/holidayFrames、@/lib/posterMockupRenderer、@/lib/shareCardRenderer、./I18nProvider 与 @/lib/types
+ * [OUTPUT]: 导出 ShareModal，生成带本地二维码、可选头像、实景装裱明信片底图与节日画框的分享卡片并支持链接复制/下载
  * [POS]: components 的作品分享弹窗，同时服务 StudioWorkspace 平面地图与 DeconstructView 3D 剖面
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -11,6 +11,7 @@ import {
   Check,
   Copy,
   Download,
+  Frame,
   Loader2,
   Share2,
   Sparkles,
@@ -23,6 +24,12 @@ import {
   HOLIDAY_THEME_LIST,
   type ShareCardStyleId,
 } from '@/lib/holidayFrames';
+import {
+  FRAME_STYLES,
+  renderPosterMockupCanvas,
+  type FrameFinishId,
+  type MockupSceneId,
+} from '@/lib/posterMockupRenderer';
 import { renderEditorialShareCardCanvas } from '@/lib/shareCardRenderer';
 import { useI18n } from './I18nProvider';
 import type { ThemeId } from '@/lib/types';
@@ -93,6 +100,8 @@ function ShareModalSession({
   } | null>(null);
   const avatarImg = decodedAvatar?.dataUrl === avatarDataUrl ? decodedAvatar.image : null;
   const [cardStyle, setCardStyle] = useState<ShareCardStyleId>(initialStyle);
+  const [mockupScene, setMockupScene] = useState<MockupSceneId>('flat');
+  const [mockupFinish, setMockupFinish] = useState<FrameFinishId>('black');
   const [holidayGreeting, setHolidayGreeting] = useState(initialHolidayGreeting);
   const [artworkSource, setArtworkSource] = useState<
     HTMLCanvasElement | HTMLImageElement | null
@@ -130,9 +139,20 @@ function ShareModalSession({
 
   const renderedCard = useMemo(() => {
     if (!artworkSource) return null;
+    const effectiveArtwork =
+      mockupScene === 'flat'
+        ? artworkSource
+        : renderPosterMockupCanvas(artworkSource, {
+            scene: mockupScene,
+            finish: mockupFinish,
+            heading: cityName,
+            presetName: country || 'EveryCityMap',
+            width: 1520,
+            height: 1080,
+          });
     const canvas = renderEditorialShareCardCanvas({
-      artworkSource,
-      artworkFit,
+      artworkSource: effectiveArtwork,
+      artworkFit: mockupScene === 'flat' ? artworkFit : 'cover',
       artworkBg,
       cityName,
       country,
@@ -149,6 +169,8 @@ function ShareModalSession({
     artworkSource,
     artworkFit,
     artworkBg,
+    mockupScene,
+    mockupFinish,
     cityName,
     country,
     coordinatesText,
@@ -442,6 +464,69 @@ function ShareModalSession({
                         </button>
                       )}
                     </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Postcard Framed Mockup Backdrop Selector */}
+              <div className="rounded-2xl border border-black/10 bg-neutral-50/75 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-900">
+                    <Frame className="h-3.5 w-3.5 text-neutral-700" />
+                    <span>{m.share.postcardArtwork}</span>
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      { id: 'flat', label: m.share.postcardMapView },
+                      { id: 'living', label: m.export.mockupLiving },
+                      { id: 'gallery', label: m.export.mockupGallery },
+                      { id: 'desk', label: m.export.mockupDesk },
+                    ] as const
+                  ).map(({ id, label }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`share-mockup-${id}`}
+                      onClick={() => setMockupScene(id)}
+                      className={`truncate rounded-lg border px-1.5 py-1 text-[10px] font-semibold transition ${
+                        mockupScene === id
+                          ? 'border-neutral-950 bg-neutral-950 text-white'
+                          : 'border-black/10 bg-white text-neutral-700 hover:border-black/25'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {mockupScene !== 'flat' && (
+                  <div className="mt-2 flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'black', label: m.export.frameBlack },
+                        { id: 'oak', label: m.export.frameOak },
+                        { id: 'walnut', label: m.export.frameWalnut },
+                      ] as const
+                    ).map(({ id, label }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        data-testid={`share-frame-${id}`}
+                        onClick={() => setMockupFinish(id)}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition ${
+                          mockupFinish === id
+                            ? 'border-neutral-950 bg-neutral-950 text-white'
+                            : 'border-black/12 bg-white text-neutral-600 hover:border-black/25'
+                        }`}
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full ring-1 ring-black/15"
+                          style={{ backgroundColor: FRAME_STYLES[id].swatch }}
+                        />
+                        <span>{label}</span>
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>

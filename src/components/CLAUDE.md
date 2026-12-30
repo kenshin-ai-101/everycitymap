@@ -4,8 +4,8 @@
 成员清单
 I18nProvider.tsx: 多语言上下文根，经 @/lib/i18n/runtime 按需加载非英文语言包，useSyncExternalStore 订阅 localStorage 偏好与语言包缓存（SSR 恒 en）
 LanguageSwitcher.tsx: 语言切换下拉，唯一调用 setLocale 的组件；以 header（SiteHeader）、dock（StudioWorkspace 左侧工具坞底部）与 pill（DeconstructView 顶栏右侧）三种形态挂载
-StudioWorkspace.tsx: Studio 顶层编排器，将左侧面板宿主、HUD 控件、全屏弹窗与卷帘对比、自定义地标、专题统计、选点路线与 3D 剖面拆解委派给 studio/ 子模块
-studio/: Studio 工作台的左侧工具坞/面板宿主、自定义地标与卷帘对比、HUD 控件、弹窗容器与拆解/专题/地标/选点路线 Hook（13 个文件，详见 studio/CLAUDE.md）
+StudioWorkspace.tsx: Studio 顶层编排器，将 URL 会话同步、左侧面板宿主、HUD 控件、全屏弹窗与卷帘对比、自定义地标、专题统计、选点路线与 3D 剖面拆解委派给 studio/ 子模块
+studio/: Studio 工作台的左侧工具坞/面板宿主、自定义地标、卷帘对比与高清对比导出弹窗、HUD 控件、弹窗容器与会话/拆解/专题/地标/选点路线 Hook（15 个文件，详见 studio/CLAUDE.md）
 MapCanvas.tsx: MapLibre 实时地图封装，经 ref 暴露相机控制、60fps 移动订阅、截图、坐标反投影与只读要素查询；内置 WebGL2 分级降级、自定义地标钉同步与无 WebGL 兜底重试面板；覆盖层委托给 mapCanvasOverlays
 mapCanvasOverlays.ts: MapCanvas 的选点 SVG Marker、GPX 轨迹、太阳定向光与 GHSL 瓦片热更新同步器
 ThemeContactSheetModal.tsx: 全 16 套主题实景联展对比画廊弹窗，复用单离屏 MapLibre 上下文渐进渲染当前城市取景，支持分类筛选、一键切换与 4×4 高清联展海报 PNG 下载
@@ -21,7 +21,7 @@ useFlatExportController.ts: 平面地图两步导出状态与渲染控制器（�
 ThematicPanel.tsx: “城市故事”受控面板，提供 10 个专题参数控制，并为 7 座 P3 历史策展试点城市展示一键直达历史 3D 沙盘入口
 ThematicInsightCard.tsx: 专题图例与统计卡（Studio 右下角）——饮食与公共生活统计、城市故事分类图例、GHSL 年份数字时钟与人口热度尺、潮汐强度色带与来源、罗盘玫瑰图与 φ、地形色带与淹没说明；纯展示
 AreaCropOverlay.tsx: 城市剖面拆解前的地图区域框选覆盖层
-ShareModal.tsx: 分享卡片弹窗，调用 shareCardRenderer 生成带二维码、头像与节日画框的分享卡并支持社交链接分享
+ShareModal.tsx: 分享卡片弹窗，调用 posterMockupRenderer 与 shareCardRenderer 生成带二维码、头像、实景装裱明信片底图与节日画框的分享卡并支持社交链接分享
 FormatCompareModal.tsx: 三档导出规格对比弹窗
 CitySearchModal.tsx: 城市搜索（策展城市 + 在线地理编码）
 HolidayCardOverlay.tsx: 节日画框的 DOM 实时预览（画布内容，不随界面语言变化）

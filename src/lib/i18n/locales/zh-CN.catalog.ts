@@ -17,6 +17,8 @@ export const zhCNCatalog: MessagesCatalog = {
     namePlaceholder: '输入你的昵称或 @账号…',
     changeAvatar: '更换头像',
     uploadAvatar: '上传头像',
+    postcardArtwork: '明信片画幅底图',
+    postcardMapView: '纯地图',
     holidayCardStyle: '节日贺卡样式',
     classic: '经典',
     shareImage: '分享图片',

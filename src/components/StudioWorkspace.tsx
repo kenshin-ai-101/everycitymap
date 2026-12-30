@@ -1,19 +1,16 @@
 /**
- * [INPUT]: 依赖 MapCanvas、ThematicInsightCard、./studio/*（含 StudioSidePanels、StudioOverlays 与状态 Hooks）与 @/lib 的 themes/customThemeJson/atmosphere/artworkz/cities
+ * [INPUT]: 依赖 MapCanvas、ThematicInsightCard、./studio/*（含 StudioSidePanels、StudioOverlays 与会话/专题/地标/拆解 Hooks）与 @/lib 的 themes/atmosphere/cities
  * [OUTPUT]: 对外提供 StudioWorkspace 组件与 StudioWorkspaceProps 类型
- * [POS]: components 的 Studio 顶层编排器：持有城市/相机/主题状态，并将侧边面板宿主、HUD 控件、弹窗与卷帘覆层、专题统计、自定义地标、选点路线与 3D 剖面拆解委派给 studio/ 子模块
+ * [POS]: components 的 Studio 顶层编排器：持有城市/相机/主题核心态，并将 URL 会话同步、侧边面板宿主、HUD 控件、弹窗与卷帘覆层、专题统计、自定义地标、选点路线与 3D 剖面拆解委派给 studio/ 子模块
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { decodeArtworkz, encodeArtworkz } from '@/lib/artworkz';
-import { computeSolarInfo, getCityClock } from '@/lib/atmosphere';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { getCityBySlug } from '@/lib/cities';
-import { decodeThemeColorsParam } from '@/lib/customThemeJson';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
 import type { ThematicState } from '@/lib/thematic';
-import { getEffectiveThemeColors, getTheme, THEMES } from '@/lib/themes';
+import { getEffectiveThemeColors, getTheme } from '@/lib/themes';
 import type {
   AtmosphereState,
   BBox,
@@ -21,7 +18,6 @@ import type {
   LayerGroupId,
   MapLayerVisibility,
   SavedMap,
-  StudioState,
   ThemeColorOverrides,
   ThemeColorTriplet,
   ThemeId,
@@ -42,44 +38,38 @@ import {
   cityFocusBounds,
   useStudioLocationAndRoutes,
 } from './studio/useStudioLocationAndRoutes';
+import {
+  getStudioChromeClasses,
+  resolveStudioInitialConfig,
+  useStudioSessionSync,
+  type StudioInitialQuery,
+} from './studio/useStudioSessionSync';
 import { useStudioStoryPins } from './studio/useStudioStoryPins';
 import { useStudioThematic } from './studio/useStudioThematic';
 
 export interface StudioWorkspaceProps {
   initialSlug: string;
-  initialQuery?: {
-    theme?: string;
-    mode?: string;
-    panel?: string;
-    deconstruct?: string;
-    lat?: string;
-    lng?: string;
-    name?: string;
-    country?: string;
-    poi?: string;
-  };
+  initialQuery?: StudioInitialQuery;
 }
 
 export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspaceProps) {
-  const curated = useMemo(() => getCityBySlug(initialSlug), [initialSlug]);
+  const init = useMemo(
+    () => resolveStudioInitialConfig(initialSlug, initialQuery),
+    [initialSlug, initialQuery]
+  );
+  const {
+    curated,
+    lat: defaultLat,
+    lng: defaultLng,
+    initClock,
+    initialTheme,
+    initialMode,
+  } = init;
 
-  const defaultCityName =
-    initialQuery?.name || curated?.name || decodeURIComponent(initialSlug).replace(/-/g, ' ');
-  const defaultCountry = initialQuery?.country || curated?.country || '';
-  const defaultTz = curated?.timezone || 'UTC';
-  const defaultLat = initialQuery?.lat ? parseFloat(initialQuery.lat) : curated?.lat ?? 31.232;
-  const defaultLng = initialQuery?.lng ? parseFloat(initialQuery.lng) : curated?.lng ?? 121.485;
-
-  const initClock = useMemo(() => getCityClock(defaultTz, defaultLng), [defaultTz, defaultLng]);
-  const initialTheme: ThemeId = THEMES.some((t) => t.id === initialQuery?.theme)
-    ? (initialQuery!.theme as ThemeId)
-    : curated?.recommendedTheme ?? 'atlas';
-  const initialMode: '2d' | '3d' = initialQuery?.mode === '2d' ? '2d' : '3d';
-
-  const [citySlug, setCitySlug] = useState(curated?.slug ?? initialSlug);
-  const [cityName, setCityName] = useState(defaultCityName);
-  const [country, setCountry] = useState(defaultCountry);
-  const [timezone, setTimezone] = useState(defaultTz);
+  const [citySlug, setCitySlug] = useState(init.citySlug);
+  const [cityName, setCityName] = useState(init.cityName);
+  const [country, setCountry] = useState(init.country);
+  const [timezone, setTimezone] = useState(init.timezone);
   const [cityBbox, setCityBbox] = useState<BBox>(
     curated?.bbox ?? cityFocusBounds(defaultLng, defaultLat)
   );
@@ -223,73 +213,50 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     showToast,
   });
 
-  const hydratedFromUrlRef = useRef(false);
-  const replaceStoryPins = story.replacePins;
+  const handleEscapeKey = useCallback(() => {
+    setActivePanel(null);
+    story.setPinPlacementMode(false);
+    if (compareOpen) {
+      setCompareOpen(false);
+      setCompareThematicOverride(null);
+    }
+  }, [compareOpen, story]);
 
-  // 挂载时恢复 #artworkz 分享态与 ?cc= 自定义主题链接（仅首次挂载执行）
-  useEffect(() => {
-    if (hydratedFromUrlRef.current) return;
-    hydratedFromUrlRef.current = true;
-    const frameId = window.requestAnimationFrame(() => {
-      if (window.location.hash.includes('artworkz=')) {
-        const decoded = decodeArtworkz(window.location.hash);
-        if (decoded) {
-          if (decoded.citySlug) setCitySlug(decoded.citySlug);
-          if (decoded.cityName) setCityName(decoded.cityName);
-          if (decoded.country !== undefined) setCountry(decoded.country);
-          if (decoded.timezone) setTimezone(decoded.timezone);
-          if (decoded.theme) setThemeId(decoded.theme);
-          if (decoded.customColors && decoded.theme) {
-            setThemeColorOverrides((prev) => ({
-              ...prev,
-              [decoded.theme!]: decoded.customColors,
-            }));
-          }
-          if (decoded.mode) setMode(decoded.mode);
-          if (decoded.layers) setLayers(decoded.layers);
-          if (decoded.atmosphere) setAtmosphere(decoded.atmosphere);
-          if (decoded.storyPins && decoded.storyPins.length > 0) {
-            replaceStoryPins(
-              decoded.storyPins,
-              decoded.showJourneyLine,
-              decoded.citySlug || initialSlug
-            );
-          }
-          if (decoded.camera) {
-            setCamera(decoded.camera);
-            setTimeout(() => mapRef.current?.jumpTo(decoded.camera!), 80);
-          }
-        }
-      }
-      if (window.location.search) {
-        const sp = new URLSearchParams(window.location.search);
-        const cc = decodeThemeColorsParam(sp.get('cc'));
-        if (cc) {
-          const targetTheme = (sp.get('theme') as ThemeId | null) ?? initialTheme;
-          setThemeColorOverrides((prev) => ({ ...prev, [targetTheme]: cc }));
-        }
-      }
-    });
-    return () => window.cancelAnimationFrame(frameId);
-  }, [initialTheme, initialSlug, replaceStoryPins]);
-
-  useEffect(() => {
-    if (!exportOpen || !loc.pinnedLocation) return;
-    mapRef.current?.flyTo({ lat: loc.pinnedLocation.lat, lng: loc.pinnedLocation.lng }, 500);
-  }, [exportOpen, loc.pinnedLocation]);
-
-  useEffect(() => {
-    if (!atmosphere.live) return;
-    const syncClock = () => {
-      const clk = getCityClock(timezone, camera.lng);
-      setAtmosphere((prev) =>
-        prev.live ? { ...prev, minutes: clk.minutes, month: clk.month } : prev
-      );
-    };
-    syncClock();
-    const id = setInterval(syncClock, 30000);
-    return () => clearInterval(id);
-  }, [atmosphere.live, timezone, camera.lng]);
+  const session = useStudioSessionSync({
+    mapRef,
+    initialSlug,
+    initialTheme,
+    defaultLat,
+    defaultLng,
+    citySlug,
+    cityName,
+    country,
+    timezone,
+    cityBbox,
+    themeId,
+    themeColorOverrides,
+    mode,
+    camera,
+    layers,
+    isolatedLayer,
+    atmosphere,
+    storyPins: story.storyPins,
+    showJourneyLine: story.showJourneyLine,
+    exportOpen,
+    pinnedLocation: loc.pinnedLocation,
+    setCitySlug,
+    setCityName,
+    setCountry,
+    setTimezone,
+    setThemeId,
+    setThemeColorOverrides,
+    setMode,
+    setCamera,
+    setLayers,
+    setAtmosphere,
+    replaceStoryPins: story.replacePins,
+    onEscapeKey: handleEscapeKey,
+  });
 
   const handleChangeThemeColors = useCallback(
     (tId: ThemeId, nextColors?: ThemeColorTriplet) => {
@@ -311,111 +278,11 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     }
   }, [initialQuery?.deconstruct, dec]);
 
-  const currentStudioState: StudioState = useMemo(
-    () => ({
-      citySlug,
-      cityName,
-      country,
-      timezone,
-      theme: themeId,
-      customColors: themeColorOverrides[themeId],
-      mode,
-      camera,
-      layers,
-      isolatedLayer,
-      atmosphere,
-      storyPins: story.storyPins,
-      showJourneyLine: story.showJourneyLine,
-    }),
-    [
-      citySlug,
-      cityName,
-      country,
-      timezone,
-      themeId,
-      themeColorOverrides,
-      mode,
-      camera,
-      layers,
-      isolatedLayer,
-      atmosphere,
-      story.storyPins,
-      story.showJourneyLine,
-    ]
+  const { shareUrl, solar, liveClock, toggle3D, cyclePitch, returnToCity } = session;
+  const { dockClass, panelClass, dockBtn } = useMemo(
+    () => getStudioChromeClasses(theme.isDarkUi),
+    [theme.isDarkUi]
   );
-
-  const shareUrl = useMemo(() => {
-    if (typeof window === 'undefined') return '';
-    const encoded = encodeArtworkz(currentStudioState);
-    return `${window.location.origin}/studio/${encodeURIComponent(citySlug)}#artworkz=${encoded}`;
-  }, [currentStudioState, citySlug]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const t = setTimeout(() => {
-      const encoded = encodeArtworkz(currentStudioState);
-      if (encoded) {
-        window.history.replaceState(null, '', `${window.location.pathname}#artworkz=${encoded}`);
-      }
-    }, 450);
-    return () => clearTimeout(t);
-  }, [currentStudioState]);
-
-  const solar = useMemo(
-    () => computeSolarInfo(camera.lat, camera.lng, atmosphere.month, atmosphere.minutes, timezone),
-    [camera.lat, camera.lng, atmosphere.month, atmosphere.minutes, timezone]
-  );
-  const liveClock = useMemo(() => getCityClock(timezone, camera.lng), [timezone, camera.lng]);
-
-  const toggle3D = () => {
-    const nextMode = mode === '3d' ? '2d' : '3d';
-    setMode(nextMode);
-    mapRef.current?.flyTo({ pitch: nextMode === '3d' ? 45 : 0 }, 700);
-  };
-
-  const cyclePitch = () => {
-    const curPitch = mapRef.current?.getCamera().pitch ?? camera.pitch;
-    const nextPitch = curPitch < 25 ? 35 : curPitch < 48 ? 55 : curPitch < 63 ? 68 : 35;
-    if (mode !== '3d') setMode('3d');
-    mapRef.current?.flyTo({ pitch: nextPitch }, 600);
-  };
-
-  const returnToCity = () => {
-    const c = getCityBySlug(citySlug);
-    const targetBbox = c?.bbox ?? cityBbox;
-    if (targetBbox) {
-      mapRef.current?.fitBbox(targetBbox, mode === '3d' ? 35 : 0, 1100);
-      return;
-    }
-    const target: CameraState = c
-      ? {
-          lng: c.lng,
-          lat: c.lat,
-          zoom: c.defaultZoom,
-          bearing: c.defaultBearing,
-          pitch: mode === '3d' ? c.defaultPitch : 0,
-        }
-      : { lng: defaultLng, lat: defaultLat, zoom: 10.8, bearing: 0, pitch: mode === '3d' ? 35 : 0 };
-    setCamera(target);
-    mapRef.current?.flyTo(target, 1100);
-  };
-
-  const dockClass = theme.isDarkUi
-    ? 'border border-white/15 bg-[#14171e]/82 text-white shadow-[0_8px_32px_rgba(0,0,0,0.45)] backdrop-blur-2xl'
-    : 'border border-white/80 bg-white/84 text-neutral-900 shadow-[0_6px_28px_rgba(0,0,0,0.12)] backdrop-blur-2xl';
-  const panelClass = theme.isDarkUi
-    ? 'border border-white/15 bg-[#161a23]/94 text-white shadow-2xl backdrop-blur-2xl'
-    : 'border border-black/8 bg-white/95 text-neutral-950 shadow-2xl backdrop-blur-2xl';
-  const dockBtn = (active = false) =>
-    `flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
-      active
-        ? theme.isDarkUi
-          ? 'bg-white/20 text-white'
-          : 'bg-black/10 text-neutral-950'
-        : theme.isDarkUi
-          ? 'text-white/80 hover:bg-white/12 hover:text-white'
-          : 'text-neutral-700 hover:bg-black/7 hover:text-neutral-950'
-    }`;
 
   return (
     <div
@@ -614,20 +481,9 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
           routePlaying={loc.routePlaying}
           routeProgress={loc.routeProgress}
           onUploadGpx={(file) => void loc.handleUploadGpx(file)}
-          onClearRoute={() => {
-            loc.setActiveRoute(null);
-            loc.setRoutePlaying(false);
-          }}
-          onChangeRouteColor={(col) =>
-            loc.setActiveRoute((r) => (r ? { ...r, color: col } : null))
-          }
-          onToggleRoutePlay={() => {
-            if (loc.routePlaying) loc.setRoutePlaying(false);
-            else {
-              if (loc.routeProgress >= 0.99) loc.setRouteProgress(0.02);
-              loc.setRoutePlaying(true);
-            }
-          }}
+          onClearRoute={loc.handleClearRoute}
+          onChangeRouteColor={loc.handleChangeRouteColor}
+          onToggleRoutePlay={loc.handleToggleRoutePlay}
           onLoadSampleRoute={loc.handleLoadSampleRoute}
           onClose={() => {
             story.setPinPlacementMode(false);
@@ -665,19 +521,13 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
           splitProgressText={dec.splitProgressText}
           onSelectAll={() => {
             setIsolatedLayer('all');
-            if (them.thematic.id !== 'none') {
-              them.handleThematicChange({ ...them.thematic, id: 'none' });
-            }
+            if (them.thematic.id !== 'none') them.handleThematicChange({ ...them.thematic, id: 'none' });
           }}
           onToggleIsolatedLayer={(id) => {
-            if (them.thematic.id !== 'none') {
-              them.handleThematicChange({ ...them.thematic, id: 'none' });
-            }
+            if (them.thematic.id !== 'none') them.handleThematicChange({ ...them.thematic, id: 'none' });
             setIsolatedLayer((cur) => (cur === id ? 'all' : id));
           }}
-          onToggleThematic={(id, active) =>
-            them.handleThematicChange({ ...them.thematic, id: active ? 'none' : id })
-          }
+          onToggleThematic={(id, active) => them.handleThematicChange({ ...them.thematic, id: active ? 'none' : id })}
           onStartDeconstruct={() => void dec.handleStartDeconstruct(undefined, undefined, null)}
         />
       )}
@@ -756,10 +606,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
         onSwitchToFlatExport={(opts) => {
           dec.clearDeconstruct(false);
           setExportInitHoliday({
-            frame:
-              opts?.holidayFrame && opts.holidayFrame !== 'none'
-                ? opts.holidayFrame
-                : 'pure-gold',
+            frame: opts?.holidayFrame && opts.holidayFrame !== 'none' ? opts.holidayFrame : 'pure-gold',
             greeting: opts?.holidayGreeting || 'Merry Christmas 2026',
             autoOpen: true,
           });

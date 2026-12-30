@@ -68,6 +68,10 @@ import {
 import { decodeArtworkz, encodeArtworkz } from '@/lib/artworkz';
 import { computeMockupFrameRect, FRAME_STYLES } from '@/lib/posterMockupRenderer';
 import {
+  COMPARE_POSTER_TIERS,
+  computeComparePosterGeometry,
+} from '@/lib/comparePosterRenderer';
+import {
   BoundedTtlCache,
   buildEdgeCacheHeaders,
   buildRateLimitHeaders,
@@ -647,4 +651,24 @@ test('artworkz & posterMockupRenderer: round-trips StoryPins in URL hash and com
     anchorBottomY: 1246,
   });
   assert.equal(deskAnchored.frameY + deskAnchored.frameH, 1246);
+});
+
+test('comparePosterRenderer: tiers cover 1080p/4K/8K and geometry stays bounded across split/diagonal/diptych', () => {
+  assert.deepEqual(
+    COMPARE_POSTER_TIERS.map((t) => t.id),
+    ['1080p', '4k', '8k']
+  );
+  assert.equal(COMPARE_POSTER_TIERS[2].width, 7680);
+
+  const split = computeComparePosterGeometry(3840, 2560, 50, 'split');
+  assert.equal(split.diptychGap, 0);
+  assert.ok(split.splitX > split.padX && split.splitX < split.padX + split.artW);
+
+  const diag = computeComparePosterGeometry(3840, 2560, 50, 'diagonal');
+  assert.ok(diag.diagTopX > diag.diagBottomX);
+  assert.ok(diag.diagBottomX >= diag.padX + 20 && diag.diagTopX <= diag.padX + diag.artW - 20);
+
+  const diptych = computeComparePosterGeometry(3840, 2560, 50, 'diptych');
+  assert.ok(diptych.diptychGap > 0);
+  assert.ok(diptych.diptychPanelW * 2 + diptych.diptychGap <= diptych.artW);
 });

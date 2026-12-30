@@ -215,6 +215,13 @@ export const esCore: MessagesCore = {
     compareRightTheme: 'Tema derecho',
     compareSwap: 'Intercambiar lados',
     compareDragHint: 'Arrastra la cortina para comparar',
+    compareExportBtn: 'Exportar póster',
+    compareExportTitle: 'Exportar póster comparativo',
+    compareLayoutSplit: 'Cortina vertical',
+    compareLayoutDiagonal: 'Corte diagonal',
+    compareLayoutDiptych: 'Díptico galería',
+    compareDownloadBtn: 'Descargar PNG comparativo',
+    compareRendering: 'Generando póster comparativo…',
   },
   deconstruct: {
     mapView: 'Vista Mapa',

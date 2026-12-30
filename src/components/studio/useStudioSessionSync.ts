@@ -1,0 +1,369 @@
+/**
+ * [INPUT]: 依赖 react、@/lib/artworkz、@/lib/atmosphere、@/lib/cities、@/lib/customThemeJson、@/lib/types 与 ../MapCanvas
+ * [OUTPUT]: 对外提供 useStudioSessionSync Hook，集中管理 #artworkz= / ?cc= 首次还原与防抖同步、分享链接、实时太阳时钟、Escape 快捷键及 2D/3D 相机切换
+ * [POS]: components/studio 的会话同步与相机控制 Hook，由 StudioWorkspace 挂载以将主编排器收敛至 ≤620 行
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+'use client';
+
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from 'react';
+import { decodeArtworkz, encodeArtworkz } from '@/lib/artworkz';
+import { computeSolarInfo, getCityClock } from '@/lib/atmosphere';
+import { getCityBySlug } from '@/lib/cities';
+import { decodeThemeColorsParam } from '@/lib/customThemeJson';
+import { THEMES } from '@/lib/themes';
+import type {
+  AtmosphereState,
+  BBox,
+  CameraState,
+  CustomStoryPin,
+  LayerGroupId,
+  MapLayerVisibility,
+  StudioState,
+  ThemeColorOverrides,
+  ThemeId,
+} from '@/lib/types';
+import type { MapCanvasHandle } from '../MapCanvas';
+
+export interface StudioInitialQuery {
+  theme?: string;
+  mode?: string;
+  panel?: string;
+  deconstruct?: string;
+  lat?: string;
+  lng?: string;
+  name?: string;
+  country?: string;
+  poi?: string;
+}
+
+export function resolveStudioInitialConfig(
+  initialSlug: string,
+  initialQuery?: StudioInitialQuery
+) {
+  const curated = getCityBySlug(initialSlug);
+  const cityName =
+    initialQuery?.name || curated?.name || decodeURIComponent(initialSlug).replace(/-/g, ' ');
+  const country = initialQuery?.country || curated?.country || '';
+  const timezone = curated?.timezone || 'UTC';
+  const lat = initialQuery?.lat ? parseFloat(initialQuery.lat) : curated?.lat ?? 31.232;
+  const lng = initialQuery?.lng ? parseFloat(initialQuery.lng) : curated?.lng ?? 121.485;
+  const initClock = getCityClock(timezone, lng);
+  const initialTheme: ThemeId = THEMES.some((t) => t.id === initialQuery?.theme)
+    ? (initialQuery!.theme as ThemeId)
+    : curated?.recommendedTheme ?? 'atlas';
+  const initialMode: '2d' | '3d' = initialQuery?.mode === '2d' ? '2d' : '3d';
+  return {
+    curated,
+    citySlug: curated?.slug ?? initialSlug,
+    cityName,
+    country,
+    timezone,
+    lat,
+    lng,
+    initClock,
+    initialTheme,
+    initialMode,
+  };
+}
+
+export function getStudioChromeClasses(isDarkUi: boolean) {
+  const dockClass = isDarkUi
+    ? 'border border-white/15 bg-[#14171e]/82 text-white shadow-[0_8px_32px_rgba(0,0,0,0.45)] backdrop-blur-2xl'
+    : 'border border-white/80 bg-white/84 text-neutral-900 shadow-[0_6px_28px_rgba(0,0,0,0.12)] backdrop-blur-2xl';
+  const panelClass = isDarkUi
+    ? 'border border-white/15 bg-[#161a23]/94 text-white shadow-2xl backdrop-blur-2xl'
+    : 'border border-black/8 bg-white/95 text-neutral-950 shadow-2xl backdrop-blur-2xl';
+  const dockBtn = (active = false) =>
+    `flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+      active
+        ? isDarkUi
+          ? 'bg-white/20 text-white'
+          : 'bg-black/10 text-neutral-950'
+        : isDarkUi
+          ? 'text-white/80 hover:bg-white/12 hover:text-white'
+          : 'text-neutral-700 hover:bg-black/7 hover:text-neutral-950'
+    }`;
+  return { dockClass, panelClass, dockBtn };
+}
+
+export interface UseStudioSessionSyncOptions {
+  mapRef: RefObject<MapCanvasHandle | null>;
+  initialSlug: string;
+  initialTheme: ThemeId;
+  defaultLat: number;
+  defaultLng: number;
+  citySlug: string;
+  cityName: string;
+  country: string;
+  timezone: string;
+  cityBbox: BBox;
+  themeId: ThemeId;
+  themeColorOverrides: ThemeColorOverrides;
+  mode: '2d' | '3d';
+  camera: CameraState;
+  layers: MapLayerVisibility;
+  isolatedLayer: LayerGroupId;
+  atmosphere: AtmosphereState;
+  storyPins: CustomStoryPin[];
+  showJourneyLine: boolean;
+  exportOpen: boolean;
+  pinnedLocation: { lat: number; lng: number } | null;
+  setCitySlug: Dispatch<SetStateAction<string>>;
+  setCityName: Dispatch<SetStateAction<string>>;
+  setCountry: Dispatch<SetStateAction<string>>;
+  setTimezone: Dispatch<SetStateAction<string>>;
+  setThemeId: Dispatch<SetStateAction<ThemeId>>;
+  setThemeColorOverrides: Dispatch<SetStateAction<ThemeColorOverrides>>;
+  setMode: Dispatch<SetStateAction<'2d' | '3d'>>;
+  setCamera: Dispatch<SetStateAction<CameraState>>;
+  setLayers: Dispatch<SetStateAction<MapLayerVisibility>>;
+  setAtmosphere: Dispatch<SetStateAction<AtmosphereState>>;
+  replaceStoryPins: (
+    pins: CustomStoryPin[],
+    journeyLine?: boolean,
+    targetSlug?: string
+  ) => void;
+  onEscapeKey: () => void;
+}
+
+export function useStudioSessionSync({
+  mapRef,
+  initialSlug,
+  initialTheme,
+  defaultLat,
+  defaultLng,
+  citySlug,
+  cityName,
+  country,
+  timezone,
+  cityBbox,
+  themeId,
+  themeColorOverrides,
+  mode,
+  camera,
+  layers,
+  isolatedLayer,
+  atmosphere,
+  storyPins,
+  showJourneyLine,
+  exportOpen,
+  pinnedLocation,
+  setCitySlug,
+  setCityName,
+  setCountry,
+  setTimezone,
+  setThemeId,
+  setThemeColorOverrides,
+  setMode,
+  setCamera,
+  setLayers,
+  setAtmosphere,
+  replaceStoryPins,
+  onEscapeKey,
+}: UseStudioSessionSyncOptions) {
+  const hydratedFromUrlRef = useRef(false);
+
+  // 挂载时一次性恢复 #artworkz= 分享态与 ?cc= 自定义主题参数
+  useEffect(() => {
+    if (hydratedFromUrlRef.current) return;
+    hydratedFromUrlRef.current = true;
+    const frameId = window.requestAnimationFrame(() => {
+      if (window.location.hash.includes('artworkz=')) {
+        const decoded = decodeArtworkz(window.location.hash);
+        if (decoded) {
+          if (decoded.citySlug) setCitySlug(decoded.citySlug);
+          if (decoded.cityName) setCityName(decoded.cityName);
+          if (decoded.country !== undefined) setCountry(decoded.country);
+          if (decoded.timezone) setTimezone(decoded.timezone);
+          if (decoded.theme) setThemeId(decoded.theme);
+          if (decoded.customColors && decoded.theme) {
+            setThemeColorOverrides((prev) => ({
+              ...prev,
+              [decoded.theme!]: decoded.customColors,
+            }));
+          }
+          if (decoded.mode) setMode(decoded.mode);
+          if (decoded.layers) setLayers(decoded.layers);
+          if (decoded.atmosphere) setAtmosphere(decoded.atmosphere);
+          if (decoded.storyPins && decoded.storyPins.length > 0) {
+            replaceStoryPins(
+              decoded.storyPins,
+              decoded.showJourneyLine,
+              decoded.citySlug || initialSlug
+            );
+          }
+          if (decoded.camera) {
+            setCamera(decoded.camera);
+            setTimeout(() => mapRef.current?.jumpTo(decoded.camera!), 80);
+          }
+        }
+      }
+      if (window.location.search) {
+        const sp = new URLSearchParams(window.location.search);
+        const cc = decodeThemeColorsParam(sp.get('cc'));
+        if (cc) {
+          const targetTheme = (sp.get('theme') as ThemeId | null) ?? initialTheme;
+          setThemeColorOverrides((prev) => ({ ...prev, [targetTheme]: cc }));
+        }
+      }
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [
+    initialTheme,
+    initialSlug,
+    mapRef,
+    replaceStoryPins,
+    setAtmosphere,
+    setCamera,
+    setCityName,
+    setCitySlug,
+    setCountry,
+    setLayers,
+    setMode,
+    setThemeColorOverrides,
+    setThemeId,
+    setTimezone,
+  ]);
+
+  useEffect(() => {
+    if (!exportOpen || !pinnedLocation) return;
+    mapRef.current?.flyTo({ lat: pinnedLocation.lat, lng: pinnedLocation.lng }, 500);
+  }, [exportOpen, pinnedLocation, mapRef]);
+
+  useEffect(() => {
+    if (!atmosphere.live) return;
+    const syncClock = () => {
+      const clk = getCityClock(timezone, camera.lng);
+      setAtmosphere((prev) =>
+        prev.live ? { ...prev, minutes: clk.minutes, month: clk.month } : prev
+      );
+    };
+    syncClock();
+    const id = setInterval(syncClock, 30000);
+    return () => clearInterval(id);
+  }, [atmosphere.live, timezone, camera.lng, setAtmosphere]);
+
+  // Escape key closes open Studio sidebars / compare overlay when not typing
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      onEscapeKey();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onEscapeKey]);
+
+  const currentStudioState: StudioState = useMemo(
+    () => ({
+      citySlug,
+      cityName,
+      country,
+      timezone,
+      theme: themeId,
+      customColors: themeColorOverrides[themeId],
+      mode,
+      camera,
+      layers,
+      isolatedLayer,
+      atmosphere,
+      storyPins,
+      showJourneyLine,
+    }),
+    [
+      citySlug,
+      cityName,
+      country,
+      timezone,
+      themeId,
+      themeColorOverrides,
+      mode,
+      camera,
+      layers,
+      isolatedLayer,
+      atmosphere,
+      storyPins,
+      showJourneyLine,
+    ]
+  );
+
+  const shareUrl = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const encoded = encodeArtworkz(currentStudioState);
+    return `${window.location.origin}/studio/${encodeURIComponent(citySlug)}#artworkz=${encoded}`;
+  }, [currentStudioState, citySlug]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const t = setTimeout(() => {
+      const encoded = encodeArtworkz(currentStudioState);
+      if (encoded) {
+        window.history.replaceState(null, '', `${window.location.pathname}#artworkz=${encoded}`);
+      }
+    }, 450);
+    return () => clearTimeout(t);
+  }, [currentStudioState]);
+
+  const solar = useMemo(
+    () => computeSolarInfo(camera.lat, camera.lng, atmosphere.month, atmosphere.minutes, timezone),
+    [camera.lat, camera.lng, atmosphere.month, atmosphere.minutes, timezone]
+  );
+  const liveClock = useMemo(() => getCityClock(timezone, camera.lng), [timezone, camera.lng]);
+
+  const toggle3D = () => {
+    const nextMode = mode === '3d' ? '2d' : '3d';
+    setMode(nextMode);
+    mapRef.current?.flyTo({ pitch: nextMode === '3d' ? 45 : 0 }, 700);
+  };
+
+  const cyclePitch = () => {
+    const curPitch = mapRef.current?.getCamera().pitch ?? camera.pitch;
+    const nextPitch = curPitch < 25 ? 35 : curPitch < 48 ? 55 : curPitch < 63 ? 68 : 35;
+    if (mode !== '3d') setMode('3d');
+    mapRef.current?.flyTo({ pitch: nextPitch }, 600);
+  };
+
+  const returnToCity = () => {
+    const c = getCityBySlug(citySlug);
+    const targetBbox = c?.bbox ?? cityBbox;
+    if (targetBbox) {
+      mapRef.current?.fitBbox(targetBbox, mode === '3d' ? 35 : 0, 1100);
+      return;
+    }
+    const target: CameraState = c
+      ? {
+          lng: c.lng,
+          lat: c.lat,
+          zoom: c.defaultZoom,
+          bearing: c.defaultBearing,
+          pitch: mode === '3d' ? c.defaultPitch : 0,
+        }
+      : {
+          lng: defaultLng,
+          lat: defaultLat,
+          zoom: 10.8,
+          bearing: 0,
+          pitch: mode === '3d' ? 35 : 0,
+        };
+    setCamera(target);
+    mapRef.current?.flyTo(target, 1100);
+  };
+
+  return {
+    shareUrl,
+    solar,
+    liveClock,
+    toggle3D,
+    cyclePitch,
+    returnToCity,
+  };
+}

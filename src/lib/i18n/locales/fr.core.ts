@@ -215,6 +215,13 @@ export const frCore: MessagesCore = {
     compareRightTheme: 'Thème de droite',
     compareSwap: 'Inverser les côtés',
     compareDragHint: 'Glisser le rideau pour comparer',
+    compareExportBtn: 'Exporter l’affiche',
+    compareExportTitle: 'Exporter l’affiche comparative',
+    compareLayoutSplit: 'Rideau vertical',
+    compareLayoutDiagonal: 'Coupe diagonale',
+    compareLayoutDiptych: 'Diptyque galerie',
+    compareDownloadBtn: 'Télécharger PNG comparatif',
+    compareRendering: 'Rendu de l’affiche comparative…',
   },
   deconstruct: {
     mapView: 'Vue Carte',

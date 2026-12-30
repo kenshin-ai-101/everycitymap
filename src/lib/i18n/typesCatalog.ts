@@ -27,6 +27,8 @@ export interface MessagesCatalog {
     namePlaceholder: string;
     changeAvatar: string;
     uploadAvatar: string;
+    postcardArtwork: string;
+    postcardMapView: string;
     holidayCardStyle: string;
     classic: string;
     shareImage: string;

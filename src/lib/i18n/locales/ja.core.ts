@@ -215,6 +215,13 @@ export const jaCore: MessagesCore = {
     compareRightTheme: '右側のテーマ',
     compareSwap: '左右を入れ替え',
     compareDragHint: 'カーテン仕切りをドラッグして比較',
+    compareExportBtn: '比較ポスター書き出し',
+    compareExportTitle: '比較ポスターを書き出す',
+    compareLayoutSplit: '垂直カーテン',
+    compareLayoutDiagonal: '斜めスラッシュ',
+    compareLayoutDiptych: '2枚組みディプティク',
+    compareDownloadBtn: '高解像度比較 PNG 保存',
+    compareRendering: '比較ポスターを生成中…',
   },
   deconstruct: {
     mapView: '地図ビュー',

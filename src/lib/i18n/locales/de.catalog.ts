@@ -17,6 +17,8 @@ export const deCatalog: MessagesCatalog = {
     namePlaceholder: 'Dein Name oder @Handle…',
     changeAvatar: 'Avatar ändern',
     uploadAvatar: 'Avatar hochladen',
+    postcardArtwork: 'Postkarten-Motiv',
+    postcardMapView: 'Karte',
     holidayCardStyle: 'Festtagskarten-Stil',
     classic: 'Klassisch',
     shareImage: 'Bild teilen',

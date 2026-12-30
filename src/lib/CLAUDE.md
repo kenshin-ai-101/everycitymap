@@ -25,7 +25,8 @@ curatedViews.ts: 首页与 /cities 精选编辑视图预设表 CURATED_VIEWS，�
 atmosphere.ts: 城市时钟、太阳位置/日照计算、天气选项；formatCityDate 按界面语言格式化当地日期（解析恒用 en-GB，展示随 locale）
 exportEngine.ts: 高分辨率平面海报 MapLibre 离屏渲染引擎（2×2 分块至 8000px、专题点采集、调用 posterCanvasRenderer 排版）与导出总门面，统一再导出 deconstructCapture 与 exportPackaging
 posterCanvasRenderer.ts: 纯 Canvas 2D 平面海报排版与装饰合成层（天象氛围、上下渐隐、5 种海报版式、节日画框页脚、免费署名与饮食/公共生活图例）及 hexToRgba 工具
-posterMockupRenderer.ts: 纯 Canvas 2D 实景装裱 Mockup 渲染内核（2000×1500 客厅/美术馆/书桌场景与哑光黑/橡木/胡桃木画框），被 PosterMockupPreview 共享消费
+posterMockupRenderer.ts: 纯 Canvas 2D 实景装裱 Mockup 渲染内核（2000×1500 客厅/美术馆/书桌场景与哑光黑/橡木/胡桃木画框），被 PosterMockupPreview 与 ShareModal 共享消费
+comparePosterRenderer.ts: 分屏卷帘高清对比海报合成引擎（卷帘/斜切/双联画三版式、1080p/4K/8K 印刷级 PNG 合成），被 StudioCompareExportModal 消费
 deconstructCapture.ts: 城市剖面离屏 MapLibre 分层捕手，按切分轴与分层前缀逐层截图并测算覆盖率（createDeconstructCaptureView、captureDeconstructPlates、waitForMapIdle/waitTwoFrames）
 exportPackaging.ts: 坐标格式化、分享卡快照、展开图集 PNG、按需动态加载 jszip 的多图层 ZIP 打包与浏览器文件下载触发器
 deconstructPoster.ts: 3D 堆叠/层叠与全部进阶 3D 特效分块海报合成器，并再导出 deconstructUnfoldedPoster 的展开海报能力

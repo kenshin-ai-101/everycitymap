@@ -17,6 +17,8 @@ export const zhTWCatalog: MessagesCatalog = {
     namePlaceholder: '輸入你的名稱或 @帳號…',
     changeAvatar: '更換頭像',
     uploadAvatar: '上傳頭像',
+    postcardArtwork: '明信片畫幅底圖',
+    postcardMapView: '純地圖',
     holidayCardStyle: '節日賀卡樣式',
     classic: '經典',
     shareImage: '分享圖片',

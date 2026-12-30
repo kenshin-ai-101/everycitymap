@@ -210,6 +210,13 @@ export const zhCNCore: MessagesCore = {
     compareRightTheme: '右侧主题',
     compareSwap: '交换左右',
     compareDragHint: '左右拖动卷帘滑块对比地图',
+    compareExportBtn: '导出对比海报',
+    compareExportTitle: '导出分屏对比海报',
+    compareLayoutSplit: '垂直卷帘',
+    compareLayoutDiagonal: '斜切对比',
+    compareLayoutDiptych: '左右双联画',
+    compareDownloadBtn: '下载高清对比海报',
+    compareRendering: '正在合成对比海报…',
   },
   deconstruct: {
     mapView: '返回地图',

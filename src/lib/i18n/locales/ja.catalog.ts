@@ -17,6 +17,8 @@ export const jaCatalog: MessagesCatalog = {
     namePlaceholder: '名前または @ハンドル名…',
     changeAvatar: 'アイコンを変更',
     uploadAvatar: 'アイコンをアップロード',
+    postcardArtwork: 'ポストカード背景',
+    postcardMapView: '地図のみ',
     holidayCardStyle: 'ホリデーカードスタイル',
     classic: 'クラシック',
     shareImage: '画像を共有',

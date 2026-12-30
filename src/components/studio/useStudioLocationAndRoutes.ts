@@ -384,6 +384,23 @@ export function useStudioLocationAndRoutes({
     setPinnedInfo(null);
   };
 
+  const handleClearRoute = () => {
+    setActiveRoute(null);
+    setRoutePlaying(false);
+  };
+
+  const handleChangeRouteColor = (col: string) => {
+    setActiveRoute((r) => (r ? { ...r, color: col } : null));
+  };
+
+  const handleToggleRoutePlay = () => {
+    if (routePlaying) setRoutePlaying(false);
+    else {
+      if (routeProgress >= 0.99) setRouteProgress(0.02);
+      setRoutePlaying(true);
+    }
+  };
+
   return {
     pinnedLocation,
     pinnedInfo,
@@ -405,5 +422,8 @@ export function useStudioLocationAndRoutes({
     handleDeleteSavedMap,
     handleUploadGpx,
     handleLoadSampleRoute,
+    handleClearRoute,
+    handleChangeRouteColor,
+    handleToggleRoutePlay,
   };
 }

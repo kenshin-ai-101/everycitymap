@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 零第三方运行时依赖，纯几何计算与浏览器 Canvas 2D 渲染
- * [OUTPUT]: 对外提供 MockupSceneId、FrameFinishId、FrameStyleSpec、FRAME_STYLES、computeMockupFrameRect 与 renderPosterMockupPngBlob
- * [POS]: lib 的实景装裱 Mockup 渲染内核，向 PosterMockupPreview 共享画框色板契约并离线输出 2000×1500 高清宣传 PNG
+ * [OUTPUT]: 对外提供 MockupSceneId、FrameFinishId、FrameStyleSpec、FRAME_STYLES、computeMockupFrameRect、renderPosterMockupCanvas 与 renderPosterMockupPngBlob
+ * [POS]: lib 的实景装裱 Mockup 渲染内核，向 PosterMockupPreview 与 ShareModal 共享画框色板和离线 Canvas 合成能力
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -105,7 +105,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 function drawFramedArtwork(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  img: HTMLCanvasElement | HTMLImageElement,
   rect: MockupFrameRect,
   finish: FrameFinishId,
   shadow: { blur: number; offsetY: number; alpha: number }
@@ -162,6 +162,15 @@ function drawFramedArtwork(
   ctx.fillRect(rect.matX, rect.matY, rect.matW, rect.matH);
 }
 
+export interface RenderPosterMockupCanvasOptions {
+  scene: Exclude<MockupSceneId, 'flat'>;
+  finish: FrameFinishId;
+  heading: string;
+  presetName: string;
+  width?: number;
+  height?: number;
+}
+
 export interface RenderPosterMockupOptions {
   previewUrl: string;
   scene: Exclude<MockupSceneId, 'flat'>;
@@ -170,15 +179,20 @@ export interface RenderPosterMockupOptions {
   presetName: string;
 }
 
-/** 离屏渲染 2000×1500 高清实景装裱 Mockup PNG Blob（客厅 / 美术馆 / 书桌） */
-export async function renderPosterMockupPngBlob(
-  opts: RenderPosterMockupOptions
-): Promise<Blob> {
-  const { previewUrl, scene, finish, heading, presetName } = opts;
-  const img = await loadImage(previewUrl);
+/** 同步将任意海报图像或画布合成为实景装裱 Mockup Canvas（默认 2000×1500） */
+export function renderPosterMockupCanvas(
+  source: HTMLCanvasElement | HTMLImageElement,
+  opts: RenderPosterMockupCanvasOptions
+): HTMLCanvasElement {
+  const { scene, finish, heading, presetName, width = 2000, height = 1500 } = opts;
+  const imgW =
+    source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
+  const imgH =
+    source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
 
-  const W = 2000;
-  const H = 1500;
+  const W = width;
+  const H = height;
+  const s = W / 2000;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -194,7 +208,6 @@ export async function renderPosterMockupPngBlob(
     ctx.fillStyle = wall;
     ctx.fillRect(0, 0, W, H);
 
-    // Warm sunlit diagonal window wash
     const wash = ctx.createLinearGradient(0, 0, W, H * 0.78);
     wash.addColorStop(0, 'rgba(255,251,240,0.52)');
     wash.addColorStop(0.45, 'rgba(255,251,240,0.10)');
@@ -202,42 +215,42 @@ export async function renderPosterMockupPngBlob(
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle botanical shadow top-right
     ctx.save();
     ctx.fillStyle = 'rgba(44,36,27,0.08)';
     ctx.beginPath();
-    ctx.moveTo(W - 60, 0);
-    ctx.quadraticCurveTo(W - 260, 180, W - 410, 520);
-    ctx.quadraticCurveTo(W - 180, 380, W, 170);
+    ctx.moveTo(W - 60 * s, 0);
+    ctx.quadraticCurveTo(W - 260 * s, 180 * s, W - 410 * s, 520 * s);
+    ctx.quadraticCurveTo(W - 180 * s, 380 * s, W, 170 * s);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    const rect = computeMockupFrameRect(img.naturalWidth, img.naturalHeight, {
+    const rect = computeMockupFrameRect(imgW, imgH, {
       centerX: W / 2,
       centerY: H * 0.43,
       maxW: W * 0.56,
       maxH: H * 0.64,
-      frameThickness: 32,
-      matThickness: 36,
+      frameThickness: Math.max(12, Math.round(32 * s)),
+      matThickness: Math.max(14, Math.round(36 * s)),
     });
-    drawFramedArtwork(ctx, img, rect, finish, { blur: 64, offsetY: 34, alpha: 0.34 });
+    drawFramedArtwork(ctx, source, rect, finish, {
+      blur: Math.round(64 * s),
+      offsetY: Math.round(34 * s),
+      alpha: 0.34,
+    });
 
-    // Minimalist walnut credenza & ceramic decor
-    const credY = H - 210;
+    const credY = H - Math.round(210 * s);
     const credX = W * 0.08;
     const credW = W * 0.84;
-    // Left ceramic vase
     ctx.fillStyle = '#c9baa6';
     ctx.beginPath();
-    ctx.roundRect(credX + 120, credY - 115, 58, 115, [29, 29, 2, 2]);
+    ctx.roundRect(credX + 120 * s, credY - 115 * s, 58 * s, 115 * s, [29 * s, 29 * s, 2, 2]);
     ctx.fill();
-    // Right art book + small vessel
     ctx.fillStyle = 'rgba(110,90,71,0.82)';
-    ctx.fillRect(credX + credW - 290, credY - 46, 136, 46);
+    ctx.fillRect(credX + credW - 290 * s, credY - 46 * s, 136 * s, 46 * s);
     ctx.fillStyle = '#ece7de';
     ctx.beginPath();
-    ctx.roundRect(credX + credW - 135, credY - 78, 48, 78, [24, 24, 2, 2]);
+    ctx.roundRect(credX + credW - 135 * s, credY - 78 * s, 48 * s, 78 * s, [24 * s, 24 * s, 2, 2]);
     ctx.fill();
 
     const credGrad = ctx.createLinearGradient(0, credY, 0, H);
@@ -246,73 +259,74 @@ export async function renderPosterMockupPngBlob(
     ctx.fillStyle = credGrad;
     ctx.fillRect(credX, credY, credW, H - credY);
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(credX, credY, credW, 3);
+    ctx.fillRect(credX, credY, credW, Math.max(2, 3 * s));
   } else if (scene === 'gallery') {
-    const wall = ctx.createRadialGradient(W * 0.5, H * 0.16, 40, W * 0.5, H * 0.45, W * 0.72);
+    const wall = ctx.createRadialGradient(W * 0.5, H * 0.16, 40 * s, W * 0.5, H * 0.45, W * 0.72);
     wall.addColorStop(0, '#ffffff');
     wall.addColorStop(0.58, '#f4f3ef');
     wall.addColorStop(1, '#e4e2dc');
     ctx.fillStyle = wall;
     ctx.fillRect(0, 0, W, H);
 
-    // Overhead spotlight cone
-    const cone = ctx.createRadialGradient(W * 0.5, H * 0.04, 20, W * 0.5, H * 0.36, W * 0.48);
+    const cone = ctx.createRadialGradient(W * 0.5, H * 0.04, 20 * s, W * 0.5, H * 0.36, W * 0.48);
     cone.addColorStop(0, 'rgba(255,244,218,0.62)');
     cone.addColorStop(1, 'rgba(255,244,218,0)');
     ctx.fillStyle = cone;
     ctx.fillRect(0, 0, W, H);
 
-    // Overhead track rail
     ctx.fillStyle = 'rgba(28,28,32,0.88)';
     ctx.beginPath();
-    ctx.roundRect(W / 2 - 220, 0, 440, 24, [0, 0, 12, 12]);
+    ctx.roundRect(W / 2 - 220 * s, 0, 440 * s, 24 * s, [0, 0, 12 * s, 12 * s]);
     ctx.fill();
 
-    const rect = computeMockupFrameRect(img.naturalWidth, img.naturalHeight, {
+    const rect = computeMockupFrameRect(imgW, imgH, {
       centerX: W * 0.47,
       centerY: H * 0.49,
       maxW: W * 0.56,
       maxH: H * 0.68,
-      frameThickness: 32,
-      matThickness: 40,
+      frameThickness: Math.max(12, Math.round(32 * s)),
+      matThickness: Math.max(14, Math.round(40 * s)),
     });
-    drawFramedArtwork(ctx, img, rect, finish, { blur: 78, offsetY: 42, alpha: 0.28 });
+    drawFramedArtwork(ctx, source, rect, finish, {
+      blur: Math.round(78 * s),
+      offsetY: Math.round(42 * s),
+      alpha: 0.28,
+    });
 
-    // Museum exhibition placard beside artwork
-    const cardX = rect.frameX + rect.frameW + 52;
-    const cardY = rect.frameY + rect.frameH - 146;
-    if (cardX + 220 < W - 40) {
+    const cardW = Math.round(224 * s);
+    const cardH = Math.round(132 * s);
+    const cardX = rect.frameX + rect.frameW + Math.round(52 * s);
+    const cardY = rect.frameY + rect.frameH - Math.round(146 * s);
+    if (cardX + cardW < W - 36 * s) {
       ctx.save();
       ctx.shadowColor = 'rgba(15,23,42,0.12)';
-      ctx.shadowBlur = 16;
-      ctx.shadowOffsetY = 4;
+      ctx.shadowBlur = 16 * s;
+      ctx.shadowOffsetY = 4 * s;
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(cardX, cardY, 224, 132);
+      ctx.fillRect(cardX, cardY, cardW, cardH);
       ctx.restore();
       ctx.strokeStyle = 'rgba(15,23,42,0.10)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(cardX, cardY, 224, 132);
+      ctx.lineWidth = Math.max(1, 2 * s);
+      ctx.strokeRect(cardX, cardY, cardW, cardH);
 
       ctx.fillStyle = '#111827';
-      ctx.font = '700 22px "Open Sans", system-ui, sans-serif';
-      ctx.fillText(heading, cardX + 20, cardY + 42, 184);
+      ctx.font = `700 ${Math.round(22 * s)}px "Open Sans", system-ui, sans-serif`;
+      ctx.fillText(heading, cardX + 20 * s, cardY + 42 * s, cardW - 40 * s);
       ctx.fillStyle = '#6b7280';
-      ctx.font = '500 16px "Open Sans", system-ui, sans-serif';
-      ctx.fillText(presetName, cardX + 20, cardY + 70, 184);
+      ctx.font = `500 ${Math.round(16 * s)}px "Open Sans", system-ui, sans-serif`;
+      ctx.fillText(presetName, cardX + 20 * s, cardY + 70 * s, cardW - 40 * s);
       ctx.fillStyle = '#e5e7eb';
-      ctx.fillRect(cardX + 20, cardY + 88, 56, 2);
+      ctx.fillRect(cardX + 20 * s, cardY + 88 * s, 56 * s, 2 * s);
       ctx.fillStyle = '#9ca3af';
-      ctx.font = '500 14px "Open Sans", system-ui, sans-serif';
-      ctx.fillText('Archival Print', cardX + 20, cardY + 112);
+      ctx.font = `500 ${Math.round(14 * s)}px "Open Sans", system-ui, sans-serif`;
+      ctx.fillText('Archival Print', cardX + 20 * s, cardY + 112 * s);
     }
 
-    // Gallery baseboard
     ctx.fillStyle = 'rgba(221,218,210,0.85)';
-    ctx.fillRect(0, H - 78, W, 78);
+    ctx.fillRect(0, H - 78 * s, W, 78 * s);
     ctx.fillStyle = 'rgba(0,0,0,0.08)';
-    ctx.fillRect(0, H - 78, W, 2);
+    ctx.fillRect(0, H - 78 * s, W, 2 * s);
   } else {
-    // Desk scene
     const bg = ctx.createLinearGradient(0, 0, 0, H);
     bg.addColorStop(0, '#ede9e2');
     bg.addColorStop(0.68, '#e4dfd6');
@@ -320,7 +334,7 @@ export async function renderPosterMockupPngBlob(
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    const deskY = H - 280;
+    const deskY = H - Math.round(280 * s);
     const deskGrad = ctx.createLinearGradient(0, deskY, 0, H);
     deskGrad.addColorStop(0, '#d7b68a');
     deskGrad.addColorStop(0.55, '#c79f6d');
@@ -328,49 +342,61 @@ export async function renderPosterMockupPngBlob(
     ctx.fillStyle = deskGrad;
     ctx.fillRect(0, deskY, W, H - deskY);
     ctx.fillStyle = 'rgba(184,146,102,0.75)';
-    ctx.fillRect(0, deskY, W, 4);
+    ctx.fillRect(0, deskY, W, Math.max(2, 4 * s));
 
-    const rect = computeMockupFrameRect(img.naturalWidth, img.naturalHeight, {
+    const rect = computeMockupFrameRect(imgW, imgH, {
       centerX: W / 2,
       centerY: H * 0.45,
       maxW: W * 0.56,
       maxH: H * 0.66,
-      frameThickness: 32,
-      matThickness: 36,
-      anchorBottomY: deskY + 26,
+      frameThickness: Math.max(12, Math.round(32 * s)),
+      matThickness: Math.max(14, Math.round(36 * s)),
+      anchorBottomY: deskY + Math.round(26 * s),
     });
 
-    // Contact shadow along desk edge
     ctx.save();
     const contact = ctx.createRadialGradient(
       W / 2,
-      deskY + 24,
-      40,
+      deskY + 24 * s,
+      40 * s,
       W / 2,
-      deskY + 24,
+      deskY + 24 * s,
       rect.frameW * 0.62
     );
     contact.addColorStop(0, 'rgba(32,20,10,0.34)');
     contact.addColorStop(1, 'rgba(32,20,10,0)');
     ctx.fillStyle = contact;
-    ctx.fillRect(rect.frameX - 80, deskY, rect.frameW + 160, 72);
+    ctx.fillRect(rect.frameX - 80 * s, deskY, rect.frameW + 160 * s, 72 * s);
     ctx.restore();
 
-    drawFramedArtwork(ctx, img, rect, finish, { blur: 48, offsetY: 22, alpha: 0.30 });
+    drawFramedArtwork(ctx, source, rect, finish, {
+      blur: Math.round(48 * s),
+      offsetY: Math.round(22 * s),
+      alpha: 0.30,
+    });
 
-    // Minimalist notebook & espresso cup silhouettes on oak surface
     ctx.fillStyle = 'rgba(247,244,238,0.92)';
-    ctx.fillRect(150, deskY + 112, 230, 38);
+    ctx.fillRect(150 * s, deskY + 112 * s, 230 * s, 38 * s);
     ctx.beginPath();
-    ctx.arc(W - 190, deskY + 128, 36, 0, Math.PI * 2);
+    ctx.arc(W - 190 * s, deskY + 128 * s, 36 * s, 0, Math.PI * 2);
     ctx.fillStyle = '#f7f4ee';
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(W - 190, deskY + 128, 25, 0, Math.PI * 2);
+    ctx.arc(W - 190 * s, deskY + 128 * s, 25 * s, 0, Math.PI * 2);
     ctx.fillStyle = '#4a3525';
     ctx.fill();
   }
 
+  return canvas;
+}
+
+/** 离屏渲染 2000×1500 高清实景装裱 Mockup PNG Blob（客厅 / 美术馆 / 书桌） */
+export async function renderPosterMockupPngBlob(
+  opts: RenderPosterMockupOptions
+): Promise<Blob> {
+  const { previewUrl, scene, finish, heading, presetName } = opts;
+  const img = await loadImage(previewUrl);
+  const canvas = renderPosterMockupCanvas(img, { scene, finish, heading, presetName });
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);

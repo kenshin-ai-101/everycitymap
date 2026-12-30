@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 maplibre-gl 离屏渲染、./mapStyle、./deconstructCapture（离屏剖面捕手与等待辅助）、./exportPackaging（坐标/图集/ZIP/下载工具）、./posterCanvasRenderer（Canvas 2D 海报排版与装饰层）、./customStoryPins 与 ./thematic 专题采集器
- * [OUTPUT]: 对外提供 renderHighResPoster(Blob)，并统一再导出 deconstructCapture 与 exportPackaging 的剖面截图、分享卡、图集、ZIP 与下载能力
- * [POS]: lib 的高分辨率平面海报 MapLibre 离屏渲染引擎与导出总门面，被 ExportStudioOverlay、StudioWorkspace、DeconstructView 与 ShareModal 共享消费
+ * [OUTPUT]: 对外提供 renderHighResPosterCanvas、renderHighResPoster(Blob)，并统一再导出 deconstructCapture 与 exportPackaging 的剖面截图、分享卡、图集、ZIP 与下载能力
+ * [POS]: lib 的高分辨率平面海报 MapLibre 离屏渲染引擎与导出总门面，被 ExportStudioOverlay、comparePosterRenderer、StudioWorkspace、DeconstructView 与 ShareModal 共享消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -116,7 +116,7 @@ export interface RenderPosterOptions {
  * Renders a high-resolution map poster canvas (1080p, 4K, or true tiled 8000 × 8000px!)
  * directly in the browser with crisp vector typography & framing.
  */
-async function renderHighResPosterCanvas(
+export async function renderHighResPosterCanvas(
   opts: RenderPosterOptions
 ): Promise<HTMLCanvasElement> {
   const {
