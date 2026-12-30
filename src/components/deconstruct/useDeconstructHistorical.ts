@@ -1,12 +1,16 @@
 /**
- * [INPUT]: 依赖 react、@/lib/growthFilm、@/lib/historicalFilm、@/lib/historicalPlaces 与 @/lib/types
- * [OUTPUT]: 对外提供 useDeconstructHistorical Hook，封装 3D 剖面视图的生长/历史地形图时间轴切换、并行抓取与空间故事标注态
+ * [INPUT]: 依赖 react、@/lib/customStoryPins、@/lib/growthFilm、@/lib/historicalFilm、@/lib/historicalPlaces 与 @/lib/types
+ * [OUTPUT]: 对外提供 useDeconstructHistorical Hook，封装 3D 剖面视图的生长/历史地形图时间轴切换、并行抓取与历史+自定义空间故事标注态
  * [POS]: components/deconstruct 的历史与生长胶片状态 Hook，被 DeconstructView 调用以收敛主编排器体积
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  customPinsToSpatialStoryPins,
+  type CustomStoryPin,
+} from '@/lib/customStoryPins';
 import type { GrowthFilm } from '@/lib/growthFilm';
 import { captureHistoricalMapFilm } from '@/lib/historicalFilm';
 import { getHistoricalPlace } from '@/lib/historicalPlaces';
@@ -17,6 +21,7 @@ export interface UseDeconstructHistoricalParams {
   plates: DeconstructPlate[];
   growthFilm: GrowthFilm | null;
   initialFilmSource: 'ghsl' | 'historical';
+  customStoryPins?: CustomStoryPin[];
 }
 
 export function useDeconstructHistorical({
@@ -24,6 +29,7 @@ export function useDeconstructHistorical({
   plates,
   growthFilm,
   initialFilmSource,
+  customStoryPins = [],
 }: UseDeconstructHistoricalParams) {
   const [filmOn, setFilmOn] = useState(true);
   const [filmPlaying, setFilmPlaying] = useState(false);
@@ -37,6 +43,13 @@ export function useDeconstructHistorical({
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
 
   const historicalPlace = useMemo(() => getHistoricalPlace(citySlug), [citySlug]);
+  const mergedStoryPins = useMemo(
+    () => [
+      ...(historicalPlace?.pins ?? []),
+      ...customPinsToSpatialStoryPins(customStoryPins),
+    ],
+    [historicalPlace, customStoryPins]
+  );
   const hasHistoricalPilot = historicalPlace?.pilotMode === 'usgs-htmc';
   const historicalFilmKey = `${citySlug}:${plates[0]?.bbox?.join(',') ?? ''}`;
   const historicalFilm =
@@ -109,6 +122,7 @@ export function useDeconstructHistorical({
 
   return {
     historicalPlace,
+    mergedStoryPins,
     hasHistoricalPilot,
     filmOn,
     setFilmOn,

@@ -8,10 +8,12 @@
 
 import Link from 'next/link';
 import {
+  Columns2,
   Download,
   FolderHeart,
   Layers,
   LocateFixed,
+  MapPin,
   Palette,
   Route,
   Search,
@@ -33,7 +35,8 @@ export type LeftPanelId =
   | 'atmosphere'
   | 'saved'
   | 'routes'
-  | 'stories';
+  | 'stories'
+  | 'pins';
 
 export interface StudioLeftDockProps {
   dockClass: string;
@@ -44,10 +47,13 @@ export interface StudioLeftDockProps {
   activePanel: LeftPanelId;
   searchOpen: boolean;
   shareOpen: boolean;
+  compareOpen: boolean;
+  storyPinsCount: number;
   hasActiveRoute: boolean;
   hasActiveThematic: boolean;
   holidayShortcutActive: boolean;
   onTogglePanel: (panel: Exclude<LeftPanelId, null>) => void;
+  onToggleCompare: () => void;
   onOpenSearch: () => void;
   onLocateMe: () => void;
   onOpenShare: () => void;
@@ -64,10 +70,13 @@ export function StudioLeftDock({
   activePanel,
   searchOpen,
   shareOpen,
+  compareOpen,
+  storyPinsCount,
   hasActiveRoute,
   hasActiveThematic,
   holidayShortcutActive,
   onTogglePanel,
+  onToggleCompare,
   onOpenSearch,
   onLocateMe,
   onOpenShare,
@@ -161,6 +170,33 @@ export function StudioLeftDock({
         className={dockBtn(activePanel === 'stories' || hasActiveThematic)}
       >
         <Telescope className="h-[18px] w-[18px]" strokeWidth={1.8} />
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onTogglePanel('pins')}
+        title={m.studio.pinsTooltip}
+        aria-label={m.studio.pinsTitle}
+        data-testid="pins-dock-button"
+        className={`relative ${dockBtn(activePanel === 'pins' || storyPinsCount > 0)}`}
+      >
+        <MapPin className="h-[18px] w-[18px]" strokeWidth={1.8} />
+        {storyPinsCount > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white shadow">
+            {storyPinsCount}
+          </span>
+        )}
+      </button>
+
+      <button
+        type="button"
+        onClick={onToggleCompare}
+        title={m.studio.compareTooltip}
+        aria-label={m.studio.compareTitle}
+        data-testid="compare-dock-button"
+        className={dockBtn(compareOpen)}
+      >
+        <Columns2 className="h-[18px] w-[18px]" strokeWidth={1.8} />
       </button>
 
       <div className="my-1 h-px w-6 bg-current opacity-12" />

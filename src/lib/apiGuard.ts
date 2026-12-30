@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 零外部依赖，仅使用标准 Web Request / Response 与 Node/Edge 通用原语
  * [OUTPUT]: 对外提供 BoundedTtlCache、SlidingWindowRateLimiter、resolveClientIp、createRateLimitedResponse、buildEdgeCacheHeaders 与严格经纬度/Web Mercator BBox/尺寸参数校验器
- * [POS]: lib 的服务端 API 边缘缓存、滑动窗口限流与请求校验治理层，被 /api/reverse-geocode、/api/ghsl-tile 与 /api/historical-tile 复用
+ * [POS]: lib 的服务端 API 边缘缓存、滑动窗口限流与请求校验治理层，被全部 5 条 /api/* 路由（reverse-geocode / ghsl-tile / historical-tile / city-boundary / city-tide）复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
@@ -31,6 +31,18 @@ export const EDGE_CACHE_POLICIES = {
     browserMaxAge: 30,
     edgeMaxAge: 120,
     staleWhileRevalidate: 300,
+  },
+  /** 城市行政边界 GeoJSON：边缘 CDN 7 天，SWR 30 天 */
+  cityBoundary: {
+    browserMaxAge: 0,
+    edgeMaxAge: 604_800,
+    staleWhileRevalidate: 2_592_000,
+  },
+  /** 城市潮汐客流 GeoJSON：浏览器 5 分钟，边缘 CDN 15 分钟，SWR 1 小时 */
+  cityTide: {
+    browserMaxAge: 300,
+    edgeMaxAge: 900,
+    staleWhileRevalidate: 3_600,
   },
 } as const satisfies Record<string, CachePolicySpec>;
 

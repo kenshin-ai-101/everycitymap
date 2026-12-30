@@ -11,10 +11,10 @@ cities/page.tsx: 城市目录页（按大洲分组）
 random/page.tsx: 随机跳转到某座策展城市
 tools/print-size-calculator/page.tsx: 打印尺寸 / PPI 计算器
 api/reverse-geocode/route.ts: 零密钥多语言反向地理编码，BigDataCloud + Nominatim + 多语言 Wikipedia 摘要，按 lang+坐标缓存，8 语言统一精确至城市级
-api/city-boundary/route.ts: 按所选城市从 Nominatim 取行政边界 GeoJSON，响应缓存并用于城市扩张专题的像元遮罩
+api/city-boundary/route.ts: 按所选城市从 Nominatim 取行政边界 GeoJSON，经 apiGuard 限流、有界缓存与边缘缓存头加固，用于城市扩张专题遮罩
 api/ghsl-tile/route.ts: 校验年份与瓦片边界后由 ghslCog 渲染 PNG 并缓存；?probe=1 返回数据源状态，无数据时以空响应隔离
 api/historical-tile/route.ts: P3 历史地图同源代理，按 sources.json 商业授权白名单代理 USGS HTMC 百年历史地形图（含 USA Topo 降级）并缓存 PNG
-api/city-tide/route.ts: 将纽约 MTA/TransitLab、伦敦 TfL BUSTO/GLA Bus Stops 与巴黎 IDFM 客流按时段转换成 GeoJSON
+api/city-tide/route.ts: 将纽约 MTA/TransitLab、伦敦 TfL BUSTO/GLA Bus Stops 与巴黎 IDFM 客流按时段转换成 GeoJSON，经 apiGuard 限流与边缘缓存头加固
 globals.css: Tailwind 4 全局样式
 
 [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

@@ -298,6 +298,24 @@ export interface Messages {
     toastExploring: string;
     yourLocation: string;
     currentGps: string;
+    pinsTitle: string;
+    pinsTooltip: string;
+    pinsDropMode: string;
+    pinsDropCenter: string;
+    pinsJourneyLine: string;
+    pinsEmpty: string;
+    pinsTitlePlaceholder: string;
+    pinsDatePlaceholder: string;
+    pinsNotePlaceholder: string;
+    pinsOpen3d: string;
+    compareTitle: string;
+    compareTooltip: string;
+    compareDualTheme: string;
+    compareDayNight: string;
+    compareGrowth: string;
+    compareRightTheme: string;
+    compareSwap: string;
+    compareDragHint: string;
   };
   deconstruct: {
     mapView: string;
@@ -475,6 +493,13 @@ export interface Messages {
     progressCompositing: string;
     progressEncoding: string;
     progressReady: string;
+    mockupFlat: string;
+    mockupLiving: string;
+    mockupGallery: string;
+    mockupDesk: string;
+    frameBlack: string;
+    frameOak: string;
+    frameWalnut: string;
   };
   share: {
     title: string;

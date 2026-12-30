@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 maplibre-gl，依赖 @/lib/mapStyle 的 buildMapStyle，依赖 @/lib/mapProtocols、@/lib/webglSupport，依赖 @/lib/atmosphere、@/lib/gpx，依赖专题状态与城市 slug，依赖 ./I18nProvider
- * [OUTPUT]: 对外提供 MapCanvas 组件与 MapCanvasHandle（相机、截图、反投影、要素查询，内置 WebGL2 分级降级与无 WebGL 兜底提示）
- * [POS]: components 的实时地图封装，被 HomeExperience 与 StudioWorkspace 持有；地图样式按专题与城市身份更新，潮汐时段驱动客流源切换
+ * [INPUT]: 依赖 maplibre-gl，依赖 @/lib/mapStyle 的 buildMapStyle，依赖 @/lib/mapProtocols、@/lib/webglSupport，依赖 @/lib/atmosphere、@/lib/gpx、@/lib/customStoryPins，依赖专题状态与城市 slug，依赖 ./I18nProvider
+ * [OUTPUT]: 对外提供 MapCanvas 组件与 MapCanvasHandle（相机、截图、反投影、要素查询，内置 WebGL2 分级降级、自定义地标钉同步与无 WebGL 兜底提示）
+ * [POS]: components 的实时地图封装，被 HomeExperience、StudioWorkspace 与 StudioCompareOverlay 持有；地图样式按专题与城市身份更新，潮汐时段驱动客流源切换
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -24,6 +24,7 @@ import {
   extractWebglErrorDetail,
 } from '@/lib/webglSupport';
 import { computeSolarInfo, getAtmosphereVisuals } from '@/lib/atmosphere';
+import { syncStoryPinsOnMap, type CustomStoryPin } from '@/lib/customStoryPins';
 import { getRouteBounds } from '@/lib/gpx';
 import { useI18n } from './I18nProvider';
 import { WeatherOverlay } from './WeatherOverlay';
@@ -66,6 +67,7 @@ export interface MapCanvasHandle {
   ) => maplibregl.GeoJSONFeature[];
   getVisibleBounds: () => { west: number; south: number; east: number; north: number } | null;
   getZoom: () => number;
+  subscribeMove: (fn: (cam: CameraState) => void) => () => void;
 }
 
 interface MapCanvasProps {
@@ -85,6 +87,9 @@ interface MapCanvasProps {
   route?: GpxRoute | null;
   routeProgress?: number; // 0..1 for animated GPX playback
   pinnedLocation?: { lat: number; lng: number } | null;
+  customPins?: CustomStoryPin[];
+  showJourneyLine?: boolean;
+  pinPlacementMode?: boolean;
   interactive?: boolean;
   onCameraChange?: (cam: CameraState) => void;
   onMapClick?: (coords: { lat: number; lng: number }) => void;
@@ -113,6 +118,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       route,
       routeProgress = 1,
       pinnedLocation = null,
+      customPins,
+      showJourneyLine = true,
+      pinPlacementMode = false,
       interactive = true,
       onCameraChange,
       onMapClick,
@@ -510,6 +518,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       }
     }, [route, routeProgress, theme.isDarkUi, themeId, mode, layers, isolatedLayer]);
 
+    // Sync user custom story pins & journey line onto map
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const run = () =>
+        syncStoryPinsOnMap(map, customPins ?? [], showJourneyLine, theme.isDarkUi);
+      if (map.isStyleLoaded()) run();
+      else map.once('style.load', run);
+    }, [customPins, showJourneyLine, theme.isDarkUi, styleRevision]);
+
     useImperativeHandle(ref, () => ({
       flyTo: (cam, duration = 1200) => {
         const map = mapRef.current;
@@ -643,6 +661,24 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         return { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() };
       },
       getZoom: () => mapRef.current?.getZoom() ?? initialCamera.zoom,
+      subscribeMove: (fn) => {
+        const map = mapRef.current;
+        if (!map) return () => {};
+        const onMove = () => {
+          const c = map.getCenter();
+          fn({
+            lng: c.lng,
+            lat: c.lat,
+            zoom: map.getZoom(),
+            bearing: map.getBearing(),
+            pitch: map.getPitch(),
+          });
+        };
+        map.on('move', onMove);
+        return () => {
+          map.off('move', onMove);
+        };
+      },
     }));
 
     return (
@@ -650,7 +686,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         className={`relative h-full w-full overflow-hidden ${className}`}
         style={{ backgroundColor: theme.palette.background }}
       >
-        <div ref={containerRef} className="h-full w-full" />
+        <div
+          ref={containerRef}
+          className={`h-full w-full ${pinPlacementMode ? 'cursor-crosshair' : ''}`}
+        />
 
         {/* Subtle tactile paper / watercolor / blueprint grid surface overlay */}
         {theme.textureMode === 'blueprint' && (

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 lucide-react、./I18nProvider 的 useI18n 与 @/lib/exportTiers 的 ExportTier
- * [OUTPUT]: 对外提供 ExportTierPanel（三档规格卡与主下载栏）与 ExportStep2ModalShell（Step 2 导出弹窗共享外壳与左侧预览进度壳）
+ * [INPUT]: 依赖 lucide-react、./PosterMockupPreview、./I18nProvider 的 useI18n 与 @/lib/exportTiers 的 ExportTier
+ * [OUTPUT]: 对外提供 ExportTierPanel（三档规格卡与主下载栏）与 ExportStep2ModalShell（Step 2 导出弹窗共享外壳与含实景装裱切换的左侧预览壳）
  * [POS]: components 的 Step 2 共享导出壳层，被 ExportStudioOverlay 与 deconstruct/DeconstructExportOverlay 共同复用
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { ExportTier } from '@/lib/exportTiers';
 import { useI18n } from './I18nProvider';
+import { PosterMockupPreview } from './PosterMockupPreview';
 
 export interface ExportTierDimsMap {
   '1080p': { width: number; height: number };
@@ -288,11 +289,11 @@ export function ExportStep2ModalShell({
           <div className="flex flex-col justify-between md:col-span-6">
             <div className="relative flex min-h-[340px] flex-1 items-center justify-center py-2">
               {previewUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={previewUrl}
-                  alt={previewAlt}
-                  className="max-h-[54vh] max-w-full rounded-[3px] object-contain shadow-[0_12px_36px_rgba(15,23,42,0.14)] ring-1 ring-black/6"
+                <PosterMockupPreview
+                  previewUrl={previewUrl}
+                  previewAlt={previewAlt}
+                  heading={heading}
+                  presetName={presetName}
                 />
               ) : (
                 <div className="flex flex-col items-center gap-2 text-xs text-neutral-500">

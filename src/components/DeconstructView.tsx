@@ -7,6 +7,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import type { CustomStoryPin } from '@/lib/customStoryPins';
 import { isAdvancedEffect } from '@/lib/deconstructEffects';
 import type { TerrainKind } from '@/lib/demHeightmap';
 import { formatCoordinates } from '@/lib/exportPackaging';
@@ -52,6 +53,8 @@ export interface DeconstructViewProps {
   plates: DeconstructPlate[];
   /** 与图板同取景的 GHSL 建成区十年帧序列；缺失时沙盘不显示生长膜 */
   growthFilm?: GrowthFilm | null;
+  /** 用户在 Studio 放置的自定义地标钉，合并渲染至 3D 沙盘空间故事层 */
+  customStoryPins?: CustomStoryPin[];
   reloading?: boolean;
   /** 初始 3D 布局（如从历史试点一键直达纸质沙盘 slab） */
   initialLayout?: DeconstructLayout;
@@ -81,6 +84,7 @@ export function DeconstructView({
   shareUrl,
   plates,
   growthFilm = null,
+  customStoryPins = [],
   reloading = false,
   initialLayout = 'stack',
   initialFilmSource = 'ghsl',
@@ -116,6 +120,7 @@ export function DeconstructView({
     plates,
     growthFilm,
     initialFilmSource,
+    customStoryPins,
   });
 
   const [visibleLayers, setVisibleLayers] = useState<Record<DeconstructLayerId, boolean>>(
@@ -181,7 +186,7 @@ export function DeconstructView({
     filmOn: hist.filmOn,
     filmPlaying: hist.filmPlaying,
     growthFilm: hist.activeFilm,
-    storyPins: hist.historicalPlace?.pins,
+    storyPins: hist.mergedStoryPins,
     onWebglFallbackToUnfold: () => setLayout('unfold'),
     onHoverLayerChange: (id) => setHoveredLayer(id),
     onTogglePinLayer: (id) =>

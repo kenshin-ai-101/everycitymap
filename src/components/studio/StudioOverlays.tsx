@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 next/dynamic 按需懒加载 ../CitySearchModal、../ShareModal、../AreaCropOverlay、../ExportStudioOverlay、../ThemeContactSheetModal、../ThemeJsonModal、../DeconstructView，依赖 ../I18nProvider 与 @/lib/themes
- * [OUTPUT]: 对外提供 StudioOverlays，按需挂载 Studio 所有全屏弹窗与 3D 剖面视图
+ * [INPUT]: 依赖 next/dynamic 按需懒加载 ../CitySearchModal、../ShareModal、../AreaCropOverlay、../ExportStudioOverlay、../ThemeContactSheetModal、../ThemeJsonModal、../DeconstructView 与 ./StudioCompareOverlay，依赖 ../I18nProvider 与 @/lib/themes
+ * [OUTPUT]: 对外提供 StudioOverlays，按需挂载 Studio 所有全屏弹窗、分屏卷帘对比与 3D 剖面视图
  * [POS]: components/studio 的覆层与弹窗容器，由 StudioWorkspace 装配并按需拆分重型弹窗包体
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -8,6 +8,7 @@
 
 import dynamic from 'next/dynamic';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
+import type { CustomStoryPin } from '@/lib/customStoryPins';
 import type { GrowthFilm } from '@/lib/growthFilm';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
 import type { ThematicState } from '@/lib/thematic';
@@ -20,6 +21,7 @@ import type {
   DeconstructPlate,
   GeocoderResult,
   GpxRoute,
+  LayerGroupId,
   MapLayerVisibility,
   SectionAxisId,
   ThemeColorOverrides,
@@ -57,6 +59,10 @@ const ThemeJsonModal = dynamic(
   () => import('../ThemeJsonModal').then((mod) => mod.ThemeJsonModal),
   { ssr: false }
 );
+const StudioCompareOverlay = dynamic(
+  () => import('./StudioCompareOverlay').then((mod) => mod.StudioCompareOverlay),
+  { ssr: false }
+);
 
 export interface StudioOverlaysProps {
   citySlug: string;
@@ -72,9 +78,17 @@ export interface StudioOverlaysProps {
   isDarkUi: boolean;
   mode: '2d' | '3d';
   layers: MapLayerVisibility;
+  isolatedLayer: LayerGroupId;
   atmosphere: AtmosphereState;
   thematic: ThematicState;
   activeRoute: GpxRoute | null;
+  customStoryPins: CustomStoryPin[];
+  showJourneyLine: boolean;
+  compareOpen: boolean;
+  subscribeLeftMapMove: (fn: (cam: CameraState) => void) => () => void;
+  onSwapLeftTheme: (nextLeftTheme: ThemeId) => void;
+  onSyncCompareThematic: (override: ThematicState | null) => void;
+  onCloseCompare: () => void;
   shareUrl: string;
   searchOpen: boolean;
   onCloseSearch: () => void;
@@ -134,9 +148,17 @@ export function StudioOverlays(props: StudioOverlaysProps) {
     isDarkUi,
     mode,
     layers,
+    isolatedLayer,
     atmosphere,
     thematic,
     activeRoute,
+    customStoryPins,
+    showJourneyLine,
+    compareOpen,
+    subscribeLeftMapMove,
+    onSwapLeftTheme,
+    onSyncCompareThematic,
+    onCloseCompare,
     shareUrl,
     searchOpen,
     onCloseSearch,
@@ -174,6 +196,31 @@ export function StudioOverlays(props: StudioOverlaysProps) {
 
   return (
     <>
+      {compareOpen && !exportOpen && !areaPickerOpen && !deconstructPlates && (
+        <StudioCompareOverlay
+          citySlug={citySlug}
+          cityBbox={cityBbox}
+          cityBoundary={cityBoundary}
+          camera={camera}
+          mode={mode}
+          layers={layers}
+          isolatedLayer={isolatedLayer}
+          atmosphere={atmosphere}
+          timezone={timezone}
+          route={activeRoute}
+          customPins={customStoryPins}
+          showJourneyLine={showJourneyLine}
+          leftThemeId={themeId}
+          themeColorOverrides={themeColorOverrides}
+          thematic={thematic}
+          isDarkUi={isDarkUi}
+          subscribeLeftMapMove={subscribeLeftMapMove}
+          onSwapLeftTheme={onSwapLeftTheme}
+          onSyncCompareThematic={onSyncCompareThematic}
+          onClose={onCloseCompare}
+        />
+      )}
+
       {searchOpen && (
         <CitySearchModal
           open={searchOpen}
@@ -227,6 +274,8 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           atmosphere={atmosphere}
           timezone={timezone}
           route={activeRoute}
+          customPins={customStoryPins}
+          showJourneyLine={showJourneyLine}
           shareUrl={shareUrl}
           initialHolidayFrame={exportInitHoliday?.frame ?? 'none'}
           initialHolidayGreeting={exportInitHoliday?.greeting ?? 'Merry Christmas 2026'}
@@ -284,6 +333,7 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           shareUrl={shareUrl}
           plates={deconstructPlates}
           growthFilm={growthFilm}
+          customStoryPins={customStoryPins}
           reloading={splitting}
           initialLayout={deconstructInit.layout}
           initialFilmSource={deconstructInit.filmSource}

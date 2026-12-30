@@ -1,15 +1,25 @@
 /**
- * [INPUT]: 接收城市 slug 与代表时段；读取 TransitLab 的 MTA 镜像、TfL BUSTO/GLA TfL Bus Stops 坐标与 IDFM Lambert-93 数据
+ * [INPUT]: 接收城市 slug 与代表时段；依赖 @/lib/apiGuard（限流与边缘缓存），读取 TransitLab 的 MTA 镜像、TfL BUSTO/GLA TfL Bus Stops 坐标与 IDFM Lambert-93 数据
  * [OUTPUT]: 返回标准 GeoJSON FeatureCollection，点属性包含客流值、归一强度、时段与来源元数据
- * [POS]: 城市潮汐数据适配器；将纽约、伦敦与巴黎的站点客流转换为地图专题可消费的统一点要素
+ * [POS]: 城市潮汐数据适配器；将纽约、伦敦与巴黎的站点客流转换为地图专题可消费的统一点要素并施加限流与边缘缓存
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+import {
+  buildEdgeCacheHeaders,
+  buildRateLimitHeaders,
+  createRateLimitedResponse,
+  EDGE_CACHE_POLICIES,
+  resolveClientIp,
+  SlidingWindowRateLimiter,
+} from '@/lib/apiGuard';
 import type { CityTidePeriod } from '@/lib/thematic/types';
 import londonTideStops from '@/lib/thematic/londonTideData.json';
 import { parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 
 export const runtime = 'nodejs';
+
+const rateLimiter = new SlidingWindowRateLimiter(90, 60_000);
 
 interface TideProperties {
   name: string;
@@ -40,25 +50,36 @@ let newYorkFeaturesPromise: Promise<Record<CityTidePeriod, TideFeature[]>> | nul
 let newYorkFeaturesCachedAt = 0;
 
 export async function GET(request: Request) {
+  const rl = rateLimiter.check(resolveClientIp(request));
+  if (!rl.allowed) return createRateLimitedResponse(rl);
+  const rlHeaders = buildRateLimitHeaders(rl);
+
   const { searchParams } = new URL(request.url);
   const city = searchParams.get('city') ?? '';
   const period = searchParams.get('period') as CityTidePeriod | null;
 
   if (!CITY_SLUGS.has(city) || !period || !PERIODS.has(period)) {
-    return Response.json({ error: 'Unsupported city or period.' }, { status: 400 });
+    return Response.json(
+      { error: 'Unsupported city or period.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store', ...rlHeaders } }
+    );
   }
 
   try {
     if (city === 'newyork') {
       const features = await getNewYorkFeatures(period);
-      return geoJsonResponse(features, 'MTA · NY Open Data · TransitLab mirror');
+      return geoJsonResponse(features, 'MTA · NY Open Data · TransitLab mirror', rlHeaders);
     }
     if (city === 'paris') {
       const features = await getParisFeatures(period);
-      return geoJsonResponse(features, 'Île-de-France Mobilités');
+      return geoJsonResponse(features, 'Île-de-France Mobilités', rlHeaders);
     }
     const features = await getLondonFeatures(period);
-    return geoJsonResponse(features, 'TfL BUSTO · Greater London Authority TfL Bus Stops');
+    return geoJsonResponse(
+      features,
+      'TfL BUSTO · Greater London Authority TfL Bus Stops',
+      rlHeaders
+    );
   } catch (error) {
     console.error(`[city-tide:${city}]`, error);
     const attribution = city === 'paris'
@@ -66,18 +87,22 @@ export async function GET(request: Request) {
       : city === 'london'
         ? 'TfL BUSTO · source unavailable'
         : 'MTA · source unavailable';
-    return geoJsonResponse(EMPTY, attribution);
+    return geoJsonResponse(EMPTY, attribution, rlHeaders);
   }
 }
 
-function geoJsonResponse(features: TideFeature[], attribution: string) {
+function geoJsonResponse(
+  features: TideFeature[],
+  attribution: string,
+  rlHeaders: Record<string, string>
+) {
   const body: TideCollection = {
     type: 'FeatureCollection',
     features,
     attribution,
   };
   return Response.json(body, {
-    headers: { 'Cache-Control': 'public, s-maxage=900, stale-while-revalidate=3600' },
+    headers: buildEdgeCacheHeaders(EDGE_CACHE_POLICIES.cityTide, rlHeaders),
   });
 }
 

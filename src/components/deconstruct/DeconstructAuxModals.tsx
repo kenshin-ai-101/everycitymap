@@ -185,7 +185,7 @@ export function DeconstructAuxModals({
         (layout === 'slab' || layout === 'diorama') &&
         ((hist.activeFilm && hist.activeFilm.years.length > 1 && hist.filmOn) ||
           hist.hasHistoricalPilot ||
-          (hist.historicalPlace?.pins.length ?? 0) > 0) && (
+          hist.mergedStoryPins.length > 0) && (
           <GrowthTimelineBar
             growthFilm={hist.filmOn ? hist.activeFilm : null}
             filmProgress={hist.filmProgress}
@@ -196,7 +196,7 @@ export function DeconstructAuxModals({
             filmSource={hist.filmSource}
             historicalLoading={hist.historicalLoading}
             onChangeFilmSource={hist.handleChangeFilmSource}
-            storyPinsCount={hist.historicalPlace?.pins.length ?? 0}
+            storyPinsCount={hist.mergedStoryPins.length}
             storyPinsOn={hist.storyPinsOn}
             onToggleStoryPins={() => hist.setStoryPinsOn((v) => !v)}
             onTogglePlay={() => {

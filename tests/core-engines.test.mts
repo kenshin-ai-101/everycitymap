@@ -59,6 +59,13 @@ import {
   parseNominatim,
 } from '@/lib/reverseGeocodeParser';
 import {
+  buildStoryPinsGeoJson,
+  createCustomStoryPin,
+  customPinsToSpatialStoryPins,
+  extractPinYear,
+  sanitizeStoryPin,
+} from '@/lib/customStoryPins';
+import {
   BoundedTtlCache,
   buildEdgeCacheHeaders,
   buildRateLimitHeaders,
@@ -537,4 +544,45 @@ test('apiGuard: bounded LRU+TTL cache, sliding-window rate limiter, edge headers
   assert.ok(headers['Cache-Control'].includes('s-maxage=86400'));
   assert.ok(headers['CDN-Cache-Control'].includes('stale-while-revalidate=604800'));
   assert.equal(headers['X-Content-Type-Options'], 'nosniff');
+
+  const boundaryHeaders = buildEdgeCacheHeaders(EDGE_CACHE_POLICIES.cityBoundary);
+  assert.ok(boundaryHeaders['Cache-Control'].includes('s-maxage=604800'));
+  const tideHeaders = buildEdgeCacheHeaders(EDGE_CACHE_POLICIES.cityTide);
+  assert.ok(tideHeaders['Cache-Control'].includes('s-maxage=900'));
+});
+
+test('customStoryPins: sanitizes coordinates, builds GeoJSON with journey line, and converts to 3D spatial story pins', () => {
+  assert.equal(sanitizeStoryPin({ lat: 99, lng: 120 }), null);
+  assert.equal(sanitizeStoryPin(null), null);
+
+  const p1 = createCustomStoryPin({ lat: 31.2304, lng: 121.4737, title: 'The Bund', index: 0 });
+  p1.date = 'Oct 2019';
+  p1.note = 'First autumn walk';
+  const p2 = createCustomStoryPin({ lat: 31.2416, lng: 121.4997, title: 'Lujiazui', index: 1 });
+  p2.date = '2024-05-01';
+  p2.icon = 'heart';
+
+  const withLine = buildStoryPinsGeoJson([p1, p2], true);
+  assert.equal(withLine.points.features.length, 2);
+  assert.equal(withLine.points.features[0].properties.symbol, '1');
+  assert.equal(withLine.points.features[1].properties.symbol, '♥');
+  assert.equal(withLine.journey.features.length, 1);
+  assert.deepEqual(withLine.journey.features[0].geometry.coordinates, [
+    [p1.lng, p1.lat],
+    [p2.lng, p2.lat],
+  ]);
+
+  const withoutLine = buildStoryPinsGeoJson([p1, p2], false);
+  assert.equal(withoutLine.journey.features.length, 0);
+
+  assert.equal(extractPinYear('Summer 2018'), 2018);
+  assert.equal(extractPinYear('forever', 2026), 2026);
+
+  const spatial = customPinsToSpatialStoryPins([p1, p2], 2026);
+  assert.equal(spatial.length, 2);
+  assert.equal(spatial[0].year, 2019);
+  assert.equal(spatial[0].title, 'The Bund');
+  assert.ok(spatial[0].summary.includes('First autumn walk'));
+  assert.equal(spatial[0].sourceId, 'osm-ofm');
+  assert.equal(spatial[1].year, 2024);
 });

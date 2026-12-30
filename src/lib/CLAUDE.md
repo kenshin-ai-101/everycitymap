@@ -6,6 +6,7 @@ types.ts: 全局领域类型（ThemeId、LayerGroupId/DeconstructLayerId、Poste
 themes.ts: 视觉数据层（不构建样式）——汇总 16 套主题调色板（含 posterText / reliefTone / 剖面色阶）、颜色工具、城市剖面分层元数据 DECONSTRUCT_LAYERS（当前 8 层）（index / prefix / 图例色 / 是否不透明）；英文 name 仅供引擎与海报，UI 名称走 i18n strata
 posterThemes.ts: 8 套源自 maptoposter（MIT）色板的策展海报主题扩展（terracotta / noir / sunset / pastel / copper / emerald / midnight / cyberpunk）与对应三色预设表，被 themes.ts 汇总导出
 customThemeJson.ts: 自定义主题 JSON 序列化、导入校验与分享参数编解码，兼容 EveryCityMap v1 与 maptoposter JSON 格式
+customStoryPins.ts: 自定义地标钉与旅程故事线内核（本地存储、GeoJSON 生成、MapLibre 图层同步、3D 空间故事转换与高分辨率海报 Canvas 绘点），零运行时重依赖
 sources.json: 全球与历史数据源授权合规注册表（协议、商业许可标记与署名），由 historicalPlaces 与自动化测试门禁共同校验
 historicalPlaces.ts: P3 历史地图策展试点与 3D 空间故事数据集（旧金山/纽约/波士顿/芝加哥 USGS HTMC 公有领域 + 上海/东京/巴黎 OHM/GHSL 全球试点，共 7 城 42 标注）及地理-图板坐标映射
 historicalFilm.ts: P3 历史地形图时间序列并行抓取器，调用 /api/historical-tile 生成与 GrowthFilm 同构的 3D 沙盘交叉淡入帧序列
@@ -49,7 +50,7 @@ artworkz.ts: StudioState 的 URL hash 编解码与本地收藏持久化
 gpx.ts: GPX 解析、路线统计与示例路线
 reverseGeocode.ts: 客户端反向地理编码（调用 /api/reverse-geocode，失败回退策展城市/坐标），haversine 与 slug 工具
 reverseGeocodeParser.ts: 反向地理编码纯数据与多源解析层（直辖市词典、8 语言兜底文案、行政区后缀清洗、BigDataCloud 与 Nominatim 城市级解析器），被 /api/reverse-geocode 与单测消费
-apiGuard.ts: 服务端 API 边缘缓存策略、有界 LRU+TTL 内存缓存、按 IP 滑动窗口限流与严格经纬度/Web Mercator 边界校验器，被 /api/reverse-geocode、/api/ghsl-tile 与 /api/historical-tile 复用
+apiGuard.ts: 服务端 API 边缘缓存策略、有界 LRU+TTL 内存缓存、按 IP 滑动窗口限流与严格经纬度/Web Mercator 边界校验器，被全部 5 条 /api/* 路由复用
 mapProtocols.ts: MapLibre 自定义协议注册中心——relief（Imhof 晕渲）、vtdense（密集分区）、vtfood（饮食点）、vtpubliclife（公共生活设施）、contour（等高线）；专题瓦片生产逻辑在 thematic/
 webglSupport.ts: MapLibre 专属 WebGL2 分级降级工厂与错误详情提取器（无 Three.js 依赖），被 MapCanvas、deconstructCapture、exportEngine 与 ThemeContactSheetModal 复用
 webglThreeSupport.ts: Three.js 专属 WebGLRenderer 分级降级工厂，仅被 3D 剖面舞台装配模块按需加载

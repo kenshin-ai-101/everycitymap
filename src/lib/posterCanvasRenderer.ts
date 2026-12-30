@@ -1,10 +1,14 @@
 /**
- * [INPUT]: 依赖 ./themes、./atmosphere 的 SolarInfo、./holidayFrames、./posterTypography、./exportPackaging 的 formatCoordinates、./thematic 的饮食与公共生活图例及 ./types
- * [OUTPUT]: 对外提供 hexToRgba、PosterCanvasDecorationOptions 与 decorateHighResPosterCanvas（高分辨率平面海报 Canvas 2D 排版、渐隐、节日画框与专题图例合成器）
+ * [INPUT]: 依赖 ./themes、./atmosphere 的 SolarInfo、./holidayFrames、./posterTypography、./exportPackaging 的 formatCoordinates、./customStoryPins、./thematic 的饮食与公共生活图例及 ./types
+ * [OUTPUT]: 对外提供 hexToRgba、PosterCanvasDecorationOptions 与 decorateHighResPosterCanvas（高分辨率平面海报 Canvas 2D 排版、地标钉、渐隐、节日画框与专题图例合成器）
  * [POS]: lib 的纯 Canvas 2D 平面海报排版与装饰渲染层，与 MapLibre 离屏采样解耦，被 exportEngine 消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { SolarInfo } from './atmosphere';
+import {
+  drawCustomPinsOnPosterCanvas,
+  type ProjectedPosterPin,
+} from './customStoryPins';
 import { formatCoordinates } from './exportPackaging';
 import {
   drawHolidayPosterOrnamentsAndFooter,
@@ -85,6 +89,8 @@ export interface PosterCanvasDecorationOptions {
   foodStats?: FoodLegendStats | null;
   publicLifeLegend?: PublicLifeLegendLabels;
   publicLifeStats?: PublicLifeStats | null;
+  projectedPins?: ProjectedPosterPin[];
+  showJourneyLine?: boolean;
 }
 
 /**
@@ -124,6 +130,8 @@ export function decorateHighResPosterCanvas(
     foodStats,
     publicLifeLegend,
     publicLifeStats,
+    projectedPins = [],
+    showJourneyLine = true,
   } = opts;
 
   const isHoliday = holidayFrame !== 'none';
@@ -196,6 +204,19 @@ export function decorateHighResPosterCanvas(
   }
 
   const baseScale = Math.min(width, height) / 1080;
+
+  if (projectedPins.length > 0) {
+    drawCustomPinsOnPosterCanvas(ctx, projectedPins, {
+      mapLeft: padX,
+      mapTop: padTop,
+      mapWidth: mapDestW,
+      mapHeight: mapDestH,
+      scale: baseScale,
+      isDark: theme.isDarkUi,
+      showJourneyLine,
+    });
+  }
+
   const coordsStr = formatCoordinates(camera.lat, camera.lng);
   const markSym = getGiftMarkSymbol(giftMark);
 

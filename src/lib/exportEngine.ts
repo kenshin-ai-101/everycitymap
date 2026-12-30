@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 maplibre-gl 离屏渲染、./mapStyle、./deconstructCapture（离屏剖面捕手与等待辅助）、./exportPackaging（坐标/图集/ZIP/下载工具）、./posterCanvasRenderer（Canvas 2D 海报排版与装饰层）与 ./thematic 专题采集器
+ * [INPUT]: 依赖 maplibre-gl 离屏渲染、./mapStyle、./deconstructCapture（离屏剖面捕手与等待辅助）、./exportPackaging（坐标/图集/ZIP/下载工具）、./posterCanvasRenderer（Canvas 2D 海报排版与装饰层）、./customStoryPins 与 ./thematic 专题采集器
  * [OUTPUT]: 对外提供 renderHighResPoster(Blob)，并统一再导出 deconstructCapture 与 exportPackaging 的剖面截图、分享卡、图集、ZIP 与下载能力
  * [POS]: lib 的高分辨率平面海报 MapLibre 离屏渲染引擎与导出总门面，被 ExportStudioOverlay、StudioWorkspace、DeconstructView 与 ShareModal 共享消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -23,6 +23,7 @@ import { ensureMapProtocols } from './mapProtocols';
 import { createMapLibreWithFallback } from './webglSupport';
 import { waitForMapIdle, waitTwoFrames } from './deconstructCapture';
 import { decorateHighResPosterCanvas } from './posterCanvasRenderer';
+import type { CustomStoryPin, ProjectedPosterPin } from './customStoryPins';
 import type {
   AtmosphereState,
   BBox,
@@ -93,6 +94,8 @@ export interface RenderPosterOptions {
   atmosphere: AtmosphereState;
   timezone: string;
   route?: GpxRoute | null;
+  customPins?: CustomStoryPin[];
+  showJourneyLine?: boolean;
   posterStyle: PosterOverlayStyle;
   /** 海报标题字体风格（衬线 / 无衬线 / 等宽） */
   posterFont?: PosterFontStyle;
@@ -134,6 +137,8 @@ async function renderHighResPosterCanvas(
     atmosphere,
     timezone,
     route,
+    customPins = [],
+    showJourneyLine = true,
     posterStyle,
     title,
     showCityName = true,
@@ -339,6 +344,19 @@ async function renderHighResPosterCanvas(
       ctx.fillRect(0, 0, width, height);
     }
 
+    // Project user story pins while centered at [camera.lng, camera.lat] at targetZoom
+    const projectedPins: ProjectedPosterPin[] = customPins.map((pin, index) => {
+      const pt = map!.project([pin.lng, pin.lat]);
+      const normX = useTiled2x2 ? (pt.x + 0.5 * renderW) / (2 * renderW) : pt.x / renderW;
+      const normY = useTiled2x2 ? (pt.y + 0.5 * renderH) / (2 * renderH) : pt.y / renderH;
+      return {
+        x: padX + normX * mapDestW,
+        y: padTop + normY * mapDestH,
+        index,
+        pin,
+      };
+    });
+
     if (useTiled2x2) {
       // Precompute exact 4 quadrant centers while centered at [camera.lng, camera.lat]
       const quadCoords: Array<{ col: number; row: number; lng: number; lat: number }> = [];
@@ -417,6 +435,8 @@ async function renderHighResPosterCanvas(
       foodStats: foodCollector ? foodCollector.summarize() : null,
       publicLifeLegend,
       publicLifeStats: publicLifeCollector ? publicLifeCollector.summarize() : null,
+      projectedPins,
+      showJourneyLine,
     });
 
     onProgress?.(94, 'Encoding high-resolution PNG…');

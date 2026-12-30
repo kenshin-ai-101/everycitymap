@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
+import type { CustomStoryPin } from '@/lib/customStoryPins';
 import {
   renderHighResPoster,
   renderHighResPosterBlob,
@@ -51,6 +52,8 @@ export interface ExportStudioOverlayProps {
   atmosphere: AtmosphereState;
   timezone: string;
   route?: GpxRoute | null;
+  customPins?: CustomStoryPin[];
+  showJourneyLine?: boolean;
   shareUrl?: string;
   /** When switched from 3D "Switch to flat map export →", jumps straight into Holiday Card Frame mode */
   initialHolidayFrame?: HolidayFrameId;
@@ -78,6 +81,8 @@ export function useFlatExportController(
     atmosphere,
     timezone,
     route,
+    customPins,
+    showJourneyLine = true,
     shareUrl,
     initialHolidayFrame = 'none',
     initialHolidayGreeting = 'Merry Christmas 2026',
@@ -270,6 +275,8 @@ export function useFlatExportController(
           atmosphere,
           timezone,
           route,
+          customPins,
+          showJourneyLine,
           posterStyle: nextStyle,
           posterFont: nextFont,
           title,
@@ -316,6 +323,8 @@ export function useFlatExportController(
       atmosphere,
       timezone,
       route,
+      customPins,
+      showJourneyLine,
       title,
       showCityName,
       subtitle,
@@ -371,6 +380,8 @@ export function useFlatExportController(
         atmosphere,
         timezone,
         route,
+        customPins,
+        showJourneyLine,
         posterStyle,
         posterFont,
         title,

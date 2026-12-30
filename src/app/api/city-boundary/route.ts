@@ -1,13 +1,31 @@
 /**
- * [INPUT]: 依赖 next/server、@/lib/cities 的 getCityBySlug、@/lib/reverseGeocode 的 findCuratedCityByName 与 @/lib/cityBoundary 的几何契约
+ * [INPUT]: 依赖 next/server、@/lib/apiGuard（限流/有界缓存/边缘缓存头）、@/lib/cities 的 getCityBySlug、@/lib/reverseGeocode 的 findCuratedCityByName 与 @/lib/cityBoundary 的几何契约
  * [OUTPUT]: 提供 GET 接口，按城市身份经 Nominatim 节流队列返回行政边界 GeoJSON
- * [POS]: app/api/city-boundary 路由入口，为城市扩张专题的行政区外遮罩提供服务端边界数据源
+ * [POS]: app/api/city-boundary 路由入口，为城市扩张专题的行政区外遮罩提供服务端边界数据源并施加限流与边缘缓存
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  BoundedTtlCache,
+  buildEdgeCacheHeaders,
+  buildRateLimitHeaders,
+  createRateLimitedResponse,
+  EDGE_CACHE_POLICIES,
+  resolveClientIp,
+  SlidingWindowRateLimiter,
+} from '@/lib/apiGuard';
 import { getCityBySlug } from '@/lib/cities';
 import { findCuratedCityByName } from '@/lib/reverseGeocode';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
+
+interface CachedCityBoundary {
+  geometry: CityBoundaryGeometry;
+  osmId: number;
+  osmType: string;
+}
+
+const rateLimiter = new SlidingWindowRateLimiter(30, 60_000);
+const boundaryCache = new BoundedTtlCache<CachedCityBoundary>(200, 24 * 60 * 60 * 1000);
 
 let lastNominatimRequestAt = 0;
 let nominatimRequestQueue: Promise<void> = Promise.resolve();
@@ -39,17 +57,31 @@ function hasClosedOuterRing(geometry: CityBoundaryGeometry): boolean {
 }
 
 export async function GET(request: NextRequest) {
+  const rl = rateLimiter.check(resolveClientIp(request));
+  if (!rl.allowed) return createRateLimitedResponse(rl);
+  const rlHeaders = buildRateLimitHeaders(rl);
+
   const params = request.nextUrl.searchParams;
   const rawName = params.get('name')?.trim() ?? '';
   const rawCountry = params.get('country')?.trim() ?? '';
   const rawSlug = params.get('slug')?.trim() ?? '';
   if (!rawName || rawName.length > 100 || rawCountry.length > 100) {
-    return NextResponse.json({ error: 'A city name is required.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'A city name is required.' },
+      { status: 400, headers: { 'Cache-Control': 'no-store', ...rlHeaders } }
+    );
   }
 
   const curated = getCityBySlug(rawSlug) ?? findCuratedCityByName(rawName);
   const name = curated?.name ?? rawName;
   const country = curated?.country ?? rawCountry;
+  const cacheKey = `${name.toLowerCase()}|${country.toLowerCase()}`;
+  const responseHeaders = buildEdgeCacheHeaders(EDGE_CACHE_POLICIES.cityBoundary, rlHeaders);
+  const cached = boundaryCache.get(cacheKey);
+  if (cached) {
+    return NextResponse.json(cached, { headers: responseHeaders });
+  }
+
   const query = new URLSearchParams({
     format: 'geojson',
     polygon_geojson: '1',
@@ -69,7 +101,10 @@ export async function GET(request: NextRequest) {
       next: { revalidate: 60 * 60 * 24 * 7 },
     });
     if (!response.ok) {
-      return NextResponse.json({ error: 'City boundary service unavailable.' }, { status: 502 });
+      return NextResponse.json(
+        { error: 'City boundary service unavailable.' },
+        { status: 502, headers: { 'Cache-Control': 'no-store', ...rlHeaders } }
+      );
     }
 
     const data = (await response.json()) as {
@@ -90,22 +125,24 @@ export async function GET(request: NextRequest) {
       );
     });
     if (!feature?.geometry) {
-      return NextResponse.json({ error: 'No administrative boundary found.' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'No administrative boundary found.' },
+        { status: 404, headers: { 'Cache-Control': 'no-store', ...rlHeaders } }
+      );
     }
 
-    return NextResponse.json(
-      {
-        geometry: feature.geometry,
-        osmId: Number(feature.properties?.osm_id),
-        osmType: feature.properties?.osm_type,
-      },
-      {
-        headers: {
-          'Cache-Control': 'public, max-age=0, s-maxage=604800, stale-while-revalidate=2592000',
-        },
-      }
-    );
+    const payload: CachedCityBoundary = {
+      geometry: feature.geometry,
+      osmId: Number(feature.properties?.osm_id),
+      osmType: String(feature.properties?.osm_type ?? 'relation'),
+    };
+    boundaryCache.set(cacheKey, payload);
+
+    return NextResponse.json(payload, { headers: responseHeaders });
   } catch {
-    return NextResponse.json({ error: 'City boundary service unavailable.' }, { status: 502 });
+    return NextResponse.json(
+      { error: 'City boundary service unavailable.' },
+      { status: 502, headers: { 'Cache-Control': 'no-store', ...rlHeaders } }
+    );
   }
 }

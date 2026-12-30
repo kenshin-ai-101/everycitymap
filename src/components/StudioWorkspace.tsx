@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 MapCanvas、ThematicPanel、ThematicInsightCard、./studio/* 与 @/lib 的 themes/customThemeJson/atmosphere/artworkz/cities
+ * [INPUT]: 依赖 MapCanvas、ThematicInsightCard、./studio/*（含 StudioSidePanels、StudioOverlays 与状态 Hooks）与 @/lib 的 themes/customThemeJson/atmosphere/artworkz/cities
  * [OUTPUT]: 对外提供 StudioWorkspace 组件与 StudioWorkspaceProps 类型
- * [POS]: components 的 Studio 顶层编排器：持有城市/相机/主题状态，并将侧边面板、HUD 控件、弹窗栈、专题统计、选点路线与 3D 剖面拆解委派给 studio/ 子模块
+ * [POS]: components 的 Studio 顶层编排器：持有城市/相机/主题状态，并将侧边面板宿主、HUD 控件、弹窗与卷帘覆层、专题统计、自定义地标、选点路线与 3D 剖面拆解委派给 studio/ 子模块
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
@@ -12,6 +12,7 @@ import { computeSolarInfo, getCityClock } from '@/lib/atmosphere';
 import { getCityBySlug } from '@/lib/cities';
 import { decodeThemeColorsParam } from '@/lib/customThemeJson';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
+import type { ThematicState } from '@/lib/thematic';
 import { getEffectiveThemeColors, getTheme, THEMES } from '@/lib/themes';
 import type {
   AtmosphereState,
@@ -27,29 +28,21 @@ import type {
 } from '@/lib/types';
 import { MapCanvas, type MapCanvasHandle } from './MapCanvas';
 import { ThematicInsightCard } from './ThematicInsightCard';
-import { ThematicPanel } from './ThematicPanel';
 import {
   StudioBottomStrip,
   StudioCameraDock,
   StudioCityPill,
   StudioPinnedCard,
 } from './studio/StudioHudControls';
-import {
-  StudioAtmospherePanel,
-  StudioLayersPanel,
-} from './studio/StudioLayersAtmospherePanels';
 import { StudioLeftDock, type LeftPanelId } from './studio/StudioLeftDock';
 import { StudioOverlays } from './studio/StudioOverlays';
-import {
-  StudioRoutesPanel,
-  StudioSavedMapsPanel,
-} from './studio/StudioSavedRoutesPanels';
-import { StudioThemePanel } from './studio/StudioThemePanel';
+import { StudioSidePanels } from './studio/StudioSidePanels';
 import { useStudioDeconstruct } from './studio/useStudioDeconstruct';
 import {
   cityFocusBounds,
   useStudioLocationAndRoutes,
 } from './studio/useStudioLocationAndRoutes';
+import { useStudioStoryPins } from './studio/useStudioStoryPins';
 import { useStudioThematic } from './studio/useStudioThematic';
 
 export interface StudioWorkspaceProps {
@@ -123,6 +116,9 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareThematicOverride, setCompareThematicOverride] =
+    useState<ThematicState | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportInitHoliday, setExportInitHoliday] = useState<{
     frame: HolidayFrameId;
@@ -144,7 +140,14 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
   const closePanelsAndExport = useCallback(() => {
     setActivePanel(null);
     setExportOpen(false);
+    setCompareOpen(false);
+    setCompareThematicOverride(null);
   }, []);
+  const subscribeLeftMapMove = useCallback(
+    (fn: (cam: CameraState) => void) => mapRef.current?.subscribeMove(fn) ?? (() => {}),
+    []
+  );
+  const story = useStudioStoryPins({ citySlug });
 
   const setCityMeta = useCallback(
     (patch: { slug: string; name: string; country: string; timezone: string; bbox: BBox }) => {
@@ -415,19 +418,30 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
         mode={mode}
         layers={layers}
         isolatedLayer={isolatedLayer}
-        thematic={them.thematic}
+        thematic={
+          compareOpen && compareThematicOverride ? compareThematicOverride : them.thematic
+        }
         atmosphere={atmosphere}
         timezone={timezone}
         route={loc.activeRoute}
         routeProgress={loc.routeProgress}
         pinnedLocation={loc.pinnedLocation}
+        customPins={story.storyPins}
+        showJourneyLine={story.showJourneyLine}
+        pinPlacementMode={story.pinPlacementMode}
         onCameraChange={loc.handleCameraChange}
-        onMapClick={loc.handleMapClick}
+        onMapClick={(coords) => {
+          if (story.pinPlacementMode) {
+            story.addPinAt(coords.lat, coords.lng, cityName);
+            return;
+          }
+          void loc.handleMapClick(coords);
+        }}
         onMapReady={handleMapReady}
         onMapIdle={them.handleMapIdle}
       />
 
-      {!exportOpen && !dec.areaPickerOpen && !dec.deconstructPlates && (
+      {!exportOpen && !compareOpen && !dec.areaPickerOpen && !dec.deconstructPlates && (
         <StudioCityPill
           cityName={cityName}
           country={country}
@@ -487,10 +501,23 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
         activePanel={activePanel}
         searchOpen={searchOpen}
         shareOpen={shareOpen}
+        compareOpen={compareOpen}
+        storyPinsCount={story.storyPins.length}
         hasActiveRoute={Boolean(loc.activeRoute)}
         hasActiveThematic={them.thematic.id !== 'none'}
         holidayShortcutActive={exportOpen && Boolean(exportInitHoliday)}
-        onTogglePanel={(panel) => setActivePanel((p) => (p === panel ? null : panel))}
+        onTogglePanel={(panel) => {
+          setCompareOpen(false);
+          setCompareThematicOverride(null);
+          setActivePanel((p) => (p === panel ? null : panel));
+        }}
+        onToggleCompare={() => {
+          setActivePanel(null);
+          setCompareOpen((v) => {
+            if (v) setCompareThematicOverride(null);
+            return !v;
+          });
+        }}
         onOpenSearch={() => setSearchOpen(true)}
         onLocateMe={loc.handleLocateMe}
         onOpenShare={() => {
@@ -514,94 +541,83 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
       />
 
       {activePanel && (
-        <section
-          className={`fixed left-[68px] top-4 z-20 max-h-[calc(100vh-148px)] w-[280px] overflow-y-auto rounded-2xl p-4 ${panelClass}`}
-        >
-          {activePanel === 'theme' && (
-            <StudioThemePanel
-              themeId={themeId}
-              isDarkUi={theme.isDarkUi}
-              themeColorOverrides={themeColorOverrides}
-              expandedColorThemeId={expandedColorThemeId}
-              onSetExpandedColorThemeId={setExpandedColorThemeId}
-              onSelectTheme={setThemeId}
-              onChangeThemeColors={handleChangeThemeColors}
-              onOpenContactSheet={() => setContactSheetOpen(true)}
-              onOpenThemeJson={() => setThemeJsonOpen(true)}
-              onClose={() => setActivePanel(null)}
-            />
-          )}
-
-          {activePanel === 'layers' && (
-            <StudioLayersPanel
-              layers={layers}
-              isDarkUi={theme.isDarkUi}
-              onToggleLayer={(key) => setLayers((prev) => ({ ...prev, [key]: !prev[key] }))}
-              onClose={() => setActivePanel(null)}
-            />
-          )}
-
-          {activePanel === 'atmosphere' && (
-            <StudioAtmospherePanel
-              atmosphere={atmosphere}
-              timezone={timezone}
-              solar={solar}
-              liveClock={liveClock}
-              onChangeAtmosphere={setAtmosphere}
-              onClose={() => setActivePanel(null)}
-            />
-          )}
-
-          {activePanel === 'saved' && (
-            <StudioSavedMapsPanel
-              savedMaps={loc.savedMaps}
-              isDarkUi={theme.isDarkUi}
-              onSaveCurrent={loc.handleSaveCurrentMap}
-              onOpenSaved={loc.handleOpenSavedMap}
-              onDeleteSaved={loc.handleDeleteSavedMap}
-              onClose={() => setActivePanel(null)}
-            />
-          )}
-
-          {activePanel === 'stories' && (
-            <ThematicPanel
-              value={them.thematic}
-              onChange={them.handleThematicChange}
-              onCityGrowthYearChange={them.handleCityGrowthYearChange}
-              onClose={() => setActivePanel(null)}
-              isDark={theme.isDarkUi}
-              zoom={them.mapZoom}
-              citySlug={citySlug}
-              onOpenHistoricalSlab={dec.handleOpenHistoricalSlab}
-            />
-          )}
-
-          {activePanel === 'routes' && (
-            <StudioRoutesPanel
-              activeRoute={loc.activeRoute}
-              routePlaying={loc.routePlaying}
-              routeProgress={loc.routeProgress}
-              isDarkUi={theme.isDarkUi}
-              onUploadGpx={(file) => void loc.handleUploadGpx(file)}
-              onClearRoute={() => {
-                loc.setActiveRoute(null);
-                loc.setRoutePlaying(false);
-              }}
-              onChangeRouteColor={(col) =>
-                loc.setActiveRoute((r) => (r ? { ...r, color: col } : null))
-              }
-              onToggleRoutePlay={() => {
-                if (loc.routePlaying) loc.setRoutePlaying(false);
-                else {
-                  if (loc.routeProgress >= 0.99) loc.setRouteProgress(0.02);
-                  loc.setRoutePlaying(true);
-                }
-              }}
-              onLoadSampleRoute={loc.handleLoadSampleRoute}
-              onClose={() => setActivePanel(null)}
-            />
-          )}
-        </section>
+        <StudioSidePanels
+          activePanel={activePanel}
+          panelClass={panelClass}
+          citySlug={citySlug}
+          themeId={themeId}
+          isDarkUi={theme.isDarkUi}
+          themeColorOverrides={themeColorOverrides}
+          expandedColorThemeId={expandedColorThemeId}
+          onSetExpandedColorThemeId={setExpandedColorThemeId}
+          onSelectTheme={setThemeId}
+          onChangeThemeColors={handleChangeThemeColors}
+          onOpenContactSheet={() => setContactSheetOpen(true)}
+          onOpenThemeJson={() => setThemeJsonOpen(true)}
+          layers={layers}
+          onToggleLayer={(key) => setLayers((prev) => ({ ...prev, [key]: !prev[key] }))}
+          atmosphere={atmosphere}
+          timezone={timezone}
+          solar={solar}
+          liveClock={liveClock}
+          onChangeAtmosphere={setAtmosphere}
+          savedMaps={loc.savedMaps}
+          onSaveCurrentMap={loc.handleSaveCurrentMap}
+          onOpenSavedMap={loc.handleOpenSavedMap}
+          onDeleteSavedMap={loc.handleDeleteSavedMap}
+          thematic={them.thematic}
+          mapZoom={them.mapZoom}
+          onThematicChange={them.handleThematicChange}
+          onCityGrowthYearChange={them.handleCityGrowthYearChange}
+          onOpenHistoricalSlab={dec.handleOpenHistoricalSlab}
+          storyPins={story.storyPins}
+          showJourneyLine={story.showJourneyLine}
+          pinPlacementMode={story.pinPlacementMode}
+          onTogglePlacementMode={() => story.setPinPlacementMode((v) => !v)}
+          onDropPinAtCenter={() => {
+            const c = mapRef.current?.getCamera() ?? camera;
+            story.addPinAt(c.lat, c.lng, cityName);
+          }}
+          onToggleJourneyLine={() => story.setShowJourneyLine((v) => !v)}
+          onUpdatePin={story.updatePin}
+          onDeletePin={story.deletePin}
+          onMovePin={story.movePin}
+          onFlyToPin={(pin) =>
+            mapRef.current?.flyTo(
+              { lng: pin.lng, lat: pin.lat, zoom: Math.max(camera.zoom, 13.5) },
+              900
+            )
+          }
+          onOpenPins3dSlab={() =>
+            void dec.handleStartDeconstruct(undefined, undefined, null, undefined, {
+              layout: 'slab',
+              filmSource: 'ghsl',
+            })
+          }
+          activeRoute={loc.activeRoute}
+          routePlaying={loc.routePlaying}
+          routeProgress={loc.routeProgress}
+          onUploadGpx={(file) => void loc.handleUploadGpx(file)}
+          onClearRoute={() => {
+            loc.setActiveRoute(null);
+            loc.setRoutePlaying(false);
+          }}
+          onChangeRouteColor={(col) =>
+            loc.setActiveRoute((r) => (r ? { ...r, color: col } : null))
+          }
+          onToggleRoutePlay={() => {
+            if (loc.routePlaying) loc.setRoutePlaying(false);
+            else {
+              if (loc.routeProgress >= 0.99) loc.setRouteProgress(0.02);
+              loc.setRoutePlaying(true);
+            }
+          }}
+          onLoadSampleRoute={loc.handleLoadSampleRoute}
+          onClose={() => {
+            story.setPinPlacementMode(false);
+            setActivePanel(null);
+          }}
+        />
       )}
 
       <StudioCameraDock
@@ -664,9 +680,23 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
         isDarkUi={theme.isDarkUi}
         mode={mode}
         layers={layers}
+        isolatedLayer={isolatedLayer}
         atmosphere={atmosphere}
         thematic={them.thematic}
         activeRoute={loc.activeRoute}
+        customStoryPins={story.storyPins}
+        showJourneyLine={story.showJourneyLine}
+        compareOpen={compareOpen}
+        subscribeLeftMapMove={subscribeLeftMapMove}
+        onSwapLeftTheme={(nextId) => {
+          setThemeId(nextId);
+          setExpandedColorThemeId(null);
+        }}
+        onSyncCompareThematic={setCompareThematicOverride}
+        onCloseCompare={() => {
+          setCompareOpen(false);
+          setCompareThematicOverride(null);
+        }}
         shareUrl={shareUrl}
         searchOpen={searchOpen}
         onCloseSearch={() => setSearchOpen(false)}

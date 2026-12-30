@@ -4,14 +4,15 @@
 成员清单
 I18nProvider.tsx: 多语言上下文根，经 @/lib/i18n/runtime 按需加载非英文语言包，useSyncExternalStore 订阅 localStorage 偏好与语言包缓存（SSR 恒 en）
 LanguageSwitcher.tsx: 语言切换下拉，唯一调用 setLocale 的组件；以 header（SiteHeader）、dock（StudioWorkspace 左侧工具坞底部）与 pill（DeconstructView 顶栏右侧）三种形态挂载
-StudioWorkspace.tsx: Studio 顶层编排器，将左侧面板、HUD 控件、全屏弹窗栈、专题统计、选点路线与 3D 剖面拆解委派给 studio/ 子模块
-studio/: Studio 工作台的左侧工具坞/面板、HUD 控件、弹窗容器与拆解/专题/选点路线 Hook（9 个文件，详见 studio/CLAUDE.md）
-MapCanvas.tsx: MapLibre 实时地图封装，经 ref 暴露相机控制、截图、坐标反投影与只读要素查询；内置 WebGL2 分级降级、上下文丢失恢复与无 WebGL 兜底重试面板；专题样式按城市 slug 请求潮汐 GeoJSON，GHSL 年份只替换栅格瓦片 URL
+StudioWorkspace.tsx: Studio 顶层编排器，将左侧面板宿主、HUD 控件、全屏弹窗与卷帘对比、自定义地标、专题统计、选点路线与 3D 剖面拆解委派给 studio/ 子模块
+studio/: Studio 工作台的左侧工具坞/面板宿主、自定义地标与卷帘对比、HUD 控件、弹窗容器与拆解/专题/地标/选点路线 Hook（13 个文件，详见 studio/CLAUDE.md）
+MapCanvas.tsx: MapLibre 实时地图封装，经 ref 暴露相机控制、60fps 移动订阅、截图、坐标反投影与只读要素查询；内置 WebGL2 分级降级、自定义地标钉/旅程图层同步与无 WebGL 兜底重试面板
 ThemeContactSheetModal.tsx: 全 16 套主题实景联展对比画廊弹窗，复用单离屏 MapLibre 上下文渐进渲染当前城市取景，支持分类筛选、一键切换与 4×4 高清联展海报 PNG 下载
 ThemeJsonModal.tsx: 自定义 JSON 主题导入/导出/链接分享弹窗，兼容 EveryCityMap v1 与 maptoposter 主题 JSON 格式并提供实时校验与三色预览
-DeconstructView.tsx: 3D 城市剖面视图顶层编排器，将 Three.js 引擎、历史胶片、导出管线与辅助覆层委派给 deconstruct/ 子模块
+DeconstructView.tsx: 3D 城市剖面视图顶层编排器，将 Three.js 引擎、历史与自定义地标空间故事、导出管线与辅助覆层委派给 deconstruct/ 子模块
 ExportStep1Popovers.tsx: 平面导出与 3D 剖面导出 Step 1 共享的画幅/尺寸/标题礼物浮层、节日画框浮层、底部操作栏与平面取景标题覆层
-ExportTierPanel.tsx: 平面导出与 3D 剖面导出 Step 2 共享的三档规格栏（ExportTierPanel）与下载弹窗外壳（ExportStep2ModalShell）
+ExportTierPanel.tsx: 平面导出与 3D 剖面导出 Step 2 共享的三档规格栏（ExportTierPanel）与挂载 PosterMockupPreview 的下载弹窗外壳（ExportStep2ModalShell）
+PosterMockupPreview.tsx: 导出 Step 2 实景装裱预览器，提供原图与客厅墙面/博物馆画廊/书桌摆台 3 套实景场景及哑光黑/橡木/胡桃木 3 款画框切换
 deconstruct/: 3D 城市剖面视图的场景引擎、输入绑定、历史胶片、导出与录屏编排、空间故事标注、两步导出覆层、时间轴与辅助弹窗子组件（16 个文件，详见 deconstruct/CLAUDE.md）
 LightboxGalleryRig.tsx: 纸雕灯箱展厅的页面固定顶置博物馆轨道射灯 + 柔边体积光柱 + 苹果极简一体铝制遥控器（开关与 3 档亮度调节）
 ExportStudioOverlay.tsx: 平面地图两步导出 UI 壳层，复用 ExportStep1Popovers、ExportTierPanel 与 useFlatExportController，按需懒加载分享与规格对比弹窗
