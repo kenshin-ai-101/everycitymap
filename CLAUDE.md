@@ -4,19 +4,21 @@ Next.js 16.5 (App Router) + React 19.3 + TypeScript + Tailwind 4 + MapLibre GL 6
 @AGENTS.md
 
 <directory>
-src/app/ - 路由层：首页、Studio、城市指南 SSG、打印尺寸计算器与反向地理编码、城市边界、GHSL 与历史地形图瓦片 API（6 子目录：studio、city、cities、tools、random、api）
-src/components/ - 客户端交互层：Studio 工作台、全主题联展与 JSON 主题弹窗、3D 城市剖面与空间故事标注、共享导出/分享弹窗、i18n 上下文（2 个子目录：deconstruct、studio）
-src/lib/ - 领域与引擎层：16 套主题与 JSON 编解码、城市剖面样式、离屏导出引擎、海报合成、P3 历史策展与合规数据源注册表、GPX、地理编码、MVT 编解码、i18n 字典、专题层 (2子目录: i18n, thematic)
+src/app/ - 路由层：首页、Studio、65 城指南 SSG、打印尺寸计算器、动态 OG/PWA 清单图标/sitemap/robots、404/Error 边界与 6 条服务端 API（6 子目录：studio、city、cities、tools、random、api）
+src/components/ - 客户端交互层：Studio 工作台、全主题联展与色带/三联/对比/JSON 弹窗、3D 城市剖面与空间故事标注、共享导出/分享弹窗、i18n 上下文（2 个子目录：deconstruct、studio）
+src/lib/ - 领域与引擎层：22 套主题与 JSON 编解码、城市剖面样式、离屏导出引擎、海报/SVG/300 DPI 出血 PDF 合成、P3 历史策展与合规数据源注册表、GPX、地理编码、MVT 编解码、OG/JSON-LD、零 Cookie 埋点、i18n 字典、专题层 (2子目录: i18n, thematic)
 tests/ - 零依赖 Node 24 原生单元测试与 GEB/i18n/数据源授权/Bundle 边界门禁（ts-loader.mjs、core-engines.test.mts、shackles-geb.test.mts）
 scripts/ - 构建产物校验与生产冒烟脚本（check-bundle-budgets.mjs 路由体积预算门禁、e2e-smoke.mjs Playwright 端到端冒烟）
-docs/ - 调研报告与数据审计归档（2 子目录：data-audits、reports）
+docs/ - 上线部署与获客手册（LAUNCH_PLAYBOOK.md）、调研报告与数据审计归档（2 子目录：data-audits、reports）
 .github/ - GitHub Actions CI 工作流（workflows/ci.yml：typecheck + lint + test + build + check:budgets + e2e:smoke）
 public/ - 静态资源，含 postinstall 拷入的 maplibre-gl-worker.mjs
 </directory>
 
 <config>
-package.json - 依赖与脚本；postinstall 复制 MapLibre worker 到 public/
-next.config.ts - Next.js 构建配置
+package.json - v1.0.0 依赖与脚本；postinstall 复制 MapLibre worker 到 public/
+next.config.ts - Next.js 生产安全响应头、worker 长效缓存与 Turbopack 配置
+vercel.json - Vercel 部署框架与 6 条 Serverless API 函数超时配置
+.env.example - 可选 NEXT_PUBLIC_SITE_URL 生产域名覆盖说明（Vercel 默认自动探测）
 tsconfig.json - TS 配置，`@/*` 映射到 src/*
 eslint.config.mjs - eslint-config-next 规则（含 react-hooks 严格规则）
 AGENTS.md - 由 `next dev` 写入的 Next.js 版本提醒，勿删

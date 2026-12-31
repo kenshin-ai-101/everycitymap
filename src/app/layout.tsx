@@ -1,11 +1,13 @@
 /**
- * [INPUT]: 依赖 next/font/google 字体、@/components/I18nProvider、@/lib/themes 的 DECONSTRUCT_LAYER_COUNT/THEMES、@/lib/ogCardModel 与 ./globals.css
- * [OUTPUT]: 导出站点 metadata（含 OpenGraph / Twitter 动态 /api/og 大图）与默认 RootLayout，挂载全局字体变量与多语言上下文
+ * [INPUT]: 依赖 next/font/google 字体、@vercel/analytics/next、@vercel/speed-insights/next、@/components/I18nProvider、@/lib/themes 的 DECONSTRUCT_LAYER_COUNT/THEMES、@/lib/ogCardModel 与 ./globals.css
+ * [OUTPUT]: 导出站点 metadata（含 OpenGraph / Twitter 动态 /api/og 大图与 PWA 元信息）与默认 RootLayout，挂载全局字体变量、多语言上下文及零 Cookie 生产埋点
  * [POS]: app 根布局，包裹所有 App Router 页面并维持 SSR/CSR 一致水合壳层
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { Metadata } from 'next';
 import { Fira_Mono, Merriweather, Open_Sans } from 'next/font/google';
+import { Analytics } from '@vercel/analytics/next';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import { I18nProvider } from '@/components/I18nProvider';
 import { buildOgImageUrl, SITE_URL } from '@/lib/ogCardModel';
 import { DECONSTRUCT_LAYER_COUNT, THEMES } from '@/lib/themes';
@@ -82,6 +84,8 @@ export default function RootLayout({
         className="font-sans antialiased bg-[#fcfcfc] text-neutral-950 selection:bg-neutral-900 selection:text-white"
       >
         <I18nProvider>{children}</I18nProvider>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );

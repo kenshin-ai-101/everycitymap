@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Columns3, Loader2, X } from 'lucide-react';
+import { trackShareLinkCopied } from '@/lib/analytics';
 import { encodeArtworkz } from '@/lib/artworkz';
 import { getCityBySlug } from '@/lib/cities';
 import { triggerBlobDownload } from '@/lib/exportPackaging';
@@ -358,6 +359,7 @@ export function StudioTriptychModal({
       }
     }
     setCopiedShare(true);
+    trackShareLinkCopied('triptych', citySlug);
     onDownloadedToast?.(m.studio.triptychShareCopied);
     setTimeout(() => setCopiedShare(false), 2400);
   };

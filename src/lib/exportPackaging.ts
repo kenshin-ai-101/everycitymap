@@ -6,6 +6,7 @@
  */
 'use client';
 
+import { trackPosterDownloadFromFilename } from './analytics';
 import { getTheme } from './themes';
 import { chooseSectionGrid } from './sectionGeometry';
 import { drawPosterTitle } from './posterTypography';
@@ -319,6 +320,7 @@ export function triggerDataUrlDownload(dataUrl: string, filename: string): void 
   document.body.appendChild(a);
   a.click();
   a.remove();
+  trackPosterDownloadFromFilename(filename);
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -330,4 +332,5 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+  trackPosterDownloadFromFilename(filename);
 }

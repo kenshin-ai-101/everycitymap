@@ -2,8 +2,10 @@
 > L2 | 父级: /CLAUDE.md
 
 成员清单
-layout.tsx: 根布局，挂载 I18nProvider 与站点默认 OpenGraph/Twitter 动态 /api/og 及 PWA 元信息；`<html lang>` 由 Provider 在客户端同步
+layout.tsx: 根布局，挂载 I18nProvider、Vercel Web Analytics / Speed Insights 与站点默认 OpenGraph/Twitter 动态 /api/og 及 PWA 元信息；`<html lang>` 由 Provider 在客户端同步
 page.tsx: 首页，声明 canonical 并服务端直出 WebApplication+Organization JSON-LD 后渲染 HomeExperience
+not-found.tsx: 全局品牌 404 兜底页，引导访客直达 Studio、65 城目录或返回首页
+error.tsx: 全局客户端运行时错误恢复边界，提供一键重试与返回首页
 studio/page.tsx: 默认城市 Studio 入口
 studio/[slug]/page.tsx: 指定城市 Studio，按单城/三城/多主题色带/分屏对比/3D 地形沙盘生成动态 OG 与 canonical 元信息并透传 query 给 StudioWorkspace
 city/[slug]/page.tsx: 城市指南 SSG（generateStaticParams 覆盖 65 座策展城市 + 专属动态 /api/og、canonical、CreativeWork JSON-LD 与服务端预编码四大工坊直达链接），交互部分委托 CityGuideClient

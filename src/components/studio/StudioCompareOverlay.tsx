@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { GripVertical } from 'lucide-react';
+import { trackShareLinkCopied } from '@/lib/analytics';
 import { encodeArtworkz } from '@/lib/artworkz';
 import { CURATED_CITIES } from '@/lib/cities';
 import type { CityBoundaryGeometry } from '@/lib/cityBoundary';
@@ -335,6 +336,7 @@ export function StudioCompareOverlay({
       }
     }
     setCopiedShare(true);
+    trackShareLinkCopied('compare', citySlug);
     onShareToast?.(m.studio.compareShareCopied);
     setTimeout(() => setCopiedShare(false), 2400);
   };

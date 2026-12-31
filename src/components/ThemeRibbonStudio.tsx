@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Crop, Download, FileText, Link2, Loader2, Sparkles } from 'lucide-react';
+import { trackShareLinkCopied } from '@/lib/analytics';
 import { encodeArtworkz } from '@/lib/artworkz';
 import { formatCoordinates, triggerBlobDownload } from '@/lib/exportPackaging';
 import { buildRibbonShareQuery } from '@/lib/ogCardModel';
@@ -128,6 +129,7 @@ export function ThemeRibbonStudio({
       }
     }
     setCopiedShare(true);
+    trackShareLinkCopied('ribbon', citySlug);
     onDownloadedToast?.(m.studio.ribbonShareCopied);
     setTimeout(() => setCopiedShare(false), 2400);
   };

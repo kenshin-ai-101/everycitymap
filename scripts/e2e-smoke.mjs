@@ -165,6 +165,8 @@ async function verifyApiGuards(baseUrl) {
     !isPngBuf(iconBuf, 1000) ||
     appleIconRes.status !== 200 ||
     !isPngBuf(appleIconBuf, 500) ||
+    homeHtmlRes.headers.get('x-content-type-options') !== 'nosniff' ||
+    homeHtmlRes.headers.get('x-frame-options') !== 'SAMEORIGIN' ||
     !homeHtml.includes('application/ld+json') ||
     !homeHtml.includes('WebApplication') ||
     !homeHtml.includes('rel="canonical"') ||

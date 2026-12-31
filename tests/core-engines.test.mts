@@ -119,6 +119,7 @@ import {
   resolveOgCardModel,
   SITE_URL,
 } from '@/lib/ogCardModel';
+import { parseExportFilenameTelemetry } from '@/lib/analytics';
 import {
   buildCitiesDirectoryJsonLd,
   buildCityGuideJsonLd,
@@ -714,6 +715,24 @@ test('apiGuard: bounded LRU+TTL cache, sliding-window rate limiter, edge headers
   const calcLd = buildPrintCalculatorJsonLd();
   assert.equal(calcLd['@graph'].length, 3);
   assert.equal((calcLd['@graph'][1] as { '@type': string })['@type'], 'HowTo');
+
+  // Export filename telemetry classifier (zero-invasive funnel analytics)
+  assert.deepEqual(
+    parseExportFilenameTelemetry('everycitymap-tokyo-ribbon-paper-noir-4k-print-bleed.pdf'),
+    { format: 'pdf', workshop: 'ribbon', bleed: true }
+  );
+  assert.deepEqual(
+    parseExportFilenameTelemetry('everycitymap-triptych-tokyo-paris-newyork-8k.png'),
+    { format: 'png', workshop: 'triptych', bleed: false }
+  );
+  assert.deepEqual(
+    parseExportFilenameTelemetry('everycitymap-tokyo-paper-vector-print-bleed.svg'),
+    { format: 'svg', workshop: 'flat', bleed: true }
+  );
+  assert.deepEqual(
+    parseExportFilenameTelemetry('tokyo-midnight.everycitymap.json'),
+    { format: 'json', workshop: 'project', bleed: false }
+  );
   const serializedSafe = serializeJsonLd({ note: '</script><script>alert(1)</script>' });
   assert.ok(!serializedSafe.includes('</script>'), 'JSON-LD serializer must escape < characters');
   assert.ok(serializedSafe.includes('\\u003c/script>'));

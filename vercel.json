@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "functions": {
+    "src/app/api/og/route.tsx": {
+      "maxDuration": 15
+    },
+    "src/app/api/ghsl-tile/route.ts": {
+      "maxDuration": 25
+    },
+    "src/app/api/historical-tile/route.ts": {
+      "maxDuration": 25
+    },
+    "src/app/api/city-boundary/route.ts": {
+      "maxDuration": 20
+    },
+    "src/app/api/city-tide/route.ts": {
+      "maxDuration": 20
+    },
+    "src/app/api/reverse-geocode/route.ts": {
+      "maxDuration": 15
+    }
+  }
+}

@@ -67,7 +67,8 @@ gpx.ts: GPX 解析、路线统计与示例路线
 reverseGeocode.ts: 客户端反向地理编码（调用 /api/reverse-geocode，失败回退策展城市/坐标），haversine 与 slug 工具
 reverseGeocodeParser.ts: 反向地理编码纯数据与多源解析层（直辖市词典、8 语言兜底文案、行政区后缀清洗、BigDataCloud 与 Nominatim 城市级解析器），被 /api/reverse-geocode 与单测消费
 apiGuard.ts: 服务端 API 边缘缓存策略（含 ogCard 7 天 CDN 缓存）、有界 LRU+TTL 内存缓存、按 IP 滑动窗口限流与严格经纬度/Web Mercator 边界校验器，被全部 6 条 /api/* 路由复用
-ogCardModel.ts: 动态 OG 社交分享卡纯数据、SITE_URL、三城/色带/对比/3D 沙盘分享查询串构造器与确定性城市矢量纹理模型（零 DOM/Next/打包依赖），被 /api/og、sitemap/robots 与页面 generateMetadata 消费
+analytics.ts: 统一零 Cookie 转化漏斗埋点层（封装 @vercel/analytics track 与标准化导出文件名解析器 parseExportFilenameTelemetry），收口全站导出与分享链接事件
+ogCardModel.ts: 动态 OG 社交分享卡纯数据、自动适配 Vercel 生产域名的 SITE_URL、三城/色带/对比/3D 沙盘分享查询串构造器与确定性城市矢量纹理模型（零 DOM/Next/打包依赖），被 /api/og、sitemap/robots 与页面 generateMetadata 消费
 structuredData.ts: 零客户端 JS 开销的 Schema.org JSON-LD 结构化数据生成器（首页 WebApplication+Organization、65 城指南 CreativeWork、城市目录 CollectionPage+ItemList、打印计算器 HowTo+WebApplication 与防 XSS 序列化器）
 mapProtocols.ts: MapLibre 自定义协议注册中心——relief（Imhof 晕渲）、vtdense（密集分区）、vtfood（饮食点）、vtpubliclife（公共生活设施）、contour（等高线）；专题瓦片生产逻辑在 thematic/
 webglSupport.ts: MapLibre 专属 WebGL2 分级降级工厂与错误详情提取器（无 Three.js 依赖），被 MapCanvas、deconstructCapture、exportEngine 与 ThemeContactSheetModal 复用

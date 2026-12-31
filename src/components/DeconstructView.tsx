@@ -7,6 +7,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import { trackShareLinkCopied } from '@/lib/analytics';
 import { encodeArtworkz } from '@/lib/artworkz';
 import type { CustomStoryPin } from '@/lib/customStoryPins';
 import { isAdvancedEffect } from '@/lib/deconstructEffects';
@@ -217,6 +218,7 @@ export function DeconstructView({
       }
     }
     setCopiedShare(true);
+    trackShareLinkCopied('deconstruct', citySlug);
     onShareToast?.(m.deconstruct.shareLinkCopied);
     setTimeout(() => setCopiedShare(false), 2400);
   };
