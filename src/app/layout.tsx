@@ -35,6 +35,7 @@ const firaMono = Fira_Mono({
 });
 
 const DEFAULT_OG_IMAGE = buildOgImageUrl();
+const IS_VERCEL_RUNTIME = Boolean(process.env.VERCEL);
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -84,8 +85,12 @@ export default function RootLayout({
         className="font-sans antialiased bg-[#fcfcfc] text-neutral-950 selection:bg-neutral-900 selection:text-white"
       >
         <I18nProvider>{children}</I18nProvider>
-        <Analytics />
-        <SpeedInsights />
+        {IS_VERCEL_RUNTIME && (
+          <>
+            <Analytics />
+            <SpeedInsights />
+          </>
+        )}
       </body>
     </html>
   );
