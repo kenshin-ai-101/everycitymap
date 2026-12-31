@@ -100,6 +100,20 @@ export const koCatalog: MessagesCatalog = {
     deconstructDesc:
       '{city}을(를) 인터랙티브 3D 스택, 캐스케이드 또는 8면 펼치기로 분리하고 Figma, Photoshop 또는 액자 인쇄용 8개 투명 PNG를 ZIP으로 내보낼 수 있습니다.',
     openInDeconstruct: '8레이어 분해에서 {city} 열기',
+    workshopsKicker: '4대 스튜디오 워크숍',
+    workshopsTitle: '{city} 지도를 바로 만드는 4가지 방법',
+    workshopCompareTitle: '1:1 두 도시 동일 축척 비교',
+    workshopCompareDesc:
+      '커튼 슬라이더로 {city}와(과) {partner}의 실제 1:1 물리 축척을 비교하세요.',
+    workshopRibbonTitle: '5테마 스펙트럼 리본',
+    workshopRibbonDesc:
+      '{city}을(를) 5가지 스타일 띠로 분할하고 실내 액자 목업과 4K로 저장합니다.',
+    workshopTriptychTitle: '1:1 인생 세 도시 3연작',
+    workshopTriptychDesc:
+      '{city}, {partner1}, {partner2}을(를) 동일한 1:1 축척의 3연작 포스터로 완성하세요.',
+    workshop3dTitle: '3D 지형 디오라마',
+    workshop3dDesc:
+      '{city}을(를) 8개 물리 레이어와 30m DEM 입체 지형, 300 DPI PDF로 펼칩니다.',
   },
   calculator: {
     kicker: '무료 인쇄 도구',

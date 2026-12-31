@@ -284,6 +284,8 @@ export const zhTWCore: MessagesCore = {
   },
   deconstruct: {
     mapView: '返回地圖',
+    copyShareLink: '複製 3D 連結',
+    shareLinkCopied: '3D 沙盤連結已複製',
     hoverHint: '懸停任意圖層高畫質預覽 · 拖曳旋轉視角 · 滾輪縮放',
     unfoldFrameHint: '拖曳平移畫面 · 滾輪或點擊 - / + 縮放',
     stackFrameHint: '拖曳旋轉角度 · 切換至「移動」（或按住 Shift+拖曳）平移 · 滾輪縮放',

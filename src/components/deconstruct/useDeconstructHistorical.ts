@@ -21,6 +21,7 @@ export interface UseDeconstructHistoricalParams {
   plates: DeconstructPlate[];
   growthFilm: GrowthFilm | null;
   initialFilmSource: 'ghsl' | 'historical';
+  initialFilmOn?: boolean;
   customStoryPins?: CustomStoryPin[];
 }
 
@@ -29,10 +30,11 @@ export function useDeconstructHistorical({
   plates,
   growthFilm,
   initialFilmSource,
+  initialFilmOn,
   customStoryPins = [],
 }: UseDeconstructHistoricalParams) {
-  // 默认关闭 GHSL 生长绿膜，保持纯沙盘雕塑质感；从历史沙盘直达或主动交互时间轴时自动开启
-  const [filmOn, setFilmOn] = useState(initialFilmSource === 'historical');
+  // 默认关闭 GHSL 生长绿膜，保持纯沙盘雕塑质感；从历史沙盘或分享链接直达时按初始态开启
+  const [filmOn, setFilmOn] = useState(initialFilmOn ?? initialFilmSource === 'historical');
   const [filmPlaying, setFilmPlaying] = useState(false);
   const [filmSource, setFilmSource] = useState<'ghsl' | 'historical'>(initialFilmSource);
   const [historicalFilmState, setHistoricalFilmState] = useState<{

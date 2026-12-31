@@ -289,6 +289,8 @@ export const jaCore: MessagesCore = {
   },
   deconstruct: {
     mapView: '地図ビュー',
+    copyShareLink: '3Dリンクをコピー',
+    shareLinkCopied: '3Dリンクをコピーしました',
     hoverHint: 'レイヤーにホバーしてHD表示 · ドラッグで回転 · スクロールで拡大縮小',
     unfoldFrameHint: 'ドラッグで移動 · スクロールまたは - / + でズーム',
     stackFrameHint:

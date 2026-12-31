@@ -101,6 +101,20 @@ export const esCatalog: MessagesCatalog = {
     deconstructDesc:
       'Separa {city} en una pila 3D interactiva, vista Cascada o lámina Despliegue 8, y exporta las ocho capas PNG transparentes en un ZIP para Figma o Photoshop.',
     openInDeconstruct: 'Abrir {city} en Deconstrucción 8 Capas',
+    workshopsKicker: 'TALLERES DE STUDIO',
+    workshopsTitle: 'Cuatro formas inmediatas de crear mapas de {city}',
+    workshopCompareTitle: 'Comparación 1:1 de Dos Ciudades',
+    workshopCompareDesc:
+      'Arrastra la cortina para comparar {city} y {partner} a escala real idéntica.',
+    workshopRibbonTitle: 'Banda Espectral de 5 Temas',
+    workshopRibbonDesc:
+      'Divide {city} en 5 bandas artísticas con vista previa en pared y exportación 4K.',
+    workshopTriptychTitle: 'Tríptico 1:1 de Tres Ciudades',
+    workshopTriptychDesc:
+      'Enmarca {city}, {partner1} y {partner2} lado a lado a verdadera escala 1:1.',
+    workshop3dTitle: 'Diorama 3D de Relieve',
+    workshop3dDesc:
+      'Eleva {city} en 8 capas físicas con relieve DEM de 30m y PDF a 300 DPI.',
   },
   calculator: {
     kicker: 'Herramienta gratuita de impresión',

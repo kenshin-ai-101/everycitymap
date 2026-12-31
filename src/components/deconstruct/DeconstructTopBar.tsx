@@ -9,10 +9,12 @@
 import { useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Landmark,
+  Link2,
   Loader2,
   Mountain,
   Pause,
@@ -66,6 +68,9 @@ export interface DeconstructTopBarProps {
   demLoading: boolean;
   demData: DemHeightmapData | null;
   getTerrainKindLabel: (kind: TerrainKind) => string;
+  shareUrl?: string;
+  copiedShare?: boolean;
+  onCopyShareLink?: () => void;
   onClose: () => void;
 }
 
@@ -96,6 +101,9 @@ export function DeconstructTopBar({
   demLoading,
   demData,
   getTerrainKindLabel,
+  shareUrl,
+  copiedShare = false,
+  onCopyShareLink,
   onClose,
 }: DeconstructTopBarProps) {
   const { m, fmt } = useI18n();
@@ -470,6 +478,26 @@ export function DeconstructTopBar({
       )}
 
       <div className="pointer-events-auto flex items-center gap-2">
+        {onCopyShareLink && shareUrl && exportStep === 0 && (
+          <button
+            type="button"
+            data-testid="deconstruct-copy-link-btn"
+            data-share-url={shareUrl}
+            onClick={onCopyShareLink}
+            title={copiedShare ? m.deconstruct.shareLinkCopied : m.deconstruct.copyShareLink}
+            aria-label={copiedShare ? m.deconstruct.shareLinkCopied : m.deconstruct.copyShareLink}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition hover:scale-[1.02] ${
+              copiedShare
+                ? 'border border-emerald-500/45 bg-emerald-500/15 text-emerald-500 backdrop-blur-xl'
+                : glassPill
+            }`}
+          >
+            {copiedShare ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+            <span className="hidden sm:inline">
+              {copiedShare ? m.deconstruct.shareLinkCopied : m.deconstruct.copyShareLink}
+            </span>
+          </button>
+        )}
         <LanguageSwitcher variant="pill" dark={isDarkUi} align="right" />
         <button
           type="button"

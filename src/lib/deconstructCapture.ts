@@ -222,7 +222,7 @@ export async function captureDeconstructPlates(
 
   try {
     onProgress?.(0, 'Streaming 4× HD city geometry…');
-    await waitForMapIdle(map, 22000);
+    await waitForMapIdle(map, 15000);
 
     const allStyleLayerIds = map.getStyle().layers.map((l: maplibregl.LayerSpecification) => l.id);
     const bounds = map.getBounds();
@@ -248,9 +248,11 @@ export async function captureDeconstructPlates(
         }
       }
 
+      // Register idle listener BEFORE triggering repaint so already-cached layers resolve in ~30ms instead of missing the idle event
+      const layerIdle = waitForMapIdle(map, 2500);
       map.triggerRepaint();
+      await layerIdle;
       await waitTwoFrames();
-      await waitForMapIdle(map, 6000);
 
       const dataUrl = map.getCanvas().toDataURL('image/png');
 

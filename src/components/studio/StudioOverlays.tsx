@@ -24,6 +24,7 @@ import type {
   GpxRoute,
   LayerGroupId,
   MapLayerVisibility,
+  PlateMaskShape,
   RibbonShareSnapshot,
   SectionAxisId,
   ThemeColorOverrides,
@@ -127,7 +128,12 @@ export interface StudioOverlaysProps {
   onApplyImportedTheme: (baseTheme: ThemeId, colors: ThemeColorTriplet, name: string) => void;
   deconstructPlates: DeconstructPlate[] | null;
   growthFilm: GrowthFilm | null;
-  deconstructInit: { layout: DeconstructLayout; filmSource: 'ghsl' | 'historical' };
+  deconstructInit: {
+    layout: DeconstructLayout;
+    filmSource: 'ghsl' | 'historical';
+    mask?: PlateMaskShape;
+    filmOn?: boolean;
+  };
   sectionAxis: SectionAxisId;
   customDeconstructBbox: BBox | undefined;
   onStartDeconstruct: (
@@ -377,6 +383,11 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           citySlug={citySlug}
           cityName={cityName}
           country={country}
+          timezone={timezone}
+          mode={mode}
+          camera={camera}
+          layers={layers}
+          atmosphere={atmosphere}
           themeId={themeId}
           themeColorOverrides={themeColorOverrides}
           lat={pinnedLocation ? pinnedLocation.lat : camera.lat}
@@ -388,6 +399,8 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           reloading={splitting}
           initialLayout={deconstructInit.layout}
           initialFilmSource={deconstructInit.filmSource}
+          initialMask={deconstructInit.mask}
+          initialFilmOn={deconstructInit.filmOn}
           sectionAxis={sectionAxis}
           onChangeSectionAxis={(axis) =>
             onStartDeconstruct(undefined, undefined, customDeconstructBbox ?? null, axis)
@@ -401,6 +414,7 @@ export function StudioOverlays(props: StudioOverlaysProps) {
           }
           onChangeThemeColors={onChangeThemeColors}
           onOpenAreaPicker={onOpenAreaPicker}
+          onShareToast={showToast}
           onSwitchToFlatExport={onSwitchToFlatExport}
           onClose={onCloseDeconstruct}
         />

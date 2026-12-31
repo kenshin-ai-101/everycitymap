@@ -101,6 +101,20 @@ export const frCatalog: MessagesCatalog = {
     deconstructDesc:
       'Déployez {city} en pile 3D interactive, vue Cascade ou planche 8 — et exportez les huit calques PNG transparents en archive ZIP pour Figma ou Photoshop.',
     openInDeconstruct: 'Ouvrir {city} en Déconstruction 8 Couches',
+    workshopsKicker: 'ATELIERS STUDIO',
+    workshopsTitle: 'Quatre façons instantanées de cartographier {city}',
+    workshopCompareTitle: 'Comparaison 1:1 de Deux Villes',
+    workshopCompareDesc:
+      'Faites glisser le rideau pour comparer {city} et {partner} à échelle réelle 1:1.',
+    workshopRibbonTitle: 'Ruban Spectral 5 Thèmes',
+    workshopRibbonDesc:
+      'Découpez {city} en 5 bandes artistiques avec mise en situation murale et export 4K.',
+    workshopTriptychTitle: 'Triptyque 1:1 Trois Villes',
+    workshopTriptychDesc:
+      'Encadrez {city}, {partner1} et {partner2} côte à côte à la même échelle 1:1.',
+    workshop3dTitle: 'Diorama 3D en Relief',
+    workshop3dDesc:
+      'Élevez {city} en 8 couches physiques avec relief DEM 30m et PDF 300 DPI.',
   },
   calculator: {
     kicker: 'Outil d’impression gratuit',

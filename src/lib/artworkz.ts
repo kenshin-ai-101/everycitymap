@@ -12,10 +12,14 @@ import type {
   CompareShareRightPlace,
   CompareShareSnapshot,
   CustomStoryPin,
+  DeconstructLayout,
+  DeconstructShareSnapshot,
   GeocoderResult,
   MapLayerVisibility,
+  PlateMaskShape,
   RibbonShareSnapshot,
   SavedMap,
+  SectionAxisId,
   StudioState,
   ThemeColorTriplet,
   ThemeId,
@@ -29,6 +33,22 @@ import { THEMES } from './themes';
 
 const SAVED_MAPS_KEY = 'everycitymap.savedMaps.v1';
 const VALID_THEME_SET = new Set<string>(THEMES.map((t) => t.id));
+const VALID_DECONSTRUCT_LAYOUTS = new Set<DeconstructLayout>([
+  'stack',
+  'cascade',
+  'unfold',
+  'cutaway',
+  'crystal',
+  'fan',
+  'helix',
+  'blueprint',
+  'diorama',
+  'slab',
+  'lightbox',
+  'dome',
+]);
+const VALID_SECTION_AXES = new Set<SectionAxisId>(['vertical', 'roads', 'heights']);
+const VALID_PLATE_MASKS = new Set<PlateMaskShape>(['plate', 'organic', 'circle']);
 
 type CompactPinTuple = [number, number, string, string, string, string, string];
 type CompactTriptychSlot = string | [string, string, number, number, number];
@@ -53,6 +73,13 @@ type CompactCompareTuple = [
   ThemeId | '', // rightThemeId
   CompactCompareRightPlace | '', // rightPlace
 ];
+type CompactDeconstructTuple = [
+  DeconstructLayout,
+  SectionAxisId,
+  PlateMaskShape,
+  0 | 1, // filmSource: 0=ghsl, 1=historical
+  0 | 1, // filmOn
+];
 
 interface ArtworkzPayload {
   v: 1;
@@ -73,6 +100,47 @@ interface ArtworkzPayload {
   tr?: CompactTriptychTuple; // 3-city triptych snapshot
   rb?: CompactRibbonTuple; // multi-theme ribbon collage snapshot
   cp?: CompactCompareTuple; // split-screen curtain compare snapshot
+  dc?: CompactDeconstructTuple; // 3D terrain diorama / deconstruct snapshot
+}
+
+function encodeDeconstructTuple(snap: DeconstructShareSnapshot): CompactDeconstructTuple {
+  const layout: DeconstructLayout = VALID_DECONSTRUCT_LAYOUTS.has(snap.layout)
+    ? snap.layout
+    : 'stack';
+  const axis: SectionAxisId = VALID_SECTION_AXES.has(snap.axis) ? snap.axis : 'vertical';
+  const mask: PlateMaskShape = VALID_PLATE_MASKS.has(snap.mask) ? snap.mask : 'plate';
+  return [
+    layout,
+    axis,
+    mask,
+    snap.filmSource === 'historical' ? 1 : 0,
+    snap.filmOn ? 1 : 0,
+  ];
+}
+
+function decodeDeconstructTuple(raw: unknown): DeconstructShareSnapshot | undefined {
+  if (!Array.isArray(raw) || raw.length < 3) return undefined;
+  const [rawLayout, rawAxis, rawMask, rawFilmSource, rawFilmOn] = raw;
+  if (typeof rawLayout !== 'string' || !VALID_DECONSTRUCT_LAYOUTS.has(rawLayout as DeconstructLayout)) {
+    return undefined;
+  }
+  const axis: SectionAxisId =
+    typeof rawAxis === 'string' && VALID_SECTION_AXES.has(rawAxis as SectionAxisId)
+      ? (rawAxis as SectionAxisId)
+      : 'vertical';
+  const mask: PlateMaskShape =
+    typeof rawMask === 'string' && VALID_PLATE_MASKS.has(rawMask as PlateMaskShape)
+      ? (rawMask as PlateMaskShape)
+      : 'plate';
+  const filmSource: 'ghsl' | 'historical' = rawFilmSource === 1 ? 'historical' : 'ghsl';
+  const filmOn = rawFilmOn === 1;
+  return {
+    layout: rawLayout as DeconstructLayout,
+    axis,
+    mask,
+    ...(filmSource === 'historical' ? { filmSource } : {}),
+    ...(filmOn ? { filmOn: true } : {}),
+  };
 }
 
 function encodeCompareTuple(snap: CompareShareSnapshot): CompactCompareTuple {
@@ -352,6 +420,7 @@ export function encodeArtworkz(state: StudioState): string {
     ...(state.triptych ? { tr: encodeTriptychTuple(state.triptych) } : {}),
     ...(state.ribbon ? { rb: encodeRibbonTuple(state.ribbon) } : {}),
     ...(state.compare ? { cp: encodeCompareTuple(state.compare) } : {}),
+    ...(state.deconstruct ? { dc: encodeDeconstructTuple(state.deconstruct) } : {}),
   };
 
   try {
@@ -436,6 +505,7 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
     const triptych = decodeTriptychTuple(data.tr);
     const ribbon = decodeRibbonTuple(data.rb);
     const compare = decodeCompareTuple(data.cp);
+    const deconstruct = decodeDeconstructTuple(data.dc);
 
     return {
       citySlug: data.citySlug,
@@ -454,6 +524,7 @@ export function decodeArtworkz(hash: string): Partial<StudioState> | null {
       ...(triptych ? { triptych } : {}),
       ...(ribbon ? { ribbon } : {}),
       ...(compare ? { compare } : {}),
+      ...(deconstruct ? { deconstruct } : {}),
     };
   } catch {
     return null;

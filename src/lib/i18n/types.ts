@@ -372,6 +372,8 @@ export interface MessagesCore {
   };
   deconstruct: {
     mapView: string;
+    copyShareLink: string;
+    shareLinkCopied: string;
     hoverHint: string;
     unfoldFrameHint: string;
     stackFrameHint: string;

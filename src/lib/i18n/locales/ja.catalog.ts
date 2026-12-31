@@ -100,6 +100,20 @@ export const jaCatalog: MessagesCatalog = {
     deconstructDesc:
       '{city} を3Dスタック・カスケード・8面展開で分解し、FigmaやPhotoshop、額装アート向けに8枚の位置合わせ済み透過PNGをZIPで書き出せます。',
     openInDeconstruct: '{city} を8レイヤー分解で開く',
+    workshopsKicker: '4つの創作ワークショップ',
+    workshopsTitle: '{city} の地図を4つのアプローチで制作',
+    workshopCompareTitle: '1:1 二都市同縮尺比較',
+    workshopCompareDesc:
+      'カーテンをドラッグして {city} と {partner} を実寸1:1スケールで比較。',
+    workshopRibbonTitle: '5テーマ帯ポスター',
+    workshopRibbonDesc:
+      '{city} を5つのテーマ帯で切り出したコレクターズポスターと額装プレビュー。',
+    workshopTriptychTitle: '1:1 三都市トリプティク',
+    workshopTriptychDesc:
+      '{city}・{partner1}・{partner2} を同一縮尺で並べる三連アートポスター。',
+    workshop3dTitle: '3D 地形ジオラマ',
+    workshop3dDesc:
+      '{city} を8層物理断面と30m実標高レリーフで立体化し、300 DPI PDF出力。',
   },
   calculator: {
     kicker: '無料印刷ツール',

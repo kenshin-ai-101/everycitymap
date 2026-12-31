@@ -1,12 +1,18 @@
 /**
  * [INPUT]: 依赖 ./cities 的 getCityBySlug/CURATED_CITIES、./themes 的 THEMES/getTheme 与 ./types
- * [OUTPUT]: 对外提供 SITE_URL、OgCardVariant、OgCardCityItem、OgCompareCardData、OgCardModel、OgMapArtGeometry、OgImageQueryParams、buildOgImageUrl、buildTriptychShareQuery、buildRibbonShareQuery、buildCompareShareQuery、generateDeterministicCityArt 与 resolveOgCardModel
+ * [OUTPUT]: 对外提供 SITE_URL、OgCardVariant、OgCardCityItem、OgCompareCardData、OgDeconstructCardData、OgCardModel、OgMapArtGeometry、OgImageQueryParams、buildOgImageUrl、buildTriptychShareQuery、buildRibbonShareQuery、buildCompareShareQuery、buildDeconstructShareQuery、generateDeterministicCityArt 与 resolveOgCardModel
  * [POS]: lib 的动态 OG 社交分享卡纯数据与确定性地图矢量纹理模型（零 DOM/Next/打包依赖），被 /api/og 路由、页面 generateMetadata 与单元测试共同消费
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { CURATED_CITIES, getCityBySlug } from './cities';
 import { DECONSTRUCT_LAYER_COUNT, THEMES, getTheme } from './themes';
-import type { CompareMode, ThemeId } from './types';
+import type {
+  CompareMode,
+  DeconstructLayout,
+  PlateMaskShape,
+  SectionAxisId,
+  ThemeId,
+} from './types';
 
 function formatOgCoordinates(lat: number, lng: number): string {
   const ns = lat >= 0 ? 'N' : 'S';
@@ -18,12 +24,19 @@ export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || 'https://everycitymap.com'
 ).replace(/\/+$/, '');
 
-export type OgCardVariant = 'brand' | 'city' | 'triptych' | 'ribbon' | 'compare' | 'calculator';
+export type OgCardVariant =
+  | 'brand'
+  | 'city'
+  | 'triptych'
+  | 'ribbon'
+  | 'compare'
+  | 'calculator'
+  | 'deconstruct';
 
 export interface OgImageQueryParams {
   city?: string;
   theme?: string;
-  mode?: 'triptych' | 'ribbon' | 'compare' | 'calculator';
+  mode?: 'triptych' | 'ribbon' | 'compare' | 'calculator' | 'deconstruct';
   cities?: string[];
   themes?: string[];
   angle?: 'vertical' | 'diagonal';
@@ -33,7 +46,21 @@ export interface OgImageQueryParams {
   rightCity?: string;
   rightName?: string;
   splitPct?: number;
+  layout?: DeconstructLayout;
+  axis?: SectionAxisId;
+  mask?: PlateMaskShape;
   title?: string;
+}
+
+export interface OgDeconstructCardData {
+  city: OgCardCityItem;
+  layout: DeconstructLayout;
+  layoutLabel: string;
+  axis: SectionAxisId;
+  axisLabel: string;
+  mask: PlateMaskShape;
+  layerCount: number;
+  layerColors: string[];
 }
 
 export interface OgCompareCardData {
@@ -77,6 +104,7 @@ export interface OgCardModel {
   ribbonBands?: OgCardCityItem[];
   ribbonDarkFrame?: boolean;
   compare?: OgCompareCardData;
+  deconstruct?: OgDeconstructCardData;
   brandRibbonSwatches: Array<{ id: ThemeId; bg: string; road: string; water: string }>;
 }
 
@@ -90,6 +118,23 @@ export interface OgMapArtGeometry {
 }
 
 const VALID_THEME_IDS = new Set<string>(THEMES.map((t) => t.id));
+const DECONSTRUCT_LAYOUT_LABELS: Record<DeconstructLayout, string> = {
+  stack: '3D Isometric Stack',
+  cascade: 'Stepped Cascade',
+  unfold: 'Unfolded Atlas Grid',
+  cutaway: 'Architectural Cutaway',
+  crystal: 'Acrylic Crystal Block',
+  fan: 'Pop-Up Atlas Folio',
+  helix: 'Helical Strata Tower',
+  blueprint: 'Technical Blueprint',
+  diorama: '3D Terrain Diorama',
+  slab: 'Paper Relief Slab',
+  lightbox: 'Paper-Cut Lightbox',
+  dome: 'Orbital Relief Dome',
+};
+const VALID_LAYOUTS = new Set<string>(Object.keys(DECONSTRUCT_LAYOUT_LABELS));
+const VALID_AXES = new Set<string>(['vertical', 'roads', 'heights']);
+const VALID_MASKS = new Set<string>(['plate', 'organic', 'circle']);
 
 /** 统一构造 /api/og 图像 URL，供全站 metadata 与分享卡复用 */
 export function buildOgImageUrl(params: OgImageQueryParams = {}): string {
@@ -133,6 +178,16 @@ export function buildOgImageUrl(params: OgImageQueryParams = {}): string {
     }
   } else if (params.mode === 'calculator') {
     sp.set('mode', 'calculator');
+  } else if (params.mode === 'deconstruct') {
+    sp.set('mode', 'deconstruct');
+    if (params.city?.trim()) sp.set('city', params.city.trim().toLowerCase());
+    if (params.layout && VALID_LAYOUTS.has(params.layout)) sp.set('layout', params.layout);
+    if (params.axis && params.axis !== 'vertical' && VALID_AXES.has(params.axis)) {
+      sp.set('axis', params.axis);
+    }
+    if (params.mask && params.mask !== 'plate' && VALID_MASKS.has(params.mask)) {
+      sp.set('mask', params.mask);
+    }
   } else if (params.city?.trim()) {
     sp.set('city', params.city.trim().toLowerCase());
   }
@@ -141,6 +196,26 @@ export function buildOgImageUrl(params: OgImageQueryParams = {}): string {
   }
   const qs = sp.toString();
   return qs ? `/api/og?${qs}` : '/api/og';
+}
+
+/** 构造挂在 3D 地形沙盘分享 URL 上的轻量查询串，供社交爬虫（不发 hash）直出 3D 等轴测剖面 OG 预览图 */
+export function buildDeconstructShareQuery(params: {
+  theme?: ThemeId;
+  layout?: DeconstructLayout;
+  axis?: SectionAxisId;
+  mask?: PlateMaskShape;
+}): string {
+  const sp = new URLSearchParams();
+  sp.set('mode', 'deconstruct');
+  if (params.theme && VALID_THEME_IDS.has(params.theme)) sp.set('theme', params.theme);
+  if (params.layout && VALID_LAYOUTS.has(params.layout)) sp.set('layout', params.layout);
+  if (params.axis && params.axis !== 'vertical' && VALID_AXES.has(params.axis)) {
+    sp.set('axis', params.axis);
+  }
+  if (params.mask && params.mask !== 'plate' && VALID_MASKS.has(params.mask)) {
+    sp.set('mask', params.mask);
+  }
+  return `?${sp.toString()}`;
 }
 
 /** 构造挂在分屏卷帘对比分享 URL 上的轻量查询串，供社交爬虫（不发 hash）直出对比 OG 预览图 */
@@ -336,7 +411,7 @@ function buildCityCardItem(slugRaw: string, themeOverride?: string): OgCardCityI
   };
 }
 
-/** 根据查询参数解析完整的动态 OG 卡片数据模型（品牌主卡 / 单城画廊卡 / 三城联画卡 / 多主题色带卡 / 分屏对比卡 / 打印计算器卡） */
+/** 根据查询参数解析完整的动态 OG 卡片数据模型（品牌主卡 / 单城画廊卡 / 三城联画卡 / 多主题色带卡 / 分屏对比卡 / 打印计算器卡 / 3D 沙盘卡） */
 export function resolveOgCardModel(params: {
   city?: string | null;
   theme?: string | null;
@@ -349,6 +424,9 @@ export function resolveOgCardModel(params: {
   rcity?: string | null;
   rname?: string | null;
   split?: string | null;
+  layout?: string | null;
+  axis?: string | null;
+  mask?: string | null;
   title?: string | null;
 }): OgCardModel {
   const ribbonIds: ThemeId[] = ['paper', 'terracotta', 'sunset', 'cobalt', 'midnight', 'cyberpunk'];
@@ -361,6 +439,71 @@ export function resolveOgCardModel(params: {
       water: t.palette.water,
     };
   });
+
+  if (params.mode === 'deconstruct') {
+    const cityItem = buildCityCardItem(params.city?.trim() || 'tokyo', params.theme ?? undefined);
+    const layout: DeconstructLayout =
+      params.layout && VALID_LAYOUTS.has(params.layout)
+        ? (params.layout as DeconstructLayout)
+        : 'diorama';
+    const axis: SectionAxisId =
+      params.axis && VALID_AXES.has(params.axis) ? (params.axis as SectionAxisId) : 'vertical';
+    const mask: PlateMaskShape =
+      params.mask && VALID_MASKS.has(params.mask) ? (params.mask as PlateMaskShape) : 'plate';
+    const layerCount = axis === 'vertical' ? DECONSTRUCT_LAYER_COUNT : 6;
+    const axisLabel =
+      axis === 'roads'
+        ? 'ROAD HIERARCHY'
+        : axis === 'heights'
+          ? 'BUILDING HEIGHTS'
+          : 'VERTICAL STRATA';
+    const layoutLabel = DECONSTRUCT_LAYOUT_LABELS[layout];
+    const p = cityItem.palette;
+    const layerColors =
+      axis === 'vertical'
+        ? [
+            p.buildingFill,
+            p.background,
+            p.water,
+            p.park,
+            p.background,
+            p.buildingFill,
+            p.roadPrimary,
+            p.roadMotorway,
+          ]
+        : [
+            p.background,
+            p.park,
+            p.water,
+            p.buildingFill,
+            p.roadPrimary,
+            p.roadMotorway,
+          ];
+    return {
+      variant: 'deconstruct',
+      headline: cityItem.name.toUpperCase(),
+      subtitle: [
+        cityItem.country.toUpperCase(),
+        cityItem.coordinatesText,
+        `${layerCount} LAYERS · 30M DEM RELIEF`,
+      ]
+        .filter(Boolean)
+        .join('  ·  '),
+      badge: `${layoutLabel.toUpperCase()} · ${axisLabel}`,
+      primaryCity: cityItem,
+      deconstruct: {
+        city: cityItem,
+        layout,
+        layoutLabel,
+        axis,
+        axisLabel,
+        mask,
+        layerCount,
+        layerColors,
+      },
+      brandRibbonSwatches,
+    };
+  }
 
   if (params.mode === 'calculator') {
     const specimenCity = buildCityCardItem('tokyo', 'paper');

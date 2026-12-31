@@ -111,6 +111,7 @@ import {
 } from '@/lib/svgPosterBuilder';
 import {
   buildCompareShareQuery,
+  buildDeconstructShareQuery,
   buildOgImageUrl,
   buildRibbonShareQuery,
   buildTriptychShareQuery,
@@ -666,6 +667,28 @@ test('apiGuard: bounded LRU+TTL cache, sliding-window rate limiter, edge headers
   assert.equal(calcCard.variant, 'calculator');
   assert.ok(calcCard.headline.includes('300 DPI'));
 
+  assert.equal(
+    buildDeconstructShareQuery({
+      theme: 'midnight',
+      layout: 'slab',
+      axis: 'roads',
+      mask: 'circle',
+    }),
+    '?mode=deconstruct&theme=midnight&layout=slab&axis=roads&mask=circle'
+  );
+  const decCard = resolveOgCardModel({
+    mode: 'deconstruct',
+    city: 'tokyo',
+    theme: 'midnight',
+    layout: 'slab',
+    axis: 'roads',
+    mask: 'circle',
+  });
+  assert.equal(decCard.variant, 'deconstruct');
+  assert.equal(decCard.deconstruct?.layout, 'slab');
+  assert.equal(decCard.deconstruct?.layerCount, 6);
+  assert.equal(decCard.deconstruct?.mask, 'circle');
+
   const ribbonCard = resolveOgCardModel({
     city: 'tokyo',
     mode: 'ribbon',
@@ -947,6 +970,40 @@ test('artworkz & posterMockupRenderer: round-trips StoryPins in URL hash and com
     mode: 'theme',
     rightThemeId: 'cyberpunk',
     splitPct: 38,
+  });
+
+  // 3D Terrain Diorama / Deconstruct #artworkz= round-trip
+  const encodedDeconstruct = encodeArtworkz({
+    citySlug: 'sanfrancisco',
+    cityName: 'San Francisco',
+    country: 'United States',
+    timezone: 'America/Los_Angeles',
+    theme: 'paper',
+    mode: '3d',
+    camera: { lng: -122.4194, lat: 37.7749, zoom: 12, bearing: 0, pitch: 35 },
+    layers: {
+      hideAllLabels: false,
+      showPoi: false,
+      showPlaceLabels: false,
+      showRoadLabels: false,
+      showBuildings: true,
+    },
+    isolatedLayer: 'all',
+    atmosphere: { live: false, minutes: 780, month: 5, weather: 'clear' },
+    deconstruct: {
+      layout: 'slab',
+      axis: 'roads',
+      mask: 'circle',
+      filmSource: 'historical',
+      filmOn: true,
+    },
+  });
+  assert.deepEqual(decodeArtworkz(`#artworkz=${encodedDeconstruct}`)?.deconstruct, {
+    layout: 'slab',
+    axis: 'roads',
+    mask: 'circle',
+    filmSource: 'historical',
+    filmOn: true,
   });
 
   assert.equal(Object.keys(FRAME_STYLES).length, 3);

@@ -101,6 +101,20 @@ export const deCatalog: MessagesCatalog = {
     deconstructDesc:
       'Teile {city} in einen interaktiven 3D-Stapel, eine Kaskadenansicht oder einen 8er-Bogen — und exportiere alle acht transparenten PNG-Ebenen als ZIP für Figma oder Photoshop.',
     openInDeconstruct: '{city} in 8-Ebenen-Zerlegung öffnen',
+    workshopsKicker: 'STUDIO-WERKSTÄTTEN',
+    workshopsTitle: 'Vier direkte Wege für Karten von {city}',
+    workshopCompareTitle: '1:1 Zwei-Städte-Vergleich',
+    workshopCompareDesc:
+      'Vergleiche {city} und {partner} per Vorhang-Regler im identischen 1:1-Maßstab.',
+    workshopRibbonTitle: '5-Themen-Spektrumband',
+    workshopRibbonDesc:
+      'Teile {city} in 5 harmonische Stil-Streifen samt Wand-Mockup und 4K-Export.',
+    workshopTriptychTitle: '1:1 Drei-Städte-Triptychon',
+    workshopTriptychDesc:
+      'Kombiniere {city}, {partner1} und {partner2} maßstabsgetreu als 3er-Serie.',
+    workshop3dTitle: '3D-Gelände-Diorama',
+    workshop3dDesc:
+      'Zerlege {city} in 8 physische Ebenen mit 30m-DEM-Relief und 300-DPI-PDF.',
   },
   calculator: {
     kicker: 'Kostenloses Druck-Tool',

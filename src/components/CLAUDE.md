@@ -11,7 +11,7 @@ mapCanvasOverlays.ts: MapCanvas 的选点 SVG Marker、GPX 轨迹、太阳定向
 ThemeContactSheetModal.tsx: 全 22 套主题实景联展与多主题色带拼图弹窗，复用 offscreenThemeBatch 单离屏上下文渲染当前城市取景，支持联展海报、Quick/2K/4K 批量 .ZIP 打包与色带拼图切换
 ThemeRibbonStudio.tsx: 多主题色带拼图海报编排子面板（4 套光谱预设、2–6 主题自由排序、垂直/斜切、白/黑卡纸、双用途色带分享链接与无痕自动还原、内嵌 PosterMockupPreview 实景挂墙预览与 4K/快速 PNG 及 3mm 出血 PDF 下载），挂载于 ThemeContactSheetModal
 ThemeJsonModal.tsx: 自定义 JSON 主题导入/导出/链接分享弹窗，兼容 EveryCityMap v1 与 maptoposter 主题 JSON 格式并提供实时校验与三色预览
-DeconstructView.tsx: 3D 城市剖面视图顶层编排器，将 Three.js 引擎、历史与自定义地标空间故事、导出管线与辅助覆层委派给 deconstruct/ 子模块
+DeconstructView.tsx: 3D 城市剖面视图顶层编排器，将 Three.js 引擎、历史与自定义地标空间故事、双用途 3D 分享链接、导出管线与辅助覆层委派给 deconstruct/ 子模块
 ExportStep1Popovers.tsx: 平面导出与 3D 剖面导出 Step 1 共享的画幅/预设及自定义物理打印尺寸/标题礼物浮层门面，并再导出 ExportStep1Chrome
 ExportStep1Chrome.tsx: 平面与 3D 导出 Step 1 共享的节日画框浮层、底部操作栏与平面取景标题/渐隐覆层，由 ExportStep1Popovers 再导出
 ExportTierPanel.tsx: 平面导出与 3D 剖面导出 Step 2 共享的三档规格栏（含 PDF/SVG 3mm 出血与裁切线开关）与挂载 PosterMockupPreview 的下载弹窗外壳（ExportStep2ModalShell）
@@ -33,7 +33,7 @@ HomeExperience.tsx: 首页体验壳层，首屏瞬显 HomeHeroBackdrop 并在空
 HomeHeroBackdrop.tsx: 零 MapLibre 依赖的首页 SSR/首屏主题化等轴测建筑底图预览画布，实时地图就绪后平滑淡出
 HomeHeroLiveMap.tsx: 首页实时 3D MapCanvas 动态懒加载桥接壳，由 HomeExperience 在空闲或交互时按需挂载
 HomeEditorialSections.tsx: 首页精选地图画廊、三步流程与 8 层城市剖面展示区段，被 HomeExperience 渲染
-CityGuideClient.tsx: 城市指南页的客户端部分（推荐主题、图层说明）
+CityGuideClient.tsx: 城市指南页的客户端部分（四大创作工坊直达矩阵、22 主题快捷入口与 8 层城市剖面指南）
 CitiesExploreClient.tsx: 65 座策展城市目录交互客户端视图（按大洲/专题筛选与全球搜城），由服务端 app/cities/page.tsx 装配
 PrintSizeCalculatorClient.tsx: 打印尺寸与 300 DPI 分辨率双向换算器交互客户端视图，由服务端 app/tools/print-size-calculator/page.tsx 装配
 SiteHeader.tsx: 站点顶部导航

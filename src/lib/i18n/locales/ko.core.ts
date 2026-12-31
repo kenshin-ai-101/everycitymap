@@ -288,6 +288,8 @@ export const koCore: MessagesCore = {
   },
   deconstruct: {
     mapView: '지도 보기',
+    copyShareLink: '3D 링크 복사',
+    shareLinkCopied: '3D 링크가 복사되었습니다',
     hoverHint: '레이어에 마우스를 올려 HD 확인 · 드래그하여 회전 · 스크롤하여 확대/축소',
     unfoldFrameHint: '드래그하여 이동 · 스크롤 또는 - / + 버튼으로 확대/축소',
     stackFrameHint:

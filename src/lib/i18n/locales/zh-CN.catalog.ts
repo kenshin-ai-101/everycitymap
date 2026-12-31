@@ -98,6 +98,20 @@ export const zhCNCatalog: MessagesCatalog = {
     deconstructDesc:
       '将 {city} 剥离为可交互的 3D 悬浮堆叠、层叠透视或 8 格展开图——并将 8 张精准对齐的透明 PNG 打包为 ZIP，适用于 Figma、Photoshop 或装裱墙画。',
     openInDeconstruct: '在 8 层拆解中打开 {city}',
+    workshopsKicker: '四大创作工坊',
+    workshopsTitle: '四种一键开启 {city} 地图创作的方式',
+    workshopCompareTitle: '1:1 双城同尺对比',
+    workshopCompareDesc:
+      '拖动卷帘实时对比 {city} 与 {partner} 的真实 1:1 物理城市尺度。',
+    workshopRibbonTitle: '5 主题色带拼图',
+    workshopRibbonDesc:
+      '将 {city} 切分为 5 套风格无缝拼图，附实景挂墙预览与 4K 高清出图。',
+    workshopTriptychTitle: '1:1 人生三城联画',
+    workshopTriptychDesc:
+      '同比例尺并排呈现 {city}、{partner1} 与 {partner2} 三联挂画海报。',
+    workshop3dTitle: '3D 地形沙盘剖面',
+    workshop3dDesc:
+      '将 {city} 立体拆分为 8 层物理剖面与 30m 真实起伏地形，直出 300 DPI PDF。',
   },
   calculator: {
     kicker: '免费印刷工具',

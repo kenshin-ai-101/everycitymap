@@ -284,6 +284,8 @@ export const zhCNCore: MessagesCore = {
   },
   deconstruct: {
     mapView: '返回地图',
+    copyShareLink: '复制 3D 链接',
+    shareLinkCopied: '3D 沙盘链接已复制',
     hoverHint: '悬停任意图层高清预览 · 拖拽旋转视角 · 滚轮缩放',
     unfoldFrameHint: '拖拽平移画面 · 滚轮或点击 - / + 缩放',
     stackFrameHint: '拖拽旋转角度 · 切换到“移动”（或按住 Shift+拖拽）平移 · 滚轮缩放',

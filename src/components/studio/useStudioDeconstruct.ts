@@ -15,6 +15,7 @@ import type {
   CameraState,
   DeconstructLayout,
   DeconstructPlate,
+  PlateMaskShape,
   SectionAxisId,
   ThemeColorOverrides,
   ThemeColorTriplet,
@@ -62,6 +63,8 @@ export function useStudioDeconstruct({
   const [deconstructInit, setDeconstructInit] = useState<{
     layout: DeconstructLayout;
     filmSource: 'ghsl' | 'historical';
+    mask?: PlateMaskShape;
+    filmOn?: boolean;
   }>({ layout: 'stack', filmSource: 'ghsl' });
 
   const growthFilmReqIdRef = useRef(0);
@@ -81,7 +84,13 @@ export function useStudioDeconstruct({
       overrideColors?: ThemeColorTriplet | null,
       overrideBbox?: BBox | null,
       overrideAxis?: SectionAxisId,
-      initOverride?: { layout: DeconstructLayout; filmSource: 'ghsl' | 'historical' }
+      initOverride?: {
+        layout: DeconstructLayout;
+        filmSource: 'ghsl' | 'historical';
+        mask?: PlateMaskShape;
+        filmOn?: boolean;
+        camera?: CameraState;
+      }
     ) => {
       if (splitting) return;
       const targetAxis = overrideAxis ?? sectionAxis;
@@ -108,8 +117,12 @@ export function useStudioDeconstruct({
       setSplitting(true);
       setSplitProgressText(m.studio.splittingLayers);
       try {
-        const cam = mapRef.current?.getCamera() ?? camera;
-        const vp = mapRef.current?.getViewportSize() ?? { width: 1440, height: 900 };
+        const cam = initOverride?.camera ?? mapRef.current?.getCamera() ?? camera;
+        const vp =
+          mapRef.current?.getViewportSize() ??
+          (typeof window !== 'undefined'
+            ? { width: window.innerWidth, height: window.innerHeight }
+            : { width: 1440, height: 900 });
         const { captureDeconstructPlates } = await import('@/lib/deconstructCapture');
         const plates = await captureDeconstructPlates({
           camera: cam,

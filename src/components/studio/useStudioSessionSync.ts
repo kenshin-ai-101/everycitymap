@@ -29,11 +29,16 @@ import type {
   CameraState,
   CompareShareSnapshot,
   CustomStoryPin,
+  DeconstructLayout,
+  DeconstructShareSnapshot,
   LayerGroupId,
   MapLayerVisibility,
+  PlateMaskShape,
   RibbonShareSnapshot,
+  SectionAxisId,
   StudioState,
   ThemeColorOverrides,
+  ThemeColorTriplet,
   ThemeId,
   TriptychShareSnapshot,
 } from '@/lib/types';
@@ -46,11 +51,44 @@ export interface StudioInitialQuery {
   mode?: string;
   panel?: string;
   deconstruct?: string;
+  layout?: string;
+  axis?: string;
+  mask?: string;
   lat?: string;
   lng?: string;
   name?: string;
   country?: string;
   poi?: string;
+}
+
+const VALID_DECONSTRUCT_LAYOUTS = new Set<DeconstructLayout>([
+  'stack',
+  'cascade',
+  'unfold',
+  'cutaway',
+  'crystal',
+  'fan',
+  'helix',
+  'blueprint',
+  'diorama',
+  'slab',
+  'lightbox',
+  'dome',
+]);
+
+export function resolveDeconstructQueryInit(
+  query?: StudioInitialQuery
+): DeconstructShareSnapshot | null {
+  if (query?.deconstruct !== '1' && query?.mode !== 'deconstruct') return null;
+  const layout: DeconstructLayout =
+    query.layout && VALID_DECONSTRUCT_LAYOUTS.has(query.layout as DeconstructLayout)
+      ? (query.layout as DeconstructLayout)
+      : 'stack';
+  const axis: SectionAxisId =
+    query.axis === 'roads' || query.axis === 'heights' ? query.axis : 'vertical';
+  const mask: PlateMaskShape =
+    query.mask === 'circle' || query.mask === 'organic' ? query.mask : 'plate';
+  return { layout, axis, mask };
 }
 
 export function resolveStudioInitialConfig(
@@ -147,6 +185,12 @@ export interface UseStudioSessionSyncOptions {
   onHydrateTriptych?: (snapshot: TriptychShareSnapshot) => void;
   onHydrateRibbon?: (snapshot: RibbonShareSnapshot) => void;
   onHydrateCompare?: (snapshot: CompareShareSnapshot) => void;
+  onHydrateDeconstruct?: (
+    snapshot: DeconstructShareSnapshot,
+    theme?: ThemeId,
+    customColors?: ThemeColorTriplet,
+    camera?: CameraState
+  ) => void;
   suppressUrlSync?: boolean;
   showToast: (msg: string) => void;
   onEscapeKey: () => void;
@@ -192,6 +236,7 @@ export function useStudioSessionSync({
   onHydrateTriptych,
   onHydrateRibbon,
   onHydrateCompare,
+  onHydrateDeconstruct,
   suppressUrlSync = false,
   showToast,
   onEscapeKey,
@@ -238,6 +283,13 @@ export function useStudioSessionSync({
             onHydrateRibbon?.(decoded.ribbon);
           } else if (decoded.compare) {
             onHydrateCompare?.(decoded.compare);
+          } else if (decoded.deconstruct) {
+            onHydrateDeconstruct?.(
+              decoded.deconstruct,
+              decoded.theme,
+              decoded.customColors,
+              decoded.camera
+            );
           }
         }
       }
@@ -258,6 +310,7 @@ export function useStudioSessionSync({
     onHydrateTriptych,
     onHydrateRibbon,
     onHydrateCompare,
+    onHydrateDeconstruct,
     replaceStoryPins,
     setAtmosphere,
     setCamera,

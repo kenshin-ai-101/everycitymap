@@ -289,6 +289,8 @@ export const esCore: MessagesCore = {
   },
   deconstruct: {
     mapView: 'Vista Mapa',
+    copyShareLink: 'Copiar enlace 3D',
+    shareLinkCopied: 'Enlace 3D copiado',
     hoverHint: 'Pasa sobre una capa para verla en HD · Arrastra para orbitar · Rueda para zoom',
     unfoldFrameHint: 'Arrastra para mover · Rueda o - / + para hacer zoom',
     stackFrameHint:

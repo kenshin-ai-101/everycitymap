@@ -106,6 +106,16 @@ export interface MessagesCatalog {
     deconstructTitle: string;
     deconstructDesc: string;
     openInDeconstruct: string;
+    workshopsKicker: string;
+    workshopsTitle: string;
+    workshopCompareTitle: string;
+    workshopCompareDesc: string;
+    workshopRibbonTitle: string;
+    workshopRibbonDesc: string;
+    workshopTriptychTitle: string;
+    workshopTriptychDesc: string;
+    workshop3dTitle: string;
+    workshop3dDesc: string;
   };
   calculator: {
     kicker: string;

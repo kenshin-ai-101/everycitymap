@@ -1,18 +1,29 @@
 /**
- * [INPUT]: 依赖 next/link、./SiteHeader、./ThemeSwatch、./I18nProvider、@/lib/themes 与 @/lib/types
- * [OUTPUT]: 导出 CityGuideClient，渲染单个策展城市的推荐主题、坐标与 8 层城市剖面指南交互页
- * [POS]: components 的城市指南客户端主体，由 app/city/[slug]/page.tsx 注入静态城市数据
+ * [INPUT]: 依赖 next/link、lucide-react、./SiteHeader、./ThemeSwatch、./I18nProvider、@/lib/themes 与 @/lib/types
+ * [OUTPUT]: 导出 CityGuideWorkshops 与 CityGuideClient，渲染单个策展城市的四大工坊直达矩阵、22 主题、坐标与 8 层城市剖面指南交互页
+ * [POS]: components 的城市指南客户端主体，由 app/city/[slug]/page.tsx 服务端注入静态城市与预编码工坊直达链接
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Layers, Palette } from 'lucide-react';
+import { ArrowRight, Columns3, Layers, Palette, SplitSquareHorizontal, Sparkles } from 'lucide-react';
 import { SiteHeader } from '@/components/SiteHeader';
 import { ThemeSwatch } from '@/components/ThemeSwatch';
 import { useI18n } from '@/components/I18nProvider';
-import { DECONSTRUCT_LAYERS, THEMES } from '@/lib/themes';
-import type { City } from '@/lib/types';
+import { DECONSTRUCT_LAYERS, THEMES, getTheme } from '@/lib/themes';
+import type { City, ThemeId } from '@/lib/types';
+
+export interface CityGuideWorkshops {
+  compareHref: string;
+  ribbonHref: string;
+  triptychHref: string;
+  deconstructHref: string;
+  partner1Name: string;
+  partner2Name: string;
+  ribbonThemes: ThemeId[];
+  hasHistoricalPilot: boolean;
+}
 
 function formatCoordinates(lat: number, lng: number): string {
   const latDir = lat >= 0 ? 'N' : 'S';
@@ -20,7 +31,13 @@ function formatCoordinates(lat: number, lng: number): string {
   return `${Math.abs(lat).toFixed(4)}° ${latDir} · ${Math.abs(lng).toFixed(4)}° ${lngDir}`;
 }
 
-export function CityGuideClient({ city }: { city: City }) {
+export function CityGuideClient({
+  city,
+  workshops,
+}: {
+  city: City;
+  workshops: CityGuideWorkshops;
+}) {
   const { m, fmt } = useI18n();
   const recThemeMeta = m.themes[city.recommendedTheme];
 
@@ -68,7 +85,7 @@ export function CityGuideClient({ city }: { city: City }) {
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
-              href={`/studio/${city.slug}?theme=${city.recommendedTheme}&deconstruct=1`}
+              href={workshops.deconstructHref}
               className="inline-flex items-center gap-2 rounded-full border border-black/15 bg-white px-5 py-3 text-sm font-semibold text-neutral-900 transition hover:border-black/40"
             >
               <Layers className="h-4 w-4" />
@@ -76,6 +93,126 @@ export function CityGuideClient({ city }: { city: City }) {
             </Link>
           </div>
         </div>
+
+        {/* High-Conversion 4-Workshop Instant Matrix */}
+        <section
+          data-testid="city-guide-workshop-matrix"
+          className="border-b border-black/8 py-12"
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-neutral-500 uppercase">
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{m.cityGuide.workshopsKicker}</span>
+          </div>
+          <h2 className="mt-2 font-serif text-2xl font-bold">
+            {fmt(m.cityGuide.workshopsTitle, { city: city.name })}
+          </h2>
+
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Link
+              href={workshops.compareHref}
+              data-testid="guide-launch-compare"
+              className="group flex flex-col justify-between rounded-2xl border border-black/10 bg-white p-5 transition hover:border-neutral-950 hover:shadow-md"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-950/6 px-2.5 py-1 text-[11px] font-semibold text-neutral-800">
+                    <SplitSquareHorizontal className="h-3.5 w-3.5" />
+                    <span>{city.name} vs {workshops.partner1Name}</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-neutral-400 transition-transform group-hover:translate-x-0.5 group-hover:text-neutral-950" />
+                </div>
+                <h3 className="mt-3 font-serif text-lg font-bold">
+                  {m.cityGuide.workshopCompareTitle}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+                  {fmt(m.cityGuide.workshopCompareDesc, {
+                    city: city.name,
+                    partner: workshops.partner1Name,
+                  })}
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href={workshops.ribbonHref}
+              data-testid="guide-launch-ribbon"
+              className="group flex flex-col justify-between rounded-2xl border border-black/10 bg-white p-5 transition hover:border-neutral-950 hover:shadow-md"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5">
+                    {workshops.ribbonThemes.map((tId) => (
+                      <span
+                        key={tId}
+                        className="h-3.5 w-5 rounded-sm ring-1 ring-black/15"
+                        style={{ backgroundColor: getTheme(tId).palette.background }}
+                      />
+                    ))}
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-neutral-400 transition-transform group-hover:translate-x-0.5 group-hover:text-neutral-950" />
+                </div>
+                <h3 className="mt-3 font-serif text-lg font-bold">
+                  {m.cityGuide.workshopRibbonTitle}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+                  {fmt(m.cityGuide.workshopRibbonDesc, { city: city.name })}
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href={workshops.triptychHref}
+              data-testid="guide-launch-triptych"
+              className="group flex flex-col justify-between rounded-2xl border border-black/10 bg-white p-5 transition hover:border-neutral-950 hover:shadow-md"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-950/6 px-2.5 py-1 text-[11px] font-semibold text-neutral-800">
+                    <Columns3 className="h-3.5 w-3.5" />
+                    <span>
+                      {city.name} · {workshops.partner1Name} · {workshops.partner2Name}
+                    </span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-neutral-400 transition-transform group-hover:translate-x-0.5 group-hover:text-neutral-950" />
+                </div>
+                <h3 className="mt-3 font-serif text-lg font-bold">
+                  {m.cityGuide.workshopTriptychTitle}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+                  {fmt(m.cityGuide.workshopTriptychDesc, {
+                    city: city.name,
+                    partner1: workshops.partner1Name,
+                    partner2: workshops.partner2Name,
+                  })}
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href={workshops.deconstructHref}
+              data-testid="guide-launch-3d"
+              className="group flex flex-col justify-between rounded-2xl border border-black/10 bg-white p-5 transition hover:border-neutral-950 hover:shadow-md"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-950/6 px-2.5 py-1 text-[11px] font-semibold text-neutral-800">
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>
+                      {workshops.hasHistoricalPilot ? '3D Slab · Historical' : '8 Layers · 30m DEM'}
+                    </span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-neutral-400 transition-transform group-hover:translate-x-0.5 group-hover:text-neutral-950" />
+                </div>
+                <h3 className="mt-3 font-serif text-lg font-bold">
+                  {m.cityGuide.workshop3dTitle}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+                  {fmt(m.cityGuide.workshop3dDesc, { city: city.name })}
+                </p>
+              </div>
+            </Link>
+          </div>
+        </section>
 
         {/* 8 Styles Quick Launcher */}
         <section className="border-b border-black/8 py-12">
@@ -188,7 +325,7 @@ export function CityGuideClient({ city }: { city: City }) {
 
           <div className="mt-7">
             <Link
-              href={`/studio/${city.slug}?theme=${city.recommendedTheme}&deconstruct=1`}
+              href={workshops.deconstructHref}
               className="inline-flex items-center gap-2 rounded-full bg-neutral-950 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-neutral-800"
             >
               <span>{fmt(m.cityGuide.openInDeconstruct, { city: city.name })}</span>

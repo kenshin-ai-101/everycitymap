@@ -12,7 +12,7 @@ useDeconstructHistorical.ts: 3D 剖面生长/历史地形图时间轴状态（�
 useDeconstructExport.ts: 3D 两步导出、预览合成、8K 瓦片渲染与 3mm 印前出血 PDF 主编排 Hook，组合 useDeconstructMediaActions
 useDeconstructMediaActions.ts: 3D 剖面视频/WebCodecs/GIF 录屏、透明分层 ZIP 打包、展开图集 PNG 与分享卡底图捕获子 Hook，由 useDeconstructExport 组合调用
 DeconstructAuxModals.tsx: 3D 剖面辅助覆层与弹窗容器，挂载时间轴、大图灯箱、下载提示条并按需懒加载导出覆层、规格对比与分享弹窗
-DeconstructTopBar.tsx: 顶部城市与 22 主题切换栏（按需展开三色定制）、剖面切分轴、翻书/地形/悬浮提示胶囊与返回按钮
+DeconstructTopBar.tsx: 顶部城市与 22 主题切换栏（按需展开三色定制）、剖面切分轴、翻书/地形/悬浮提示胶囊、3D 分享链接复制与返回按钮
 DeconstructUnfoldGallery.tsx: 3D 悬浮图层标签胶囊（FloatingLayerPills）、2D 展开网格画廊（DeconstructUnfoldGallery）与单层全屏灯箱（LayerLightboxModal）
 DeconstructExportOverlay.tsx: 3D 剖面两步导出覆层，同时复用 ../ExportStep1Popovers 与 ../ExportTierPanel（含 3mm 印前 PDF 出血开关）共享外壳
 DeconstructPopovers.tsx: 底部工具坞三组浮层（EffectsPopover、ReelPopover、LayersPopover）与特效元数据映射

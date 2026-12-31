@@ -7,20 +7,25 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import { encodeArtworkz } from '@/lib/artworkz';
 import type { CustomStoryPin } from '@/lib/customStoryPins';
 import { isAdvancedEffect } from '@/lib/deconstructEffects';
 import type { TerrainKind } from '@/lib/demHeightmap';
 import { formatCoordinates } from '@/lib/exportPackaging';
 import type { GrowthFilm } from '@/lib/growthFilm';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
+import { buildDeconstructShareQuery } from '@/lib/ogCardModel';
 import { ALL_SECTION_LAYERS } from '@/lib/sectionAxes';
 import { chooseSectionGrid } from '@/lib/sectionGeometry';
 import { getEffectiveThemeColors, getTheme } from '@/lib/themes';
 import type {
+  AtmosphereState,
+  CameraState,
   CutawayStyle,
   DeconstructLayerId,
   DeconstructLayout,
   DeconstructPlate,
+  MapLayerVisibility,
   PlateMaskShape,
   SectionAxisId,
   ThemeColorOverrides,
@@ -45,6 +50,11 @@ export interface DeconstructViewProps {
   citySlug: string;
   cityName: string;
   country?: string;
+  timezone?: string;
+  mode?: '2d' | '3d';
+  camera?: CameraState;
+  layers?: MapLayerVisibility;
+  atmosphere?: AtmosphereState;
   themeId: ThemeId;
   themeColorOverrides: ThemeColorOverrides;
   lat: number;
@@ -56,16 +66,21 @@ export interface DeconstructViewProps {
   /** 用户在 Studio 放置的自定义地标钉，合并渲染至 3D 沙盘空间故事层 */
   customStoryPins?: CustomStoryPin[];
   reloading?: boolean;
-  /** 初始 3D 布局（如从历史试点一键直达纸质沙盘 slab） */
+  /** 初始 3D 布局（如从历史试点或分享链接一键直达纸质沙盘 slab） */
   initialLayout?: DeconstructLayout;
   /** 初始时间轴来源（usgs-htmc 试点城市可直接切入历史地形图） */
   initialFilmSource?: 'ghsl' | 'historical';
+  /** 初始图板裁切遮罩形态（分享链接还原用） */
+  initialMask?: PlateMaskShape;
+  /** 初始时间轴图层开关（分享链接还原用） */
+  initialFilmOn?: boolean;
   /** 当前剖面切分轴；切换时由 StudioWorkspace 重新截取图板 */
   sectionAxis?: SectionAxisId;
   onChangeSectionAxis?: (axis: SectionAxisId) => void;
   onChangeTheme?: (nextTheme: ThemeId) => void;
   onChangeThemeColors?: (tId: ThemeId, nextColors?: ThemeColorTriplet) => void;
   onOpenAreaPicker?: () => void;
+  onShareToast?: (msg: string) => void;
   onSwitchToFlatExport?: (opts?: {
     holidayFrame?: HolidayFrameId;
     holidayGreeting?: string;
@@ -77,6 +92,11 @@ export function DeconstructView({
   citySlug,
   cityName,
   country = '',
+  timezone = 'UTC',
+  mode = '3d',
+  camera,
+  layers,
+  atmosphere,
   themeId,
   themeColorOverrides,
   lat,
@@ -88,11 +108,14 @@ export function DeconstructView({
   reloading = false,
   initialLayout = 'stack',
   initialFilmSource = 'ghsl',
+  initialMask = 'plate',
+  initialFilmOn,
   sectionAxis = 'vertical',
   onChangeSectionAxis,
   onChangeTheme,
   onChangeThemeColors,
   onOpenAreaPicker,
+  onShareToast,
   onSwitchToFlatExport,
   onClose,
 }: DeconstructViewProps) {
@@ -110,18 +133,93 @@ export function DeconstructView({
   const [lightboxBrightness, setLightboxBrightness] = useState<number>(1.0);
   const [bookPageIdx, setBookPageIdx] = useState<number>(() => Math.max(0, plates.length - 5));
   const [bookAutoFlip, setBookAutoFlip] = useState<boolean>(false);
-  const [mask, setMask] = useState<PlateMaskShape>('plate');
+  const [mask, setMask] = useState<PlateMaskShape>(initialMask);
   const [spinning, setSpinning] = useState(false);
   const [spread, setSpread] = useState<number>(78);
   const [growthPlaying, setGrowthPlaying] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   const hist = useDeconstructHistorical({
     citySlug,
     plates,
     growthFilm,
     initialFilmSource,
+    initialFilmOn,
     customStoryPins,
   });
+
+  // 构造双用途 3D 地形沙盘分享链接（?mode=deconstruct 供爬虫直出等轴测分层 OG 图，#artworkz= 供浏览器打开自动还原）
+  const { deconstructSharePath, deconstructShareUrl } = useMemo(() => {
+    const encoded = encodeArtworkz({
+      citySlug,
+      cityName,
+      country,
+      timezone,
+      theme: themeId,
+      customColors: themeColorOverrides[themeId],
+      mode,
+      camera: camera ?? { lng, lat, zoom: 11.4, bearing: 0, pitch: 35 },
+      layers: layers ?? {
+        hideAllLabels: false,
+        showPoi: false,
+        showPlaceLabels: false,
+        showRoadLabels: false,
+        showBuildings: true,
+      },
+      isolatedLayer: 'all',
+      atmosphere: atmosphere ?? { live: false, minutes: 780, month: 5, weather: 'clear' },
+      storyPins: customStoryPins,
+      deconstruct: {
+        layout,
+        axis: sectionAxis,
+        mask,
+        filmSource: hist.filmSource,
+        filmOn: hist.filmOn,
+      },
+    });
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://everycitymap.com';
+    const ogQuery = buildDeconstructShareQuery({
+      theme: themeId,
+      layout,
+      axis: sectionAxis,
+      mask,
+    });
+    const hash = encoded ? `#artworkz=${encoded}` : '';
+    const path = `/studio/${encodeURIComponent(citySlug)}${ogQuery}${hash}`;
+    return { deconstructSharePath: path, deconstructShareUrl: `${origin}${path}` };
+  }, [
+    citySlug,
+    cityName,
+    country,
+    timezone,
+    themeId,
+    themeColorOverrides,
+    mode,
+    camera,
+    lng,
+    lat,
+    layers,
+    atmosphere,
+    customStoryPins,
+    layout,
+    sectionAxis,
+    mask,
+    hist.filmSource,
+    hist.filmOn,
+  ]);
+
+  const handleCopyDeconstructShareLink = () => {
+    if (typeof window !== 'undefined' && deconstructSharePath) {
+      window.history.replaceState(null, '', deconstructSharePath);
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(deconstructShareUrl).catch(() => {});
+      }
+    }
+    setCopiedShare(true);
+    onShareToast?.(m.deconstruct.shareLinkCopied);
+    setTimeout(() => setCopiedShare(false), 2400);
+  };
 
   const [visibleLayers, setVisibleLayers] = useState<Record<DeconstructLayerId, boolean>>(
     () =>
@@ -248,7 +346,7 @@ export function DeconstructView({
     deconstructBgInner: theme.palette.deconstructBgInner,
     lat,
     lng,
-    shareUrl,
+    shareUrl: deconstructShareUrl || shareUrl,
     plates,
     visibleLayers,
     mask,
@@ -383,6 +481,9 @@ export function DeconstructView({
         demLoading={demLoading}
         demData={demData}
         getTerrainKindLabel={getTerrainKindLabel}
+        shareUrl={deconstructShareUrl}
+        copiedShare={copiedShare}
+        onCopyShareLink={handleCopyDeconstructShareLink}
         onClose={onClose}
       />
 

@@ -8,7 +8,7 @@ import type { Metadata } from 'next';
 import { StudioWorkspace } from '@/components/StudioWorkspace';
 import { getCityBySlug } from '@/lib/cities';
 import { buildOgImageUrl, resolveOgCardModel } from '@/lib/ogCardModel';
-import type { CompareMode } from '@/lib/types';
+import type { CompareMode, DeconstructLayout, PlateMaskShape, SectionAxisId } from '@/lib/types';
 
 interface StudioPageProps {
   params: Promise<{ slug: string }>;
@@ -24,6 +24,9 @@ interface StudioPageProps {
     rcity?: string;
     rname?: string;
     split?: string;
+    layout?: string;
+    axis?: string;
+    mask?: string;
     title?: string;
     panel?: string;
     deconstruct?: string;
@@ -46,6 +49,44 @@ export async function generateMetadata({
     query.name?.trim() ||
     curated?.name ||
     decodeURIComponent(slug).replace(/[-_]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+  if (query.mode === 'deconstruct' || query.deconstruct === '1') {
+    const ogModel = resolveOgCardModel({
+      mode: 'deconstruct',
+      city: curated?.slug ?? slug,
+      theme: query.theme ?? curated?.recommendedTheme,
+      layout: query.layout,
+      axis: query.axis,
+      mask: query.mask,
+    });
+    const dec = ogModel.deconstruct;
+    const ogUrl = buildOgImageUrl({
+      mode: 'deconstruct',
+      city: curated?.slug ?? slug,
+      theme: query.theme ?? curated?.recommendedTheme,
+      layout: dec?.layout as DeconstructLayout | undefined,
+      axis: dec?.axis as SectionAxisId | undefined,
+      mask: dec?.mask as PlateMaskShape | undefined,
+    });
+    const layoutName = dec?.layoutLabel ?? '3D Terrain Diorama';
+    const title = `${label} · ${layoutName} · EveryCityMap`;
+    const description = `Explore ${label} as an interactive ${dec?.layerCount ?? 8}-layer ${layoutName} with 30m DEM elevation relief, historical time slider, 8K PNG, and 300 DPI bleed PDF.`;
+    return {
+      title,
+      description,
+      openGraph: {
+        title,
+        description,
+        images: [{ url: ogUrl, width: 1200, height: 630, alt: `${label} ${layoutName} 3D section preview` }],
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title,
+        description,
+        images: [ogUrl],
+      },
+    };
+  }
 
   if (query.mode === 'compare') {
     const compareMode: CompareMode =

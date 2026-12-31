@@ -6,7 +6,7 @@
  */
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCityBySlug } from '@/lib/cities';
 import type { HolidayFrameId } from '@/lib/holidayFrames';
 import type { ThematicState } from '@/lib/thematic';
@@ -16,6 +16,7 @@ import type {
   BBox,
   CameraState,
   CompareShareSnapshot,
+  DeconstructShareSnapshot,
   LayerGroupId,
   MapLayerVisibility,
   RibbonShareSnapshot,
@@ -43,6 +44,7 @@ import {
 } from './studio/useStudioLocationAndRoutes';
 import {
   getStudioChromeClasses,
+  resolveDeconstructQueryInit,
   resolveStudioInitialConfig,
   useStudioSessionSync,
   type StudioInitialQuery,
@@ -246,6 +248,43 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     setCompareOpen(true);
   }, []);
 
+  const handleHydrateDeconstruct = useCallback(
+    (
+      snap: DeconstructShareSnapshot,
+      overrideTheme?: ThemeId,
+      overrideColors?: ThemeColorTriplet,
+      overrideCamera?: CameraState
+    ) => {
+      if (autoDeconstructRan.current) return;
+      autoDeconstructRan.current = true;
+      void dec.handleStartDeconstruct(overrideTheme, overrideColors, null, snap.axis, {
+        layout: snap.layout,
+        filmSource: snap.filmSource ?? 'ghsl',
+        mask: snap.mask,
+        filmOn: snap.filmOn,
+        camera: overrideCamera,
+      });
+    },
+    [dec]
+  );
+
+  // 直接带 ?mode=deconstruct 或 ?deconstruct=1 访问时立即启动离屏剖面抓图，无需苦等背景主地图瓦片就绪
+  useEffect(() => {
+    const querySnap = resolveDeconstructQueryInit(initialQuery);
+    if (!querySnap || autoDeconstructRan.current) return;
+    const timer = setTimeout(() => {
+      if (autoDeconstructRan.current) return;
+      autoDeconstructRan.current = true;
+      void dec.handleStartDeconstruct(undefined, undefined, null, querySnap.axis, {
+        layout: querySnap.layout,
+        filmSource: 'ghsl',
+        mask: querySnap.mask,
+        camera,
+      });
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [initialQuery, dec, camera]);
+
   const session = useStudioSessionSync({
     mapRef,
     initialSlug,
@@ -286,7 +325,14 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     onHydrateTriptych: handleHydrateTriptych,
     onHydrateRibbon: handleHydrateRibbon,
     onHydrateCompare: handleHydrateCompare,
-    suppressUrlSync: compareOpen || triptychOpen || contactSheetOpen,
+    onHydrateDeconstruct: handleHydrateDeconstruct,
+    suppressUrlSync:
+      compareOpen ||
+      triptychOpen ||
+      contactSheetOpen ||
+      Boolean(dec.deconstructPlates) ||
+      dec.splitting ||
+      Boolean(resolveDeconstructQueryInit(initialQuery)),
     showToast,
     onEscapeKey: handleEscapeKey,
   });
@@ -304,12 +350,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     [dec]
   );
 
-  const handleMapReady = useCallback(() => {
-    if (initialQuery?.deconstruct === '1' && !autoDeconstructRan.current) {
-      autoDeconstructRan.current = true;
-      setTimeout(() => void dec.handleStartDeconstruct(), 600);
-    }
-  }, [initialQuery?.deconstruct, dec]);
+  const handleMapReady = useCallback(() => {}, []);
 
   const { shareUrl, solar, liveClock, toggle3D, cyclePitch, returnToCity } = session;
   const { dockClass, panelClass, dockBtn } = useMemo(

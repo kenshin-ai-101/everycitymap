@@ -249,6 +249,14 @@ export interface RibbonShareSnapshot {
   darkFrame: boolean;
 }
 
+export interface DeconstructShareSnapshot {
+  layout: DeconstructLayout;
+  axis: SectionAxisId;
+  mask: PlateMaskShape;
+  filmSource?: 'ghsl' | 'historical';
+  filmOn?: boolean;
+}
+
 export interface StudioState {
   citySlug: string;
   cityName: string;
@@ -266,6 +274,7 @@ export interface StudioState {
   triptych?: TriptychShareSnapshot;
   ribbon?: RibbonShareSnapshot;
   compare?: CompareShareSnapshot;
+  deconstruct?: DeconstructShareSnapshot;
 }
 
 export interface SavedMap {

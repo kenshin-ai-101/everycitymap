@@ -289,6 +289,8 @@ export const enCore: MessagesCore = {
   },
   deconstruct: {
     mapView: 'Map View',
+    copyShareLink: 'Copy 3D Link',
+    shareLinkCopied: '3D link copied',
     hoverHint: 'Hover any layer to inspect HD · Drag to orbit · Scroll to zoom',
     unfoldFrameHint: 'Drag to move · Scroll or use - / + to zoom',
     stackFrameHint:

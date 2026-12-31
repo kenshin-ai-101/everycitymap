@@ -22,6 +22,7 @@ import {
 import {
   renderCalculatorOgCard,
   renderCompareOgCard,
+  renderDeconstructOgCard,
   renderRibbonOgCard,
 } from './ogStudioViews';
 
@@ -45,6 +46,9 @@ export async function GET(request: Request) {
     rcity: searchParams.get('rcity'),
     rname: searchParams.get('rname'),
     split: searchParams.get('split'),
+    layout: searchParams.get('layout'),
+    axis: searchParams.get('axis'),
+    mask: searchParams.get('mask'),
     title: searchParams.get('title'),
   });
 
@@ -54,7 +58,9 @@ export async function GET(request: Request) {
   );
 
   let element: React.ReactElement;
-  if (model.variant === 'calculator') {
+  if (model.variant === 'deconstruct' && model.deconstruct) {
+    element = renderDeconstructOgCard(model);
+  } else if (model.variant === 'calculator') {
     element = renderCalculatorOgCard(model);
   } else if (model.variant === 'compare' && model.compare) {
     element = renderCompareOgCard(model);

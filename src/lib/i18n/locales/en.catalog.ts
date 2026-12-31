@@ -102,6 +102,20 @@ export const enCatalog: MessagesCatalog = {
     deconstructDesc:
       'Peel {city} into an interactive 3D exploded stack, Cascade view, or Unfold 8 sheet — and export all eight registered PNG plates in a ZIP pack for Figma, Photoshop, or framed wall art.',
     openInDeconstruct: 'Open {city} in 8-Layer Deconstruct',
+    workshopsKicker: 'STUDIO WORKSHOPS',
+    workshopsTitle: 'Four instant ways to map {city}',
+    workshopCompareTitle: '1:1 Dual-City Compare',
+    workshopCompareDesc:
+      'Drag a live curtain comparing {city} vs {partner} at identical physical scale.',
+    workshopRibbonTitle: '5-Theme Spectrum Ribbon',
+    workshopRibbonDesc:
+      'Slice {city} into a seamless multi-theme collector print with room wall mockups.',
+    workshopTriptychTitle: '1:1 3-City Life Triptych',
+    workshopTriptychDesc:
+      'Frame {city}, {partner1} & {partner2} side-by-side at true equal scale.',
+    workshop3dTitle: '3D Terrain Diorama',
+    workshop3dDesc:
+      'Lift {city} into 8 physical layers with 30m DEM relief and 300 DPI print PDF.',
   },
   calculator: {
     kicker: 'Free print tool',

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 @/lib/ogCardModel 的 OgCardModel 与 ./ogCardViews 的 renderMiniMapSvg
- * [OUTPUT]: 对外提供 renderRibbonOgCard、renderCompareOgCard 与 renderCalculatorOgCard（Satori 1200×630 工坊与工具专属 OG 卡片视图）
- * [POS]: app/api/og 的工坊/工具专属 OG 渲染子模块，承载多主题色带、分屏对比与打印计算器卡片，避免 route.tsx 膨胀
+ * [OUTPUT]: 对外提供 renderRibbonOgCard、renderCompareOgCard、renderCalculatorOgCard 与 renderDeconstructOgCard（Satori 1200×630 工坊与工具专属 OG 卡片视图）
+ * [POS]: app/api/og 的工坊/工具专属 OG 渲染子模块，承载多主题色带、分屏对比、打印计算器与 3D 地形沙盘卡片，避免 route.tsx 膨胀
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import type { OgCardModel } from '@/lib/ogCardModel';
@@ -369,6 +369,209 @@ export function renderCalculatorOgCard(model: OgCardModel) {
           <div>3MM BLEED · TRIMBOX</div>
           <div>EVERYCITYMAP.COM</div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+export function renderDeconstructOgCard(model: OgCardModel) {
+  const dec = model.deconstruct!;
+  const city = dec.city;
+  const dark = city.isDarkUi;
+  const matBg = dark ? '#0c1017' : '#f7f5f0';
+  const borderCol = dark ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.15)';
+  const strokeCol = dark ? 'rgba(255,255,255,0.34)' : 'rgba(15,23,42,0.28)';
+  const count = dec.layerColors.length;
+  const baseY = 428;
+  const stepY = Math.round(288 / Math.max(1, count - 1));
+  const isCircle = dec.mask === 'circle';
+
+  return (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        backgroundColor: matBg,
+        color: city.palette.ink,
+        padding: '44px 54px',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        fontFamily: 'serif',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          width: 600,
+          height: 542,
+          paddingRight: 24,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {city.swatches.map((hex, idx) => (
+              <div
+                key={idx}
+                style={{
+                  width: 16,
+                  height: 16,
+                  borderRadius: 999,
+                  backgroundColor: hex,
+                  border: `1.5px solid ${borderCol}`,
+                }}
+              />
+            ))}
+          </div>
+          <div
+            style={{
+              fontSize: 14,
+              letterSpacing: 3,
+              fontWeight: 700,
+              color: city.palette.mutedInk,
+            }}
+          >
+            {model.badge}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div
+            style={{
+              fontSize: city.name.length > 12 ? 54 : 68,
+              fontWeight: 700,
+              letterSpacing: 4,
+              lineHeight: 1.06,
+            }}
+          >
+            {model.headline}
+          </div>
+          <div
+            style={{
+              width: 96,
+              height: 2,
+              backgroundColor: city.palette.roadMotorway,
+              marginTop: 20,
+              marginBottom: 16,
+            }}
+          />
+          <div style={{ fontSize: 18, color: city.palette.mutedInk, letterSpacing: 1 }}>
+            {model.subtitle}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 10 }}>
+            {[
+              dec.layoutLabel.toUpperCase(),
+              `${dec.layerCount} LAYERS`,
+              `${dec.mask.toUpperCase()} CUT`,
+              '300 DPI PDF',
+            ].map((tag) => (
+              <div
+                key={tag}
+                style={{
+                  display: 'flex',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: 1.4,
+                  padding: '6px 12px',
+                  borderRadius: 999,
+                  border: `1.5px solid ${borderCol}`,
+                  color: city.palette.ink,
+                }}
+              >
+                {tag}
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 14, letterSpacing: 3, color: city.palette.mutedInk }}>
+            EVERYCITYMAP.COM · 3D RELIEF DIORAMA STUDIO
+          </div>
+        </div>
+      </div>
+
+      {/* Isometric 3D stacked city section plates */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 472,
+          height: 542,
+          borderRadius: 20,
+          backgroundColor: dark ? '#121823' : '#ffffff',
+          border: `2px solid ${borderCol}`,
+        }}
+      >
+        <svg width="450" height="516" viewBox="0 0 450 516" xmlns="http://www.w3.org/2000/svg">
+          {/* Studio plinth contact shadow */}
+          <ellipse
+            cx="225"
+            cy="462"
+            rx="148"
+            ry="32"
+            fill={dark ? 'rgba(0,0,0,0.55)' : 'rgba(15,23,42,0.12)'}
+          />
+          {dec.layerColors.map((col, idx) => {
+            const cy = baseY - idx * stepY;
+            const isTop = idx === count - 1;
+            const fillOpacity = isTop ? 0.96 : 0.86;
+            const sideCol = idx % 2 === 0 ? city.palette.buildingFill : city.palette.water;
+            return isCircle ? (
+              <g key={`layer-${idx}`}>
+                <ellipse
+                  cx="225"
+                  cy={cy + 9}
+                  rx="132"
+                  ry="48"
+                  fill={sideCol}
+                  opacity={0.42}
+                />
+                <ellipse
+                  cx="225"
+                  cy={cy}
+                  rx="132"
+                  ry="48"
+                  fill={col}
+                  fillOpacity={fillOpacity}
+                  stroke={strokeCol}
+                  strokeWidth={isTop ? 2 : 1.4}
+                />
+              </g>
+            ) : (
+              <g key={`layer-${idx}`}>
+                <polygon
+                  points={`225,${cy - 54} 365,${cy} 225,${cy + 54} 85,${cy}`}
+                  fill={col}
+                  fillOpacity={fillOpacity}
+                  stroke={strokeCol}
+                  strokeWidth={isTop ? 2 : 1.4}
+                />
+                <polygon
+                  points={`85,${cy} 225,${cy + 54} 225,${cy + 64} 85,${cy + 10}`}
+                  fill={sideCol}
+                  opacity={0.55}
+                />
+                <polygon
+                  points={`365,${cy} 225,${cy + 54} 225,${cy + 64} 365,${cy + 10}`}
+                  fill={city.palette.ink}
+                  opacity={0.22}
+                />
+              </g>
+            );
+          })}
+          {/* Top-layer crisp expressway accent line */}
+          <path
+            d={`M 148 ${baseY - (count - 1) * stepY + 6} Q 225 ${baseY - (count - 1) * stepY - 22}, 302 ${baseY - (count - 1) * stepY + 4}`}
+            fill="none"
+            stroke={city.palette.roadMotorway}
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+        </svg>
       </div>
     </div>
   );

@@ -113,6 +113,7 @@ async function verifyApiGuards(baseUrl) {
     ribbonOgRes,
     compareOgRes,
     calcOgRes,
+    decOgRes,
   ] = await Promise.all([
     fetch(`${baseUrl}/sitemap.xml`),
     fetch(`${baseUrl}/robots.txt`),
@@ -123,6 +124,7 @@ async function verifyApiGuards(baseUrl) {
     fetch(`${baseUrl}/api/og?mode=ribbon&city=tokyo&themes=contrast,ocean,cobalt,blueprint,midnight&angle=vertical&mat=dark`),
     fetch(`${baseUrl}/api/og?mode=compare&city=tokyo&theme=midnight&cm=cities&rcity=paris&split=62`),
     fetch(`${baseUrl}/api/og?mode=calculator`),
+    fetch(`${baseUrl}/api/og?mode=deconstruct&city=tokyo&theme=midnight&layout=slab&mask=circle`),
   ]);
   const [sitemapXml, robotsTxt, homeHtml, cityHtml, citiesHtml, calcHtml] = await Promise.all([
     sitemapRes.text(),
@@ -132,10 +134,11 @@ async function verifyApiGuards(baseUrl) {
     citiesHtmlRes.text(),
     calcHtmlRes.text(),
   ]);
-  const [ribbonOgBuf, compareOgBuf, calcOgBuf] = await Promise.all([
+  const [ribbonOgBuf, compareOgBuf, calcOgBuf, decOgBuf] = await Promise.all([
     ribbonOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
     compareOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
     calcOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
+    decOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
   ]);
   const isPngBuf = (b) =>
     b.length > 5000 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
@@ -159,14 +162,16 @@ async function verifyApiGuards(baseUrl) {
     compareOgRes.status !== 200 ||
     !isPngBuf(compareOgBuf) ||
     calcOgRes.status !== 200 ||
-    !isPngBuf(calcOgBuf)
+    !isPngBuf(calcOgBuf) ||
+    decOgRes.status !== 200 ||
+    !isPngBuf(decOgBuf)
   ) {
     throw new Error(
-      `[seo] Invalid SEO/JSON-LD/OG check (sitemap=${sitemapRes.status}, ribbonOg=${ribbonOgRes.status}/${ribbonOgBuf.length}B, compareOg=${compareOgRes.status}/${compareOgBuf.length}B, calcOg=${calcOgRes.status}/${calcOgBuf.length}B)`
+      `[seo] Invalid SEO/JSON-LD/OG check (sitemap=${sitemapRes.status}, ribbonOg=${ribbonOgRes.status}/${ribbonOgBuf.length}B, compareOg=${compareOgRes.status}/${compareOgBuf.length}B, calcOg=${calcOgRes.status}/${calcOgBuf.length}B, decOg=${decOgRes.status}/${decOgBuf.length}B)`
     );
   }
   console.log(
-    `[e2e-smoke] PASS SEO sitemap/robots, 4-route JSON-LD & ribbon/compare/calc /api/og (${ribbonOgBuf.length}/${compareOgBuf.length}/${calcOgBuf.length}B)`
+    `[e2e-smoke] PASS SEO sitemap/robots, 4-route JSON-LD & 4-variant /api/og (${ribbonOgBuf.length}/${compareOgBuf.length}/${calcOgBuf.length}/${decOgBuf.length}B)`
   );
 }
 
@@ -244,6 +249,15 @@ async function main() {
       await page.goto(`${baseUrl}${route}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
       const heading = (await page.locator('h1').first().innerText()).trim();
       if (!heading) throw new Error(`Missing <h1> on ${route}`);
+      if (route === '/city/tokyo') {
+        await page.waitForSelector('[data-testid="city-guide-workshop-matrix"]', { timeout: 5000 });
+        for (const tid of ['guide-launch-compare', 'guide-launch-ribbon', 'guide-launch-triptych', 'guide-launch-3d']) {
+          const href = await page.locator(`[data-testid="${tid}"]`).getAttribute('href');
+          if (!href?.includes('#artworkz=')) {
+            throw new Error(`Expected ${tid} on /city/tokyo to carry #artworkz=, got ${href}`);
+          }
+        }
+      }
       console.log(`[e2e-smoke] PASS ${route} (${heading})`);
     }
 

@@ -289,6 +289,8 @@ export const frCore: MessagesCore = {
   },
   deconstruct: {
     mapView: 'Vue Carte',
+    copyShareLink: 'Copier le lien 3D',
+    shareLinkCopied: 'Lien 3D copié',
     hoverHint: 'Survolez une couche en HD · Glissez pour pivoter · Molette pour zoomer',
     unfoldFrameHint: 'Glissez pour déplacer · Molette ou - / + pour zoomer',
     stackFrameHint:
