@@ -36,8 +36,14 @@ const DEFAULT_OG_IMAGE = buildOgImageUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  applicationName: 'EveryCityMap',
   title: 'Custom City Map & Poster Maker · 2D, 3D, Vector SVG & 8K PNG · EveryCityMap',
   description: `Create custom city maps and print-ready posters in ${THEMES.length} curated themes. Explore any city worldwide in 2D or 3D, peel a ${DECONSTRUCT_LAYER_COUNT}-layer relief diorama, build 1:1 3-city triptychs, and export 8K PNG, layered Vector SVG, or 300 DPI bleed PDF.`,
+  appleWebApp: {
+    capable: true,
+    title: 'EveryCityMap',
+    statusBarStyle: 'black-translucent',
+  },
   openGraph: {
     type: 'website',
     siteName: 'EveryCityMap',

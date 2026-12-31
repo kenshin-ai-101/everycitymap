@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 ./themes 的 THEMES、./customStoryPins 的 sanitizeStoryPin / STORY_PIN_MAX、./thematic 的 DEFAULT_THEMATIC_STATE / THEMATIC_IDS 与 ./types 领域类型
- * [OUTPUT]: 对外提供 EveryCityMapProjectFile、ParsedProjectSnapshot、serializeProjectFile 与 parseProjectFile（离线作品工程文件序列化与严格校验）
- * [POS]: lib 的离线作品工程文件（.everycitymap.json）协议层，支持保存并完整还原相机、主题、三色自定义、图层（含路网粗细与暗黑霓虹）、天象、专题与地标旅程线
+ * [OUTPUT]: 对外提供 ProjectWorkshopsSnapshot、EveryCityMapProjectFile、ParsedProjectSnapshot、serializeProjectFile 与 parseProjectFile（离线作品工程文件序列化与严格校验）
+ * [POS]: lib 的离线作品工程文件（.everycitymap.json）协议层，支持保存并完整还原相机、主题、三色自定义、图层（含路网粗细与暗黑霓虹）、天象、专题、地标旅程线与四大工坊快照（三联/色带/对比/3D 沙盘）
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { sanitizeStoryPin, STORY_PIN_MAX } from './customStoryPins';
@@ -17,14 +17,31 @@ import { THEMES } from './themes';
 import type {
   AtmosphereState,
   CameraState,
+  CompareMode,
+  CompareShareRightPlace,
+  CompareShareSnapshot,
   CustomStoryPin,
+  DeconstructLayout,
+  DeconstructShareSnapshot,
   LayerGroupId,
   MapLayerVisibility,
+  PlateMaskShape,
+  RibbonShareSnapshot,
   RoadWeightStyle,
+  SectionAxisId,
   ThemeColorTriplet,
   ThemeId,
+  TriptychShareSlot,
+  TriptychShareSnapshot,
   WeatherType,
 } from './types';
+
+export interface ProjectWorkshopsSnapshot {
+  triptych?: TriptychShareSnapshot;
+  ribbon?: RibbonShareSnapshot;
+  compare?: CompareShareSnapshot;
+  deconstruct?: DeconstructShareSnapshot;
+}
 
 export interface EveryCityMapProjectFile {
   format: 'everycitymap-project';
@@ -46,6 +63,7 @@ export interface EveryCityMapProjectFile {
   thematic: ThematicState;
   storyPins: CustomStoryPin[];
   showJourneyLine: boolean;
+  workshops?: ProjectWorkshopsSnapshot;
 }
 
 export type ParsedProjectSnapshot = Omit<
@@ -72,9 +90,162 @@ const VALID_ISOLATED = new Set<string>([
 ]);
 const VALID_THEMATIC = new Set<string>(['none', ...THEMATIC_IDS]);
 const VALID_ROAD_WEIGHTS = new Set<string>(['delicate', 'balanced', 'bold']);
+const VALID_COMPARE_MODES = new Set<string>(['theme', 'daynight', 'growth', 'cities']);
+const VALID_DECONSTRUCT_LAYOUTS = new Set<string>([
+  'stack',
+  'cascade',
+  'unfold',
+  'cutaway',
+  'crystal',
+  'fan',
+  'helix',
+  'blueprint',
+  'diorama',
+  'slab',
+  'lightbox',
+  'dome',
+]);
+const VALID_AXES = new Set<string>(['vertical', 'roads', 'heights']);
+const VALID_MASKS = new Set<string>(['plate', 'organic', 'circle']);
 const VALID_HEX = /^#[0-9a-fA-F]{6}$/;
 
+function sanitizeWorkshopsSnapshot(raw: unknown): ProjectWorkshopsSnapshot | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const src = raw as Record<string, unknown>;
+  const out: ProjectWorkshopsSnapshot = {};
+
+  if (src.triptych && typeof src.triptych === 'object') {
+    const tr = src.triptych as Record<string, unknown>;
+    if (Array.isArray(tr.slots) && tr.slots.length === 3 && Array.isArray(tr.themes) && tr.themes.length === 3) {
+      const slots: TriptychShareSlot[] = [];
+      let valid = true;
+      for (const item of tr.slots) {
+        if (!item || typeof item !== 'object') {
+          valid = false;
+          break;
+        }
+        const s = item as Record<string, unknown>;
+        const lat = typeof s.lat === 'number' && Number.isFinite(s.lat) && Math.abs(s.lat) <= 90 ? s.lat : undefined;
+        const lng = typeof s.lng === 'number' && Number.isFinite(s.lng) && Math.abs(s.lng) <= 180 ? s.lng : undefined;
+        const slug = typeof s.slug === 'string' && s.slug.trim() ? s.slug.trim().slice(0, 48) : undefined;
+        if (!slug && (lat === undefined || lng === undefined)) {
+          valid = false;
+          break;
+        }
+        slots.push({
+          ...(slug ? { slug } : {}),
+          ...(typeof s.name === 'string' && s.name.trim() ? { name: s.name.trim().slice(0, 60) } : {}),
+          ...(typeof s.country === 'string' ? { country: s.country.trim().slice(0, 48) } : {}),
+          ...(lat !== undefined && lng !== undefined ? { lat, lng } : {}),
+          ...(typeof s.defaultZoom === 'number' && Number.isFinite(s.defaultZoom)
+            ? { defaultZoom: Math.max(4, Math.min(18, s.defaultZoom)) }
+            : {}),
+        });
+      }
+      if (valid) {
+        const themes = tr.themes.map((t) =>
+          typeof t === 'string' && VALID_THEMES.has(t) ? (t as ThemeId) : 'paper'
+        ) as [ThemeId, ThemeId, ThemeId];
+        const baseZoom =
+          typeof tr.baseZoom === 'number' && Number.isFinite(tr.baseZoom)
+            ? Math.max(8, Math.min(16, tr.baseZoom))
+            : 11.4;
+        out.triptych = {
+          slots: slots as [TriptychShareSlot, TriptychShareSlot, TriptychShareSlot],
+          themes,
+          layout: tr.layout === 'panoramic' ? 'panoramic' : 'gallery',
+          darkFrame: Boolean(tr.darkFrame),
+          equalScale: tr.equalScale !== false,
+          seriesTitle: typeof tr.seriesTitle === 'string' ? tr.seriesTitle.slice(0, 64) : '',
+          baseZoom,
+        };
+      }
+    }
+  }
+
+  if (src.ribbon && typeof src.ribbon === 'object') {
+    const rb = src.ribbon as Record<string, unknown>;
+    if (Array.isArray(rb.themes)) {
+      const themes = rb.themes
+        .filter((t): t is ThemeId => typeof t === 'string' && VALID_THEMES.has(t))
+        .slice(0, 6);
+      if (themes.length >= 2) {
+        out.ribbon = {
+          themes,
+          angle: rb.angle === 'vertical' ? 'vertical' : 'diagonal',
+          darkFrame: Boolean(rb.darkFrame),
+        };
+      }
+    }
+  }
+
+  if (src.compare && typeof src.compare === 'object') {
+    const cp = src.compare as Record<string, unknown>;
+    if (typeof cp.mode === 'string' && VALID_COMPARE_MODES.has(cp.mode)) {
+      const splitRaw = Number(cp.splitPct);
+      const splitPct = Number.isFinite(splitRaw)
+        ? Math.max(10, Math.min(90, Math.round(splitRaw)))
+        : 50;
+      const rightThemeId =
+        typeof cp.rightThemeId === 'string' && VALID_THEMES.has(cp.rightThemeId)
+          ? (cp.rightThemeId as ThemeId)
+          : undefined;
+      let rightPlace: CompareShareRightPlace | undefined;
+      if (cp.rightPlace && typeof cp.rightPlace === 'object') {
+        const rp = cp.rightPlace as Record<string, unknown>;
+        const lat = typeof rp.lat === 'number' && Number.isFinite(rp.lat) && Math.abs(rp.lat) <= 90 ? rp.lat : undefined;
+        const lng = typeof rp.lng === 'number' && Number.isFinite(rp.lng) && Math.abs(rp.lng) <= 180 ? rp.lng : undefined;
+        const slug = typeof rp.slug === 'string' && rp.slug.trim() ? rp.slug.trim().slice(0, 48) : undefined;
+        if (slug || (lat !== undefined && lng !== undefined)) {
+          rightPlace = {
+            ...(slug ? { slug } : {}),
+            ...(typeof rp.name === 'string' && rp.name.trim() ? { name: rp.name.trim().slice(0, 60) } : {}),
+            ...(lat !== undefined && lng !== undefined ? { lat, lng } : {}),
+            ...(typeof rp.timezone === 'string' && rp.timezone.trim()
+              ? { timezone: rp.timezone.trim().slice(0, 40) }
+              : {}),
+          };
+        }
+      }
+      out.compare = {
+        mode: cp.mode as CompareMode,
+        ...(rightThemeId ? { rightThemeId } : {}),
+        ...(rightPlace ? { rightPlace } : {}),
+        splitPct,
+      };
+    }
+  }
+
+  if (src.deconstruct && typeof src.deconstruct === 'object') {
+    const dc = src.deconstruct as Record<string, unknown>;
+    if (typeof dc.layout === 'string' && VALID_DECONSTRUCT_LAYOUTS.has(dc.layout)) {
+      out.deconstruct = {
+        layout: dc.layout as DeconstructLayout,
+        axis:
+          typeof dc.axis === 'string' && VALID_AXES.has(dc.axis)
+            ? (dc.axis as SectionAxisId)
+            : 'vertical',
+        mask:
+          typeof dc.mask === 'string' && VALID_MASKS.has(dc.mask)
+            ? (dc.mask as PlateMaskShape)
+            : 'plate',
+        ...(dc.filmSource === 'historical' ? { filmSource: 'historical' } : {}),
+        ...(dc.filmOn === true ? { filmOn: true } : {}),
+      };
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function serializeProjectFile(input: ParsedProjectSnapshot): string {
+  const hasWorkshops = Boolean(
+    input.workshops &&
+      (input.workshops.triptych ||
+        input.workshops.ribbon ||
+        input.workshops.compare ||
+        input.workshops.deconstruct)
+  );
   const payload: EveryCityMapProjectFile = {
     format: 'everycitymap-project',
     version: 1,
@@ -92,6 +263,7 @@ export function serializeProjectFile(input: ParsedProjectSnapshot): string {
     thematic: input.thematic,
     storyPins: input.storyPins.slice(0, STORY_PIN_MAX),
     showJourneyLine: input.showJourneyLine,
+    ...(hasWorkshops ? { workshops: input.workshops } : {}),
   };
   return `${JSON.stringify(payload, null, 2)}\n`;
 }
@@ -233,6 +405,8 @@ export function parseProjectFile(rawJson: string): ParseProjectResult {
         .filter((pin): pin is CustomStoryPin => pin !== null)
     : [];
 
+  const workshops = sanitizeWorkshopsSnapshot(root.workshops);
+
   return {
     ok: true,
     data: {
@@ -258,6 +432,7 @@ export function parseProjectFile(rawJson: string): ParseProjectResult {
       thematic,
       storyPins,
       showJourneyLine: root.showJourneyLine !== false,
+      ...(workshops ? { workshops } : {}),
     },
   };
 }

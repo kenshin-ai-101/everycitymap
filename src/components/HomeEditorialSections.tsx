@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 @/lib/cities 的精选城市与策展视图、@/lib/themes 的主题与拆解层级、@/lib/artworkz、./I18nProvider 与 lucide-react
- * [OUTPUT]: 对外提供 HomeEditorialSections 组件（首页精选地图画廊、使用步骤与 8 层城市剖面展示）
+ * [INPUT]: 依赖 @/lib/cities 的精选城市与策展视图、@/lib/themes 的主题与拆解层级、@/lib/artworkz、@/lib/ogCardModel、./I18nProvider 与 lucide-react
+ * [OUTPUT]: 对外提供 HomeEditorialSections 组件（首页精选地图画廊、四大创作工坊样片直达矩阵、使用步骤与 8 层城市剖面展示）
  * [POS]: components 的首页编辑展示区段，被 HomeExperience 在城市云下方渲染
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -9,6 +9,7 @@
 import Link from 'next/link';
 import {
   ArrowRight,
+  Columns3,
   Download,
   Earth,
   Layers,
@@ -17,12 +18,20 @@ import {
   Search,
   Send,
   SlidersHorizontal,
+  Sparkles,
+  SplitSquareHorizontal,
 } from 'lucide-react';
 import { useI18n } from './I18nProvider';
 import { CURATED_VIEWS, getCityBySlug } from '@/lib/cities';
+import {
+  buildCompareShareQuery,
+  buildDeconstructShareQuery,
+  buildRibbonShareQuery,
+  buildTriptychShareQuery,
+} from '@/lib/ogCardModel';
 import { DECONSTRUCT_LAYERS, getTheme } from '@/lib/themes';
 import { encodeArtworkz } from '@/lib/artworkz';
-import type { CuratedView } from '@/lib/types';
+import type { CuratedView, StudioState, ThemeId } from '@/lib/types';
 
 function buildCuratedViewHref(v: CuratedView): string {
   const hash = encodeArtworkz({
@@ -202,8 +211,93 @@ interface HomeEditorialSectionsProps {
   onOpenSearch: () => void;
 }
 
+function buildHomeBaseState(slug: string, theme: ThemeId): StudioState {
+  const c = getCityBySlug(slug);
+  return {
+    citySlug: c?.slug ?? slug,
+    cityName: c?.name ?? slug,
+    country: c?.country ?? '',
+    timezone: c?.timezone ?? 'UTC',
+    theme,
+    mode: '3d',
+    camera: {
+      lng: c?.lng ?? 139.7383,
+      lat: c?.lat ?? 35.6901,
+      zoom: c?.defaultZoom ?? 11.4,
+      bearing: c?.defaultBearing ?? 0,
+      pitch: c?.defaultPitch ?? 35,
+    },
+    layers: {
+      hideAllLabels: false,
+      showPoi: false,
+      showPlaceLabels: false,
+      showRoadLabels: false,
+      showBuildings: true,
+    },
+    isolatedLayer: 'all',
+    atmosphere: { live: false, minutes: 780, month: 5, weather: 'clear' },
+  };
+}
+
+function buildHomeWorkshopLinks() {
+  const tokyoBase = buildHomeBaseState('tokyo', 'midnight');
+  const compareHref = `/studio/tokyo${buildCompareShareQuery({
+    compareMode: 'cities',
+    leftTheme: 'midnight',
+    rightCitySlug: 'paris',
+  })}#artworkz=${encodeArtworkz({
+    ...tokyoBase,
+    compare: { mode: 'cities', rightPlace: { slug: 'paris' }, splitPct: 50 },
+  })}`;
+
+  const ribbonThemes: ThemeId[] = ['paper', 'terracotta', 'sunset', 'midnight', 'noir'];
+  const ribbonHref = `/studio/tokyo${buildRibbonShareQuery({
+    themes: ribbonThemes,
+    angle: 'diagonal',
+    darkFrame: false,
+  })}#artworkz=${encodeArtworkz({
+    ...buildHomeBaseState('tokyo', 'paper'),
+    ribbon: { themes: ribbonThemes, angle: 'diagonal', darkFrame: false },
+  })}`;
+
+  const triptychHref = `/studio/tokyo${buildTriptychShareQuery({
+    cities: ['tokyo', 'paris', 'newyork'],
+    theme: 'paper',
+    title: 'TOKYO · PARIS · NEW YORK',
+  })}#artworkz=${encodeArtworkz({
+    ...buildHomeBaseState('tokyo', 'paper'),
+    triptych: {
+      slots: [{ slug: 'tokyo' }, { slug: 'paris' }, { slug: 'newyork' }],
+      themes: ['paper', 'terracotta', 'midnight'],
+      layout: 'gallery',
+      darkFrame: false,
+      equalScale: true,
+      seriesTitle: 'TOKYO · PARIS · NEW YORK',
+      baseZoom: 11.4,
+    },
+  })}`;
+
+  const sfBase = buildHomeBaseState('sanfrancisco', 'paper');
+  const deconstructHref = `/studio/sanfrancisco${buildDeconstructShareQuery({
+    theme: 'paper',
+    layout: 'slab',
+  })}#artworkz=${encodeArtworkz({
+    ...sfBase,
+    deconstruct: {
+      layout: 'slab',
+      axis: 'vertical',
+      mask: 'plate',
+      filmSource: 'historical',
+      filmOn: true,
+    },
+  })}`;
+
+  return { compareHref, ribbonHref, triptychHref, deconstructHref, ribbonThemes };
+}
+
 export function HomeEditorialSections({ onOpenSearch }: HomeEditorialSectionsProps) {
   const { m } = useI18n();
+  const workshops = buildHomeWorkshopLinks();
 
   return (
     <>
@@ -282,6 +376,170 @@ export function HomeEditorialSections({ onOpenSearch }: HomeEditorialSectionsPro
             >
               <span>{m.home.exploreAllCollections}</span>
               <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* ================================================================
+          SECTION 3B: FOUR SIGNATURE STUDIO WORKSHOPS (DIRECT LAUNCH)
+         ================================================================ */}
+      <section
+        id="studio-workshops"
+        data-testid="home-workshops-section"
+        className="border-t border-white/8 bg-[#141821] px-6 py-20 text-white sm:px-10"
+      >
+        <div className="mx-auto max-w-6xl">
+          <div className="max-w-2xl">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.18em] text-white/55 uppercase">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{m.home.workshopsKicker}</span>
+            </p>
+            <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight sm:text-4xl">
+              {m.home.workshopsTitle}
+            </h2>
+            <p className="mt-2 text-sm text-white/65">{m.home.workshopsSubtitle}</p>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <Link
+              href={workshops.compareHref}
+              data-testid="home-workshop-compare"
+              className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/12 bg-[#1a1f2b] p-5 transition hover:border-white/35 hover:bg-[#1f2534]"
+            >
+              <div>
+                <div className="mb-4 flex h-24 overflow-hidden rounded-xl border border-white/12">
+                  <div className="flex flex-1 items-end bg-[#11192d] p-2 text-[10px] font-bold tracking-wider text-sky-300">
+                    TOKYO
+                  </div>
+                  <div className="w-0.5 bg-white/90" />
+                  <div className="flex flex-1 items-end justify-end bg-[#1c2333] p-2 text-[10px] font-bold tracking-wider text-amber-300">
+                    PARIS
+                  </div>
+                </div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/60">
+                  <SplitSquareHorizontal className="h-3.5 w-3.5" />
+                  <span>1:1 SCALE</span>
+                </div>
+                <h3 className="mt-1.5 font-serif text-lg font-bold">
+                  {m.home.workshopCompareTitle}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-white/65">
+                  {m.home.workshopCompareDesc}
+                </p>
+              </div>
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-white/85 group-hover:text-white">
+                <span>{m.home.launchWorkshop}</span>
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+
+            <Link
+              href={workshops.ribbonHref}
+              data-testid="home-workshop-ribbon"
+              className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/12 bg-[#1a1f2b] p-5 transition hover:border-white/35 hover:bg-[#1f2534]"
+            >
+              <div>
+                <div className="mb-4 flex h-24 overflow-hidden rounded-xl border border-white/12">
+                  {workshops.ribbonThemes.map((tId) => {
+                    const p = getTheme(tId).palette;
+                    return (
+                      <div
+                        key={tId}
+                        className="flex flex-1 flex-col justify-between border-r border-white/25 p-1.5 last:border-r-0"
+                        style={{ backgroundColor: p.background }}
+                      >
+                        <span className="h-1 w-full rounded-full" style={{ backgroundColor: p.roadMotorway }} />
+                        <span className="h-5 w-full rounded-xs opacity-85" style={{ backgroundColor: p.water }} />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/60">
+                  <Palette className="h-3.5 w-3.5" />
+                  <span>22 THEMES</span>
+                </div>
+                <h3 className="mt-1.5 font-serif text-lg font-bold">
+                  {m.home.workshopRibbonTitle}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-white/65">
+                  {m.home.workshopRibbonDesc}
+                </p>
+              </div>
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-white/85 group-hover:text-white">
+                <span>{m.home.launchWorkshop}</span>
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+
+            <Link
+              href={workshops.triptychHref}
+              data-testid="home-workshop-triptych"
+              className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/12 bg-[#1a1f2b] p-5 transition hover:border-white/35 hover:bg-[#1f2534]"
+            >
+              <div>
+                <div className="mb-4 grid h-24 grid-cols-3 gap-1.5 rounded-xl border border-white/12 bg-[#faf8f4] p-2">
+                  {[
+                    { label: 'TYO', bg: getTheme('paper').palette.background, accent: getTheme('paper').palette.water },
+                    { label: 'PAR', bg: getTheme('terracotta').palette.background, accent: getTheme('terracotta').palette.roadMotorway },
+                    { label: 'NYC', bg: getTheme('midnight').palette.background, accent: getTheme('midnight').palette.roadMotorway },
+                  ].map((panel) => (
+                    <div
+                      key={panel.label}
+                      className="flex flex-col justify-between rounded-xs border border-black/15 p-1.5"
+                      style={{ backgroundColor: panel.bg }}
+                    >
+                      <span className="h-1.5 w-full rounded-full" style={{ backgroundColor: panel.accent }} />
+                      <span className="font-mono text-[8px] font-bold text-neutral-500">{panel.label}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/60">
+                  <Columns3 className="h-3.5 w-3.5" />
+                  <span>3 CITIES · 8K</span>
+                </div>
+                <h3 className="mt-1.5 font-serif text-lg font-bold">
+                  {m.home.workshopTriptychTitle}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-white/65">
+                  {m.home.workshopTriptychDesc}
+                </p>
+              </div>
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-white/85 group-hover:text-white">
+                <span>{m.home.launchWorkshop}</span>
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+
+            <Link
+              href={workshops.deconstructHref}
+              data-testid="home-workshop-3d"
+              className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/12 bg-[#1a1f2b] p-5 transition hover:border-white/35 hover:bg-[#1f2534]"
+            >
+              <div>
+                <div className="mb-4 flex h-24 items-center justify-center rounded-xl border border-white/12 bg-[#0e131d]">
+                  <svg width="118" height="82" viewBox="0 0 120 84" aria-hidden="true">
+                    <polygon points="60,52 104,64 60,76 16,64" fill="#2b3648" stroke="#5b6e8c" strokeWidth="1.2" />
+                    <polygon points="60,34 104,46 60,58 16,46" fill="#4d82a8" fillOpacity="0.9" stroke="#93c5fd" strokeWidth="1.2" />
+                    <polygon points="60,14 104,26 60,38 16,26" fill="#faf8f4" stroke="#ffffff" strokeWidth="1.2" />
+                    <path d="M34,26 Q60,20 86,26" fill="none" stroke="#c85a32" strokeWidth="2.4" strokeLinecap="round" />
+                  </svg>
+                </div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/60">
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>8 LAYERS · 30M DEM</span>
+                </div>
+                <h3 className="mt-1.5 font-serif text-lg font-bold">
+                  {m.home.workshop3dTitle}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-white/65">
+                  {m.home.workshop3dDesc}
+                </p>
+              </div>
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-white/85 group-hover:text-white">
+                <span>{m.home.launchWorkshop}</span>
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
             </Link>
           </div>
         </div>

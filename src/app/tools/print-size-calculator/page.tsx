@@ -15,6 +15,7 @@ export const metadata: Metadata = {
   title: 'Print Size & 300 DPI Resolution Calculator · EveryCityMap',
   description:
     'Convert between poster print sizes (inches & cm) and exact pixel dimensions at 150, 240, or 300 DPI for framed gallery city maps, Vector SVG, and 3mm bleed PDFs.',
+  alternates: { canonical: '/tools/print-size-calculator' },
   openGraph: {
     title: 'Print Size & 300 DPI Resolution Calculator · EveryCityMap',
     description:

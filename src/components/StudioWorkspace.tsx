@@ -253,9 +253,10 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
       snap: DeconstructShareSnapshot,
       overrideTheme?: ThemeId,
       overrideColors?: ThemeColorTriplet,
-      overrideCamera?: CameraState
+      overrideCamera?: CameraState,
+      force = false
     ) => {
-      if (autoDeconstructRan.current) return;
+      if (!force && autoDeconstructRan.current) return;
       autoDeconstructRan.current = true;
       void dec.handleStartDeconstruct(overrideTheme, overrideColors, null, snap.axis, {
         layout: snap.layout,
@@ -267,6 +268,38 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     },
     [dec]
   );
+
+  const activeWorkshops = useMemo(() => {
+    const out: {
+      triptych?: TriptychShareSnapshot;
+      ribbon?: RibbonShareSnapshot;
+      compare?: CompareShareSnapshot;
+      deconstruct?: DeconstructShareSnapshot;
+    } = {};
+    if (triptychOpen && triptychSnapshot) out.triptych = triptychSnapshot;
+    if (contactSheetOpen && ribbonSnapshot) out.ribbon = ribbonSnapshot;
+    if (compareOpen && compareSnapshot) out.compare = compareSnapshot;
+    if (dec.deconstructPlates) {
+      out.deconstruct = {
+        layout: dec.deconstructInit.layout,
+        axis: dec.sectionAxis,
+        mask: dec.deconstructInit.mask ?? 'plate',
+        filmSource: dec.deconstructInit.filmSource,
+        filmOn: dec.deconstructInit.filmOn,
+      };
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  }, [
+    triptychOpen,
+    triptychSnapshot,
+    contactSheetOpen,
+    ribbonSnapshot,
+    compareOpen,
+    compareSnapshot,
+    dec.deconstructPlates,
+    dec.deconstructInit,
+    dec.sectionAxis,
+  ]);
 
   // 直接带 ?mode=deconstruct 或 ?deconstruct=1 访问时立即启动离屏剖面抓图，无需苦等背景主地图瓦片就绪
   useEffect(() => {
@@ -326,6 +359,7 @@ export function StudioWorkspace({ initialSlug, initialQuery }: StudioWorkspacePr
     onHydrateRibbon: handleHydrateRibbon,
     onHydrateCompare: handleHydrateCompare,
     onHydrateDeconstruct: handleHydrateDeconstruct,
+    activeWorkshops,
     suppressUrlSync:
       compareOpen ||
       triptychOpen ||

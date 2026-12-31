@@ -40,7 +40,7 @@ triptychPosterRenderer.ts: 多城三联挂画纯数学布局与 Canvas 2D 合成
 triptychCapture.ts: 多城三联挂画离屏渲染适配层，委托 offscreenMapBatch 按序跳城与同比例尺等效 Zoom 捕获高清底图，由 StudioTriptychModal 按需懒加载
 svgPosterBuilder.ts: 纯真矢量分层 SVG 海报文档构建器（零 MapLibre/DOM 依赖），支持 5 套海报版式、Google Fonts CSS 嵌入、原生渐变渐隐、暗黑霓虹发光与印厂 3mm 出血及裁切/套准标记
 svgPosterExport.ts: MapLibre 离屏矢量瓦片抽取与 5 版式分层 SVG 海报导出管线（支持 3mm 实景出血扩展），由 useFlatExportController 按需调用
-projectFile.ts: 离线作品工程文件（.everycitymap.json）序列化与严格校验协议层，完整备份与还原相机、主题、三色定制、路网粗细/霓虹开关、专题与地标旅程线
+projectFile.ts: 离线作品工程文件（.everycitymap.json）序列化与严格校验协议层，完整备份与还原相机、主题、三色定制、路网粗细/霓虹开关、专题、地标旅程线与四大工坊快照（三联/色带/对比/3D 沙盘）
 deconstructCapture.ts: 城市剖面离屏 MapLibre 分层捕手，按切分轴与分层前缀逐层截图并测算覆盖率（createDeconstructCaptureView、captureDeconstructPlates、waitForMapIdle/waitTwoFrames）
 exportPackaging.ts: 坐标格式化、分享卡快照、展开图集 PNG、按需动态加载 jszip 的多图层 ZIP 打包与浏览器文件下载触发器
 deconstructPoster.ts: 3D 堆叠/层叠与全部进阶 3D 特效分块海报合成器，并再导出 deconstructUnfoldedPoster 的展开海报能力

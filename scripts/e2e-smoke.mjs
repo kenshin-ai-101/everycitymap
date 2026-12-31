@@ -106,6 +106,9 @@ async function verifyApiGuards(baseUrl) {
   const [
     sitemapRes,
     robotsRes,
+    manifestRes,
+    iconRes,
+    appleIconRes,
     homeHtmlRes,
     cityHtmlRes,
     citiesHtmlRes,
@@ -117,6 +120,9 @@ async function verifyApiGuards(baseUrl) {
   ] = await Promise.all([
     fetch(`${baseUrl}/sitemap.xml`),
     fetch(`${baseUrl}/robots.txt`),
+    fetch(`${baseUrl}/manifest.webmanifest`),
+    fetch(`${baseUrl}/icon`),
+    fetch(`${baseUrl}/apple-icon`),
     fetch(`${baseUrl}/`),
     fetch(`${baseUrl}/city/tokyo`),
     fetch(`${baseUrl}/cities`),
@@ -126,22 +132,25 @@ async function verifyApiGuards(baseUrl) {
     fetch(`${baseUrl}/api/og?mode=calculator`),
     fetch(`${baseUrl}/api/og?mode=deconstruct&city=tokyo&theme=midnight&layout=slab&mask=circle`),
   ]);
-  const [sitemapXml, robotsTxt, homeHtml, cityHtml, citiesHtml, calcHtml] = await Promise.all([
+  const [sitemapXml, robotsTxt, manifestJson, homeHtml, cityHtml, citiesHtml, calcHtml] = await Promise.all([
     sitemapRes.text(),
     robotsRes.text(),
+    manifestRes.text(),
     homeHtmlRes.text(),
     cityHtmlRes.text(),
     citiesHtmlRes.text(),
     calcHtmlRes.text(),
   ]);
-  const [ribbonOgBuf, compareOgBuf, calcOgBuf, decOgBuf] = await Promise.all([
+  const [ribbonOgBuf, compareOgBuf, calcOgBuf, decOgBuf, iconBuf, appleIconBuf] = await Promise.all([
     ribbonOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
     compareOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
     calcOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
     decOgRes.arrayBuffer().then((ab) => Buffer.from(ab)),
+    iconRes.arrayBuffer().then((ab) => Buffer.from(ab)),
+    appleIconRes.arrayBuffer().then((ab) => Buffer.from(ab)),
   ]);
-  const isPngBuf = (b) =>
-    b.length > 5000 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  const isPngBuf = (b, minBytes = 5000) =>
+    b.length > minBytes && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
   if (
     sitemapRes.status !== 200 ||
     !sitemapXml.includes('/city/tokyo') ||
@@ -149,14 +158,25 @@ async function verifyApiGuards(baseUrl) {
     robotsRes.status !== 200 ||
     !robotsTxt.includes('Allow: /api/og') ||
     !robotsTxt.includes('/sitemap.xml') ||
+    manifestRes.status !== 200 ||
+    !manifestJson.includes('EveryCityMap') ||
+    !manifestJson.includes('standalone') ||
+    iconRes.status !== 200 ||
+    !isPngBuf(iconBuf, 1000) ||
+    appleIconRes.status !== 200 ||
+    !isPngBuf(appleIconBuf, 500) ||
     !homeHtml.includes('application/ld+json') ||
     !homeHtml.includes('WebApplication') ||
+    !homeHtml.includes('rel="canonical"') ||
     !cityHtml.includes('application/ld+json') ||
     !cityHtml.includes('GeoCoordinates') ||
+    !cityHtml.includes('rel="canonical"') ||
     !citiesHtml.includes('application/ld+json') ||
     !citiesHtml.includes('ItemList') ||
+    !citiesHtml.includes('rel="canonical"') ||
     !calcHtml.includes('application/ld+json') ||
     !calcHtml.includes('HowTo') ||
+    !calcHtml.includes('rel="canonical"') ||
     ribbonOgRes.status !== 200 ||
     !isPngBuf(ribbonOgBuf) ||
     compareOgRes.status !== 200 ||
@@ -167,11 +187,11 @@ async function verifyApiGuards(baseUrl) {
     !isPngBuf(decOgBuf)
   ) {
     throw new Error(
-      `[seo] Invalid SEO/JSON-LD/OG check (sitemap=${sitemapRes.status}, ribbonOg=${ribbonOgRes.status}/${ribbonOgBuf.length}B, compareOg=${compareOgRes.status}/${compareOgBuf.length}B, calcOg=${calcOgRes.status}/${calcOgBuf.length}B, decOg=${decOgRes.status}/${decOgBuf.length}B)`
+      `[seo] Invalid SEO/PWA/JSON-LD/OG check (sitemap=${sitemapRes.status}, manifest=${manifestRes.status}, icon=${iconRes.status}/${iconBuf.length}B, apple=${appleIconRes.status}/${appleIconBuf.length}B)`
     );
   }
   console.log(
-    `[e2e-smoke] PASS SEO sitemap/robots, 4-route JSON-LD & 4-variant /api/og (${ribbonOgBuf.length}/${compareOgBuf.length}/${calcOgBuf.length}/${decOgBuf.length}B)`
+    `[e2e-smoke] PASS SEO canonical/JSON-LD, PWA manifest+icons (${iconBuf.length}/${appleIconBuf.length}B) & 4-variant /api/og`
   );
 }
 
@@ -227,6 +247,13 @@ async function main() {
     const selectedCards = await page.locator('#selected-maps article').count();
     if (cityCloudCount < 65) throw new Error(`Expected >=65 city cloud buttons, got ${cityCloudCount}`);
     if (selectedCards !== 6) throw new Error(`Expected 6 selected map cards, got ${selectedCards}`);
+    await page.waitForSelector('[data-testid="home-workshops-section"]', { timeout: 5000 });
+    for (const wid of ['home-workshop-compare', 'home-workshop-ribbon', 'home-workshop-triptych', 'home-workshop-3d']) {
+      const href = await page.locator(`[data-testid="${wid}"]`).getAttribute('href');
+      if (!href?.includes('#artworkz=')) {
+        throw new Error(`Expected homepage ${wid} to carry #artworkz=, got ${href}`);
+      }
+    }
 
     // Trigger/wait for progressive MapLibre or WebGL fallback inside #map
     await page.locator('#map').click({ position: { x: 720, y: 450 } });

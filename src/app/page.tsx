@@ -4,8 +4,13 @@
  * [POS]: app 根路由 `/` 入口，纯服务端薄壳委托 HomeExperience 渲染首页体验
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+import type { Metadata } from 'next';
 import { HomeExperience } from '@/components/HomeExperience';
 import { buildHomeJsonLd, serializeJsonLd } from '@/lib/structuredData';
+
+export const metadata: Metadata = {
+  alternates: { canonical: '/' },
+};
 
 export default function HomePage() {
   const jsonLd = serializeJsonLd(buildHomeJsonLd());

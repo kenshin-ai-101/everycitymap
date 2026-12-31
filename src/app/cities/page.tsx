@@ -19,6 +19,7 @@ const citiesOgUrl = buildOgImageUrl({
 export const metadata: Metadata = {
   title: `Explore ${CURATED_CITIES.length}+ Curated Cities · EveryCityMap`,
   description: `Browse ${CURATED_CITIES.length} curated city map posters across 6 continents in 22 editorial & neon art themes, 3D relief dioramas, and 300 DPI archival PDFs.`,
+  alternates: { canonical: '/cities' },
   openGraph: {
     title: `Explore ${CURATED_CITIES.length}+ Curated Cities · EveryCityMap`,
     description: `Browse ${CURATED_CITIES.length} curated city map posters across 6 continents in 22 editorial themes and 3D terrain dioramas.`,

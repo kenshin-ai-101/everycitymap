@@ -153,6 +153,18 @@ export interface MessagesCore {
     nextPerspectiveSubtitle: string;
     openThisView: string;
     exploreAllCollections: string;
+    workshopsKicker: string;
+    workshopsTitle: string;
+    workshopsSubtitle: string;
+    launchWorkshop: string;
+    workshopCompareTitle: string;
+    workshopCompareDesc: string;
+    workshopRibbonTitle: string;
+    workshopRibbonDesc: string;
+    workshopTriptychTitle: string;
+    workshopTriptychDesc: string;
+    workshop3dTitle: string;
+    workshop3dDesc: string;
     howItWorksKicker: string;
     howItWorksTitle: string;
     howItWorksSubtitle: string;

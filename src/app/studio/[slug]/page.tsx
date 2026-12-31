@@ -50,6 +50,8 @@ export async function generateMetadata({
     curated?.name ||
     decodeURIComponent(slug).replace(/[-_]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
 
+  const canonicalPath = `/studio/${curated?.slug ?? encodeURIComponent(slug)}`;
+
   if (query.mode === 'deconstruct' || query.deconstruct === '1') {
     const ogModel = resolveOgCardModel({
       mode: 'deconstruct',
@@ -74,6 +76,7 @@ export async function generateMetadata({
     return {
       title,
       description,
+      alternates: { canonical: canonicalPath },
       openGraph: {
         title,
         description,
@@ -130,6 +133,7 @@ export async function generateMetadata({
     return {
       title,
       description,
+      alternates: { canonical: canonicalPath },
       openGraph: {
         title,
         description,
@@ -162,6 +166,7 @@ export async function generateMetadata({
     return {
       title,
       description,
+      alternates: { canonical: canonicalPath },
       openGraph: {
         title,
         description,
@@ -195,6 +200,7 @@ export async function generateMetadata({
     return {
       title,
       description,
+      alternates: { canonical: canonicalPath },
       openGraph: {
         title,
         description,
@@ -218,6 +224,7 @@ export async function generateMetadata({
   return {
     title,
     description,
+    alternates: { canonical: canonicalPath },
     openGraph: {
       title,
       description,

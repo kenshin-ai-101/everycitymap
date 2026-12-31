@@ -1166,6 +1166,34 @@ test('projectFile: round-trips .everycitymap.json with custom colors, thematic, 
     },
     storyPins: [pin],
     showJourneyLine: false,
+    workshops: {
+      triptych: {
+        slots: [{ slug: 'paris' }, { slug: 'tokyo' }, { name: 'Kyoto', lat: 35.0116, lng: 135.7681 }],
+        themes: ['ocean', 'paper', 'midnight'],
+        layout: 'panoramic',
+        darkFrame: true,
+        equalScale: true,
+        seriesTitle: 'MY THREE CITIES',
+        baseZoom: 11.6,
+      },
+      ribbon: {
+        themes: ['paper', 'terracotta', 'midnight'],
+        angle: 'vertical',
+        darkFrame: true,
+      },
+      compare: {
+        mode: 'cities',
+        rightPlace: { slug: 'tokyo' },
+        splitPct: 60,
+      },
+      deconstruct: {
+        layout: 'slab',
+        axis: 'roads',
+        mask: 'circle',
+        filmSource: 'historical',
+        filmOn: true,
+      },
+    },
   });
 
   const parsed = parseProjectFile(json);
@@ -1181,6 +1209,13 @@ test('projectFile: round-trips .everycitymap.json with custom colors, thematic, 
     assert.equal(parsed.data.storyPins.length, 1);
     assert.equal(parsed.data.storyPins[0].title, 'Louvre');
     assert.equal(parsed.data.showJourneyLine, false);
+    assert.equal(parsed.data.workshops?.triptych?.seriesTitle, 'MY THREE CITIES');
+    assert.deepEqual(parsed.data.workshops?.ribbon?.themes, ['paper', 'terracotta', 'midnight']);
+    assert.equal(parsed.data.workshops?.compare?.rightPlace?.slug, 'tokyo');
+    assert.equal(parsed.data.workshops?.compare?.splitPct, 60);
+    assert.equal(parsed.data.workshops?.deconstruct?.layout, 'slab');
+    assert.equal(parsed.data.workshops?.deconstruct?.mask, 'circle');
+    assert.equal(parsed.data.workshops?.deconstruct?.filmSource, 'historical');
   }
 
   // Invalid roadWeight in imported JSON is safely dropped instead of corrupting layers

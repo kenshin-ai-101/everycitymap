@@ -20,7 +20,11 @@ import { getCityBySlug } from '@/lib/cities';
 import { decodeThemeColorsParam } from '@/lib/customThemeJson';
 import { triggerBlobDownload } from '@/lib/exportPackaging';
 import { computeZoomForRadiusKm } from '@/lib/mapScale';
-import { parseProjectFile, serializeProjectFile } from '@/lib/projectFile';
+import {
+  parseProjectFile,
+  serializeProjectFile,
+  type ProjectWorkshopsSnapshot,
+} from '@/lib/projectFile';
 import type { ThematicState } from '@/lib/thematic';
 import { THEMES } from '@/lib/themes';
 import type {
@@ -189,8 +193,10 @@ export interface UseStudioSessionSyncOptions {
     snapshot: DeconstructShareSnapshot,
     theme?: ThemeId,
     customColors?: ThemeColorTriplet,
-    camera?: CameraState
+    camera?: CameraState,
+    force?: boolean
   ) => void;
+  activeWorkshops?: ProjectWorkshopsSnapshot;
   suppressUrlSync?: boolean;
   showToast: (msg: string) => void;
   onEscapeKey: () => void;
@@ -237,6 +243,7 @@ export function useStudioSessionSync({
   onHydrateRibbon,
   onHydrateCompare,
   onHydrateDeconstruct,
+  activeWorkshops,
   suppressUrlSync = false,
   showToast,
   onEscapeKey,
@@ -475,6 +482,7 @@ export function useStudioSessionSync({
       thematic,
       storyPins,
       showJourneyLine,
+      ...(activeWorkshops ? { workshops: activeWorkshops } : {}),
     });
     const blob = new Blob([json], { type: 'application/json' });
     triggerBlobDownload(blob, `${citySlug}-${themeId}.everycitymap.json`);
@@ -489,8 +497,13 @@ export function useStudioSessionSync({
         showToast(m.studio.projectImportInvalid);
         return;
       }
-      const { studio: s, thematic: nextThematic, storyPins: nextPins, showJourneyLine: nextLine } =
-        parsed.data;
+      const {
+        studio: s,
+        thematic: nextThematic,
+        storyPins: nextPins,
+        showJourneyLine: nextLine,
+        workshops: nextWorkshops,
+      } = parsed.data;
       setCitySlug(s.citySlug);
       setCityName(s.cityName);
       setCountry(s.country);
@@ -512,6 +525,21 @@ export function useStudioSessionSync({
       onApplyThematic(nextThematic);
       replaceStoryPins(nextPins, nextLine, s.citySlug);
       setTimeout(() => mapRef.current?.jumpTo(s.camera), 80);
+      if (nextWorkshops?.triptych) {
+        onHydrateTriptych?.(nextWorkshops.triptych);
+      } else if (nextWorkshops?.ribbon) {
+        onHydrateRibbon?.(nextWorkshops.ribbon);
+      } else if (nextWorkshops?.compare) {
+        onHydrateCompare?.(nextWorkshops.compare);
+      } else if (nextWorkshops?.deconstruct) {
+        onHydrateDeconstruct?.(
+          nextWorkshops.deconstruct,
+          s.theme,
+          s.customColors,
+          s.camera,
+          true
+        );
+      }
       showToast(fmt(m.studio.projectImportedToast, { city: s.cityName }));
     } catch {
       showToast(m.studio.projectImportInvalid);

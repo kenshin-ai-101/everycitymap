@@ -55,6 +55,23 @@ export const enCore: MessagesCore = {
       'Selected compositions crafted in Studio. Open any view and make it yours.',
     openThisView: 'Open this view',
     exploreAllCollections: 'Explore all selected maps & collections',
+    workshopsKicker: 'Signature Workshops',
+    workshopsTitle: 'Four flagship ways to craft city art',
+    workshopsSubtitle:
+      'Jump straight into a live pre-configured Studio workshop — every view is shareable and exportable up to 8K PNG, Vector SVG, or 300 DPI bleed PDF.',
+    launchWorkshop: 'Launch workshop',
+    workshopCompareTitle: '1:1 Dual-City Compare',
+    workshopCompareDesc:
+      'Slide a live curtain comparing Tokyo vs Paris at identical physical scale.',
+    workshopRibbonTitle: '5-Theme Spectrum Ribbon',
+    workshopRibbonDesc:
+      'Slice one city into 5 art styles with room wall mockups and 4K offscreen capture.',
+    workshopTriptychTitle: '1:1 3-City Life Triptych',
+    workshopTriptychDesc:
+      'Frame Tokyo, Paris & New York side-by-side in museum mats at true 1:1 scale.',
+    workshop3dTitle: '3D Paper Relief Slab',
+    workshop3dDesc:
+      'Lift San Francisco into 8 physical layers with 30m DEM terrain and historical overlays.',
     howItWorksKicker: 'How it works',
     howItWorksTitle: 'A city. Your routes. Your perspective.',
     howItWorksSubtitle:

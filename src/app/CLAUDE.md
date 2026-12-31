@@ -2,16 +2,19 @@
 > L2 | 父级: /CLAUDE.md
 
 成员清单
-layout.tsx: 根布局，挂载 I18nProvider 与站点默认 OpenGraph/Twitter 动态 /api/og 元信息；`<html lang>` 由 Provider 在客户端同步
-page.tsx: 首页，服务端直出 WebApplication+Organization JSON-LD 并渲染 HomeExperience
+layout.tsx: 根布局，挂载 I18nProvider 与站点默认 OpenGraph/Twitter 动态 /api/og 及 PWA 元信息；`<html lang>` 由 Provider 在客户端同步
+page.tsx: 首页，声明 canonical 并服务端直出 WebApplication+Organization JSON-LD 后渲染 HomeExperience
 studio/page.tsx: 默认城市 Studio 入口
-studio/[slug]/page.tsx: 指定城市 Studio，按单城/三城/多主题色带/分屏对比/3D 地形沙盘生成动态 OG 预览元信息并透传 query（theme/mode/layout/axis/mask 等）给 StudioWorkspace
-city/[slug]/page.tsx: 城市指南 SSG（generateStaticParams 覆盖 65 座策展城市 + 专属动态 /api/og 元信息、CreativeWork JSON-LD 与服务端预编码四大工坊直达链接），交互部分委托 CityGuideClient
-cities/page.tsx: 城市目录页服务端入口，直出 CollectionPage+ItemList JSON-LD 与三城目录 OG 元信息并渲染 CitiesExploreClient
+studio/[slug]/page.tsx: 指定城市 Studio，按单城/三城/多主题色带/分屏对比/3D 地形沙盘生成动态 OG 与 canonical 元信息并透传 query 给 StudioWorkspace
+city/[slug]/page.tsx: 城市指南 SSG（generateStaticParams 覆盖 65 座策展城市 + 专属动态 /api/og、canonical、CreativeWork JSON-LD 与服务端预编码四大工坊直达链接），交互部分委托 CityGuideClient
+cities/page.tsx: 城市目录页服务端入口，声明 canonical 并直出 CollectionPage+ItemList JSON-LD 与三城目录 OG 后渲染 CitiesExploreClient
 random/page.tsx: 随机跳转到某座策展城市
-tools/print-size-calculator/page.tsx: 打印尺寸与 300 DPI 计算器服务端入口，直出 HowTo+WebApplication JSON-LD 与专属计算器 OG 元信息并渲染 PrintSizeCalculatorClient
+tools/print-size-calculator/page.tsx: 打印尺寸与 300 DPI 计算器服务端入口，声明 canonical 并直出 HowTo+WebApplication JSON-LD 与专属计算器 OG 后渲染 PrintSizeCalculatorClient
 sitemap.ts: App Router 原生站点地图，索引核心静态页与全部 65 座 SSG 城市指南页（共 69 URL）
 robots.ts: App Router 原生爬虫协议，放行全站与 /api/og 社交预览图、屏蔽内部瓦片 API 并指向 sitemap.xml
+manifest.ts: App Router 原生 PWA Web App Manifest（/manifest.webmanifest），支持桌面独立安装与快捷入口
+icon.tsx: App Router 原生 512×512 PNG 动态品牌应用图标路由（/icon）
+apple-icon.tsx: App Router 原生 180×180 PNG iOS 主屏幕应用图标路由（/apple-icon）
 api/og/route.tsx: 边缘动态 1200×630 PNG 社交分享 OG 大图路由，经 apiGuard 限流与 7 天 CDN 缓存加固并分发至 ogCardViews / ogStudioViews
 api/og/ogCardViews.tsx: Satori 1200×630 基础 OG 卡片视图（renderMiniMapSvg、品牌主卡、65 城单城卡与三城联画卡）
 api/og/ogStudioViews.tsx: Satori 1200×630 工坊与工具专属 OG 卡片视图（多主题色带卡、分屏对比卡、打印计算器规格卡与等轴测 3D 地形沙盘卡）
